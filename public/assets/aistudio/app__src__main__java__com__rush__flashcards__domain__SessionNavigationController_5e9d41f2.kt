@@ -111,14 +111,19 @@ class SessionNavigationController(
      * Synchronizes the controller when the underlying queue grows or shrinks.
      */
     fun syncQueueSize(newSize: Int) {
+        val previousIndex = currentIndex
         queueSize = newSize.coerceAtLeast(0)
         if (queueSize == 0) {
             currentIndex = 0
             visitedHistory.clear()
             return
         }
-        visitedHistory.retainAll { it in 0 until queueSize }
-        currentIndex = clampIndex(currentIndex, queueSize)
+        currentIndex = clampIndex(previousIndex, queueSize)
+        if (currentIndex < previousIndex) {
+            visitedHistory.clear()
+        } else {
+            visitedHistory.retainAll { it in 0 until queueSize }
+        }
         if (visitedHistory.isEmpty() && currentIndex < queueSize) {
             visitedHistory.add(currentIndex)
         }
