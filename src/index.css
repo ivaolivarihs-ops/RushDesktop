@@ -1,0 +1,96 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --rush-bg: #050608;
+  --rush-bg-2: #0c0e12;
+  --rush-bg-3: #07080b;
+  --rush-surface: rgba(24, 26, 32, 0.90);
+  --rush-surface-2: rgba(16, 18, 23, 0.86);
+  --rush-surface-3: #252830;
+  --rush-on-bg: #ffffff;
+  --rush-on-surface: #ffffff;
+  --rush-on-muted: rgba(255, 255, 255, 0.72);
+  --rush-primary: #ffffff;
+  --rush-on-primary: #090a0d;
+  --rush-primary-container: #22252d;
+  --rush-on-primary-container: #ffffff;
+  --rush-secondary: #d2d2dc;
+  --rush-border: rgba(255, 255, 255, 0.16);
+  --rush-border-strong: rgba(255, 255, 255, 0.40);
+  --rush-sidebar: rgba(10, 11, 15, 0.94);
+  --rush-scrollbar-track: rgba(255, 255, 255, 0.12);
+  --rush-scrollbar-thumb: rgba(255, 255, 255, 0.62);
+  --rush-scrollbar-thumb-hover: rgba(255, 255, 255, 0.95);
+  --rush-sheen: rgba(255, 255, 255, 0.08);
+  --rush-shadow: 0 6px 28px rgba(0, 0, 0, 0.52);
+  --rush-known: #16a34a;
+  --rush-amber: #d97706;
+  --rush-error: #dc2626;
+}
+
+@layer base {
+  html, body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background: linear-gradient(180deg, var(--rush-bg) 0%, var(--rush-bg-2) 55%, var(--rush-bg-3) 100%);
+    color: var(--rush-on-bg);
+    min-height: 100vh;
+    margin: 0;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  code, pre, .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+.rush-backdrop {
+  background: linear-gradient(180deg, var(--rush-bg) 0%, var(--rush-bg-2) 52%, var(--rush-bg-3) 100%);
+  color: var(--rush-on-bg);
+}
+
+.rush-card {
+  background: var(--rush-surface);
+  color: var(--rush-on-surface);
+  border: 1px solid var(--rush-border);
+  box-shadow: var(--rush-shadow);
+}
+
+.rush-glossy .rush-card {
+  background: linear-gradient(180deg, var(--rush-surface) 0%, var(--rush-surface-2) 100%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  position: relative;
+}
+
+.rush-subsurface {
+  background: var(--rush-surface-2);
+  color: var(--rush-on-surface);
+  border: 1px solid var(--rush-border);
+}
+
+.rush-sidebar {
+  background: var(--rush-sidebar);
+  border-color: var(--rush-border);
+  backdrop-filter: blur(14px);
+}
+
+/* Hide native scrollbar only on containers using DraggableFastScrollbar */
+.rush-custom-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.rush-custom-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

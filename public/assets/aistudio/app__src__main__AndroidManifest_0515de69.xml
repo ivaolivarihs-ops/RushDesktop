@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application
+        android:name=".RushApplication"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.RUSH">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity-alias
+            android:name=".MainActivitySoftApricot"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher_soft_apricot"
+            android:roundIcon="@drawable/ic_launcher_soft_apricot_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityLightGlossyPink"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher_light_glossy_pink"
+            android:roundIcon="@drawable/ic_launcher_light_glossy_pink_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityPlatinumSlate"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher_platinum_slate"
+            android:roundIcon="@drawable/ic_launcher_platinum_slate_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityDeepBurgundy"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher_dark_burgundy_rose"
+            android:roundIcon="@drawable/ic_launcher_dark_burgundy_rose_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityMutedViolet"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher_muted_violet"
+            android:roundIcon="@drawable/ic_launcher_muted_violet_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityDarkAmethyst"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher_dark_amethyst"
+            android:roundIcon="@drawable/ic_launcher_dark_amethyst_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityDarkGlassyGloss"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher_dark_glossy_black"
+            android:roundIcon="@drawable/ic_launcher_dark_glossy_black_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+</manifest>

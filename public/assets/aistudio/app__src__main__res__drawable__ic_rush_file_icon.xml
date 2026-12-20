@@ -1,0 +1,355 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+  <!-- Official Black Glossy .rush archive badge matching ic_launcher_dark_glossy_black -->
+  <path android:pathData="M184,40H840C919.5,40 984,104.5 984,184V840C984,919.5 919.5,984 840,984H184C104.5,984 40,919.5 40,840V184C40,104.5 104.5,40 184,40Z">
+    <aapt:attr name="android:fillColor">
+      <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="1024" android:endY="1024">
+        <item android:offset="0" android:color="#FF1C1C20"/>
+        <item android:offset="0.55" android:color="#FF0E0E11"/>
+        <item android:offset="1" android:color="#FF000000"/>
+      </gradient>
+    </aapt:attr>
+  </path>
+
+  <!-- Curved glossy top dome reflection sheen -->
+  <path android:pathData="M184,40H840C919.5,40 984,104.5 984,184V390C984,565 40,565 40,390V184C40,104.5 104.5,40 184,40Z">
+    <aapt:attr name="android:fillColor">
+      <gradient android:type="linear" android:startX="0" android:startY="40" android:endX="0" android:endY="500">
+        <item android:offset="0" android:color="#4CFFFFFF"/>
+        <item android:offset="1" android:color="#00FFFFFF"/>
+      </gradient>
+    </aapt:attr>
+  </path>
+
+  <!-- Specular silver-white outer border ring -->
+  <path
+      android:pathData="M184,48H840C915.1,48 976,108.9 976,184V840C976,915.1 915.1,976 840,976H184C108.9,976 48,915.1 48,840V184C48,108.9 108.9,48 184,48Z"
+      android:strokeWidth="16">
+    <aapt:attr name="android:strokeColor">
+      <gradient android:type="linear" android:startX="48" android:startY="48" android:endX="976" android:endY="976">
+        <item android:offset="0" android:color="#9EFFFFFF"/>
+        <item android:offset="0.48" android:color="#33D4D4DC"/>
+        <item android:offset="1" android:color="#5CFFFFFF"/>
+      </gradient>
+    </aapt:attr>
+  </path>
+
+  <!-- Top-right document fold tab in monochrome silver glass distinguishing .rush files -->
+  <path android:pathData="M776,104H860C888.7,104 912,127.3 912,156V240L776,104Z" android:fillColor="#FFFFFF" android:fillAlpha="0.16"/>
+  <path android:pathData="M776,104V184C776,214.9 801.1,240 832,240H912Z" android:strokeWidth="4" android:strokeColor="#FFFFFF" android:strokeAlpha="0.26">
+    <aapt:attr name="android:fillColor">
+      <gradient android:type="linear" android:startX="776" android:startY="104" android:endX="912" android:endY="240">
+        <item android:offset="0" android:color="#57FFFFFF"/>
+        <item android:offset="1" android:color="#339A9AA4"/>
+      </gradient>
+    </aapt:attr>
+  </path>
+
+  <!-- Official Black Glossy RUSH vector emblem lifted slightly above the bottom pill strip -->
+  <group android:translateY="-58">
+    <group android:scaleX="1.16" android:scaleY="1.16" android:pivotX="512" android:pivotY="512">
+      <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:translateX="2" android:translateY="4">
+      <path android:pathData="M435,328C520,285 690,262 735,320C750,340 748,360 742,375C735,345 700,300 600,300C530,300 470,315 435,328Z" android:fillColor="#000000" android:fillAlpha="0.352"/>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <path android:pathData="M435,328C520,285 690,262 735,320C750,340 748,360 742,375C735,345 700,300 600,300C530,300 470,315 435,328Z">
+    <aapt:attr name="android:fillColor">
+      <gradient android:type="linear" android:startX="285" android:startY="300" android:endX="790" android:endY="740">
+        <item android:offset="0" android:color="#FFD2D2DA"/>
+        <item android:offset="1" android:color="#FF6E6E78"/>
+      </gradient>
+    </aapt:attr>
+    </path>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:translateX="2" android:translateY="4">
+      <path android:pathData="M285,598C255,650 275,720 380,732C560,750 740,690 790,545C760,620 650,690 500,700C390,708 300,700 285,598Z" android:fillColor="#000000" android:fillAlpha="0.352"/>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <path android:pathData="M285,598C255,650 275,720 380,732C560,750 740,690 790,545C760,620 650,690 500,700C390,708 300,700 285,598Z">
+    <aapt:attr name="android:fillColor">
+      <gradient android:type="linear" android:startX="285" android:startY="300" android:endX="790" android:endY="740">
+        <item android:offset="0" android:color="#FFD2D2DA"/>
+        <item android:offset="1" android:color="#FF6E6E78"/>
+      </gradient>
+    </aapt:attr>
+    </path>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <path android:pathData="M380,335L380,295Q372.0,327.0 340,335Z" android:fillColor="#FFFFFF"/>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <path android:pathData="M380,335L380,295Q388.0,327.0 420,335Z" android:fillColor="#ECECF0"/>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <path android:pathData="M380,335L380,375Q372.0,343.0 340,335Z" android:fillColor="#ECECF0"/>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <path android:pathData="M380,335L380,375Q388.0,343.0 420,335Z" android:fillColor="#D0D0DA"/>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:translateX="2" android:translateY="4">
+      <path android:pathData="M272.0,453H392.0A15.0,15.0 0 0 1 407,468.0V468.0A15.0,15.0 0 0 1 392.0,483H272.0A15.0,15.0 0 0 1 257,468.0V468.0A15.0,15.0 0 0 1 272.0,453Z" android:fillColor="#000000" android:fillAlpha="0.400"/>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <path android:pathData="M272.0,453H392.0A15.0,15.0 0 0 1 407,468.0V468.0A15.0,15.0 0 0 1 392.0,483H272.0A15.0,15.0 0 0 1 257,468.0V468.0A15.0,15.0 0 0 1 272.0,453Z">
+    <aapt:attr name="android:fillColor">
+      <gradient android:type="linear" android:startX="0" android:startY="453" android:endX="0" android:endY="483">
+        <item android:offset="0" android:color="#FFD0D0D8"/>
+        <item android:offset="1" android:color="#FF7C7C86"/>
+      </gradient>
+    </aapt:attr>
+    </path>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:translateX="2" android:translateY="4">
+      <path android:pathData="M245.0,500H345.0A15.0,15.0 0 0 1 360,515.0V515.0A15.0,15.0 0 0 1 345.0,530H245.0A15.0,15.0 0 0 1 230,515.0V515.0A15.0,15.0 0 0 1 245.0,500Z" android:fillColor="#000000" android:fillAlpha="0.400"/>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <path android:pathData="M245.0,500H345.0A15.0,15.0 0 0 1 360,515.0V515.0A15.0,15.0 0 0 1 345.0,530H245.0A15.0,15.0 0 0 1 230,515.0V515.0A15.0,15.0 0 0 1 245.0,500Z">
+    <aapt:attr name="android:fillColor">
+      <gradient android:type="linear" android:startX="0" android:startY="500" android:endX="0" android:endY="530">
+        <item android:offset="0" android:color="#FFA4A4AE"/>
+        <item android:offset="1" android:color="#FF60606A"/>
+      </gradient>
+    </aapt:attr>
+    </path>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:translateX="2" android:translateY="4">
+      <path android:pathData="M275.0,547H314.0A13.0,13.0 0 0 1 327,560.0V560.0A13.0,13.0 0 0 1 314.0,573H275.0A13.0,13.0 0 0 1 262,560.0V560.0A13.0,13.0 0 0 1 275.0,547Z" android:fillColor="#000000" android:fillAlpha="0.400"/>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <path android:pathData="M275.0,547H314.0A13.0,13.0 0 0 1 327,560.0V560.0A13.0,13.0 0 0 1 314.0,573H275.0A13.0,13.0 0 0 1 262,560.0V560.0A13.0,13.0 0 0 1 275.0,547Z">
+    <aapt:attr name="android:fillColor">
+      <gradient android:type="linear" android:startX="0" android:startY="547" android:endX="0" android:endY="573">
+        <item android:offset="0" android:color="#FF7C7C86"/>
+        <item android:offset="1" android:color="#FF484850"/>
+      </gradient>
+    </aapt:attr>
+    </path>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:translateX="3" android:translateY="6">
+      <group android:rotation="10" android:pivotX="677.5" android:pivotY="517.5">
+        <path android:pathData="M590,395H765A30,30 0 0 1 795,425V610A30,30 0 0 1 765,640H590A30,30 0 0 1 560,610V425A30,30 0 0 1 590,395Z" android:fillColor="#000000" android:fillAlpha="0.352"/>
+      </group>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:translateX="8" android:translateY="13">
+      <group android:rotation="10" android:pivotX="677.5" android:pivotY="517.5">
+        <path android:pathData="M590,395H765A30,30 0 0 1 795,425V610A30,30 0 0 1 765,640H590A30,30 0 0 1 560,610V425A30,30 0 0 1 590,395Z" android:fillColor="#000000" android:fillAlpha="0.160"/>
+      </group>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:rotation="10" android:pivotX="677.5" android:pivotY="517.5">
+      <path android:pathData="M590,395H765A30,30 0 0 1 795,425V610A30,30 0 0 1 765,640H590A30,30 0 0 1 560,610V425A30,30 0 0 1 590,395Z">
+      <aapt:attr name="android:fillColor">
+        <gradient android:type="linear" android:startX="560" android:startY="395" android:endX="795" android:endY="640">
+          <item android:offset="0" android:color="#FF4A4A52"/>
+          <item android:offset="1" android:color="#FF1E1E22"/>
+        </gradient>
+      </aapt:attr>
+      </path>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:rotation="10" android:pivotX="677.5" android:pivotY="517.5">
+      <path android:pathData="M590,395H765A30,30 0 0 1 795,425V610A30,30 0 0 1 765,640H590A30,30 0 0 1 560,610V425A30,30 0 0 1 590,395Z" android:strokeWidth="4" android:strokeColor="#B4B4BE" android:strokeAlpha="0.65"/>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:rotation="10" android:pivotX="677.5" android:pivotY="517.5">
+      <path android:pathData="M590,395H765A30,30 0 0 1 795,425V610A30,30 0 0 1 765,640H590A30,30 0 0 1 560,610V425A30,30 0 0 1 590,395Z" android:strokeWidth="2.5">
+      <aapt:attr name="android:strokeColor">
+        <gradient android:type="linear" android:startX="560" android:startY="395" android:endX="701.0" android:endY="542.0">
+          <item android:offset="0" android:color="#59FFFFFF"/>
+          <item android:offset="1" android:color="#00FFFFFF"/>
+        </gradient>
+      </aapt:attr>
+      </path>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:translateX="3" android:translateY="6">
+      <group android:rotation="6" android:pivotX="662.5" android:pivotY="465.0">
+        <path android:pathData="M585,340H740A30,30 0 0 1 770,370V560A30,30 0 0 1 740,590H585A30,30 0 0 1 555,560V370A30,30 0 0 1 585,340Z" android:fillColor="#000000" android:fillAlpha="0.352"/>
+      </group>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:translateX="8" android:translateY="13">
+      <group android:rotation="6" android:pivotX="662.5" android:pivotY="465.0">
+        <path android:pathData="M585,340H740A30,30 0 0 1 770,370V560A30,30 0 0 1 740,590H585A30,30 0 0 1 555,560V370A30,30 0 0 1 585,340Z" android:fillColor="#000000" android:fillAlpha="0.160"/>
+      </group>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:rotation="6" android:pivotX="662.5" android:pivotY="465.0">
+      <path android:pathData="M585,340H740A30,30 0 0 1 770,370V560A30,30 0 0 1 740,590H585A30,30 0 0 1 555,560V370A30,30 0 0 1 585,340Z">
+      <aapt:attr name="android:fillColor">
+        <gradient android:type="linear" android:startX="555" android:startY="340" android:endX="770" android:endY="590">
+          <item android:offset="0" android:color="#FF72727C"/>
+          <item android:offset="1" android:color="#FF34343A"/>
+        </gradient>
+      </aapt:attr>
+      </path>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:rotation="6" android:pivotX="662.5" android:pivotY="465.0">
+      <path android:pathData="M585,340H740A30,30 0 0 1 770,370V560A30,30 0 0 1 740,590H585A30,30 0 0 1 555,560V370A30,30 0 0 1 585,340Z" android:strokeWidth="4" android:strokeColor="#D2D2DC" android:strokeAlpha="0.8"/>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:rotation="6" android:pivotX="662.5" android:pivotY="465.0">
+      <path android:pathData="M585,340H740A30,30 0 0 1 770,370V560A30,30 0 0 1 740,590H585A30,30 0 0 1 555,560V370A30,30 0 0 1 585,340Z" android:strokeWidth="2.5">
+      <aapt:attr name="android:strokeColor">
+        <gradient android:type="linear" android:startX="555" android:startY="340" android:endX="684.0" android:endY="490.0">
+          <item android:offset="0" android:color="#59FFFFFF"/>
+          <item android:offset="1" android:color="#00FFFFFF"/>
+        </gradient>
+      </aapt:attr>
+      </path>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:translateX="3" android:translateY="6">
+      <group android:rotation="8" android:pivotX="622.5" android:pivotY="493.0">
+        <path android:pathData="M535,368H710A30,30 0 0 1 740,398V588A30,30 0 0 1 710,618H535A30,30 0 0 1 505,588V398A30,30 0 0 1 535,368Z" android:fillColor="#000000" android:fillAlpha="0.352"/>
+      </group>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:translateX="8" android:translateY="13">
+      <group android:rotation="8" android:pivotX="622.5" android:pivotY="493.0">
+        <path android:pathData="M535,368H710A30,30 0 0 1 740,398V588A30,30 0 0 1 710,618H535A30,30 0 0 1 505,588V398A30,30 0 0 1 535,368Z" android:fillColor="#000000" android:fillAlpha="0.160"/>
+      </group>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:rotation="8" android:pivotX="622.5" android:pivotY="493.0">
+      <path android:pathData="M535,368H710A30,30 0 0 1 740,398V588A30,30 0 0 1 710,618H535A30,30 0 0 1 505,588V398A30,30 0 0 1 535,368Z">
+      <aapt:attr name="android:fillColor">
+        <gradient android:type="linear" android:startX="505" android:startY="368" android:endX="740" android:endY="618">
+          <item android:offset="0" android:color="#FF9A9AA4"/>
+          <item android:offset="1" android:color="#FF48484F"/>
+        </gradient>
+      </aapt:attr>
+      </path>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:rotation="8" android:pivotX="622.5" android:pivotY="493.0">
+      <path android:pathData="M535,368H710A30,30 0 0 1 740,398V588A30,30 0 0 1 710,618H535A30,30 0 0 1 505,588V398A30,30 0 0 1 535,368Z" android:strokeWidth="4" android:strokeColor="#F0F0F6" android:strokeAlpha="0.95"/>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:rotation="8" android:pivotX="622.5" android:pivotY="493.0">
+      <path android:pathData="M535,368H710A30,30 0 0 1 740,398V588A30,30 0 0 1 710,618H535A30,30 0 0 1 505,588V398A30,30 0 0 1 535,368Z" android:strokeWidth="2.5">
+      <aapt:attr name="android:strokeColor">
+        <gradient android:type="linear" android:startX="505" android:startY="368" android:endX="646.0" android:endY="518.0">
+          <item android:offset="0" android:color="#59FFFFFF"/>
+          <item android:offset="1" android:color="#00FFFFFF"/>
+        </gradient>
+      </aapt:attr>
+      </path>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:rotation="8" android:pivotX="622" android:pivotY="493">
+      <path android:pathData="M623.0,516H686.0A11.0,11.0 0 0 1 697,527.0V527.0A11.0,11.0 0 0 1 686.0,538H623.0A11.0,11.0 0 0 1 612,527.0V527.0A11.0,11.0 0 0 1 623.0,516Z">
+      <aapt:attr name="android:fillColor">
+        <gradient android:type="linear" android:startX="0" android:startY="516" android:endX="0" android:endY="538">
+          <item android:offset="0" android:color="#FFFFFFFF"/>
+          <item android:offset="1" android:color="#FFD8D8E0"/>
+        </gradient>
+      </aapt:attr>
+      </path>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:rotation="8" android:pivotX="622" android:pivotY="493">
+      <path android:pathData="M608.0,552H683.0A10.0,10.0 0 0 1 693,562.0V562.0A10.0,10.0 0 0 1 683.0,572H608.0A10.0,10.0 0 0 1 598,562.0V562.0A10.0,10.0 0 0 1 608.0,552Z">
+      <aapt:attr name="android:fillColor">
+        <gradient android:type="linear" android:startX="0" android:startY="552" android:endX="0" android:endY="572">
+          <item android:offset="0" android:color="#FFFFFFFF"/>
+          <item android:offset="1" android:color="#FFD8D8E0"/>
+        </gradient>
+      </aapt:attr>
+      </path>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:translateX="5" android:translateY="8">
+      <path android:pathData="M308,436L350,396H503C565,396 598,430 598,470C598,508 572,535 535,545L603,637L535,640L475,555H428L372,642L312,648L378,470ZM432,445H497C520,445 534,458 534,474C534,490 520,502 497,502H410Z" android:fillColor="#000000" android:fillAlpha="0.384" android:fillType="evenOdd"/>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:translateX="11" android:translateY="16">
+      <path android:pathData="M308,436L350,396H503C565,396 598,430 598,470C598,508 572,535 535,545L603,637L535,640L475,555H428L372,642L312,648L378,470ZM432,445H497C520,445 534,458 534,474C534,490 520,502 497,502H410Z" android:fillColor="#000000" android:fillAlpha="0.192" android:fillType="evenOdd"/>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <group android:translateX="4" android:translateY="5">
+      <path android:pathData="M308,436L350,396H503C565,396 598,430 598,470C598,508 572,535 535,545L603,637L535,640L475,555H428L372,642L312,648L378,470ZM432,445H497C520,445 534,458 534,474C534,490 520,502 497,502H410Z" android:fillColor="#6A6A74" android:fillType="evenOdd"/>
+    </group>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <path android:pathData="M308,436L350,396H503C565,396 598,430 598,470C598,508 572,535 535,545L603,637L535,640L475,555H428L372,642L312,648L378,470ZM432,445H497C520,445 534,458 534,474C534,490 520,502 497,502H410Z" android:fillType="evenOdd">
+    <aapt:attr name="android:fillColor">
+      <gradient android:type="linear" android:startX="310" android:startY="396" android:endX="600" android:endY="650">
+        <item android:offset="0" android:color="#FFFFFFFF"/>
+        <item android:offset="0.3" android:color="#FFF4F4FA"/>
+        <item android:offset="0.31" android:color="#FFCACAD4"/>
+        <item android:offset="0.65" android:color="#FFE0E0E8"/>
+        <item android:offset="1" android:color="#FFAEAEB8"/>
+      </gradient>
+    </aapt:attr>
+    </path>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <path android:pathData="M308,436L350,396H503C565,396 598,430 598,470C598,508 572,535 535,545L603,637L535,640L475,555H428L372,642L312,648L378,470ZM432,445H497C520,445 534,458 534,474C534,490 520,502 497,502H410Z" android:fillType="evenOdd" android:strokeWidth="3" android:strokeColor="#FFFFFF"/>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <path android:pathData="M350,399H503C540,399 566,412 580,432" android:strokeWidth="3" android:strokeLineCap="round" android:strokeColor="#FFFFFF" android:strokeAlpha="0.5"/>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <path android:pathData="M668,452L668,406Q658.8,442.8 622,452Z" android:fillColor="#FFFFFF"/>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <path android:pathData="M668,452L668,406Q677.2,442.8 714,452Z" android:fillColor="#ECECF0"/>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <path android:pathData="M668,452L668,498Q658.8,461.2 622,452Z" android:fillColor="#ECECF0"/>
+  </group>
+  <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="512" android:pivotY="512">
+    <path android:pathData="M668,452L668,498Q677.2,461.2 714,452Z" android:fillColor="#D0D0DA"/>
+  </group>
+    </group>
+  </group>
+
+  <!-- Monochrome glossy bottom pill strip distinguishing .rush archive files -->
+  <path
+      android:pathData="M280,828H744C768.3,828 788,847.7 788,872C788,896.3 768.3,916 744,916H280C255.7,916 236,896.3 236,872C236,847.7 255.7,828 280,828Z"
+      android:fillColor="#0B0B0E"
+      android:fillAlpha="0.72"
+      android:strokeWidth="5"
+      android:strokeColor="#FFFFFF"
+      android:strokeAlpha="0.34"/>
+  <path android:pathData="M332,872H396" android:strokeWidth="18" android:strokeLineCap="round" android:strokeColor="#FFFFFFFF"/>
+  <path android:pathData="M432,872H692" android:strokeWidth="18" android:strokeLineCap="round" android:strokeColor="#FFD2D2DC" android:strokeAlpha="0.90"/>
+</vector>
