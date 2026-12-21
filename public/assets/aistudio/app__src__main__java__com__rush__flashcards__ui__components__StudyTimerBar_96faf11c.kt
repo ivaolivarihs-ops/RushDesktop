@@ -90,12 +90,12 @@ fun StudyTimerBar(
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
         modifier = modifier
     ) {
             FilterChip(
                 selected = enabled,
                 onClick = { onToggleEnabled(!enabled) },
+                modifier = Modifier.align(Alignment.CenterVertically),
                 leadingIcon = {
                     Icon(
                         if (enabled) Icons.Rounded.Timer else Icons.Rounded.TimerOff,
@@ -135,7 +135,7 @@ fun StudyTimerBar(
                 )
             )
 
-            Box {
+            Box(modifier = Modifier.align(Alignment.CenterVertically)) {
                 RushGlassSubSurface(
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier

@@ -1867,17 +1867,17 @@ private fun ReviewerTopChrome(
         FlowRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(6.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
-                itemVerticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.align(Alignment.CenterVertically)
             ) {
                 TextButton(
                     onClick = onFinish,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 ) {
                     Icon(
                         Icons.AutoMirrored.Rounded.ArrowBack,
@@ -1892,19 +1892,22 @@ private fun ReviewerTopChrome(
                     label = { Text(modeLabel, fontWeight = FontWeight.Bold) },
                     colors = AssistChipDefaults.assistChipColors(
                         labelColor = MaterialTheme.colorScheme.onBackground
-                    )
+                    ),
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 )
                 Text(
                     "${currentIndex + 1} / $totalCount",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onBackground
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 )
             }
 
             if (scoreBadgeText != null || onShuffleRemaining != null) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 ) {
                     if (scoreBadgeText != null) {
                         Surface(

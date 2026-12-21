@@ -36,7 +36,8 @@ Use the following structure when recording future updates:
      - Moved 31 route-only / reviewer-only / diagnostic-only `collectAsState()` declarations out of root `RushAppShell` in `MainActivity.kt` into their individual `composable(...)` routes (50 → 19 root collections) and removed the dangling `selectedCourseTopics` / `onRequestCourseTopics` wiring.
      - Added `rememberIsLowRamDevice()` in `RushSurface.kt` to skip extra glossy sheen `drawWithContent` passes on low-RAM devices and Android < 10 (API < 29).
 - **Database / Migration Impact:** None (Room v14 schema and all Topic records preserved).
-- **Verification:** Static Python verifier passed across all 124 `.kt` files (0 bracket mismatches, 0 duplicate imports, 0 misplaced imports, 0 dangling removed symbols, 0 leftover `Json {` builders, 0 unmigrated `AlertDialog(` calls outside `RushDialog.kt`, 0 missing imports). Android Gradle build and JVM unit tests were **not** executed locally (JDK, Gradle, and Android SDK are not installed in this container).
+- **CI Build Fix:** Removed `itemVerticalAlignment` from `FlowRow(...)` in `StudyTimerBar.kt` and `ReviewerScreen.kt` (`composeBom = 2024.09.03` / Compose Foundation 1.7.x does not define that parameter) and moved vertical centering to `Modifier.align(Alignment.CenterVertically)` on direct `FlowRow` children.
+- **Verification:** Static Python verifier passed across all 124 `.kt` files (0 bracket mismatches, 0 duplicate imports, 0 misplaced imports, 0 dangling removed symbols, 0 leftover `Json {` builders, 0 unmigrated `AlertDialog(` calls outside `RushDialog.kt`, 0 missing imports, 0 `itemVerticalAlignment` references). Android Gradle build and JVM unit tests were **not** executed locally (JDK, Gradle, and Android SDK are not installed in this container).
 
 ---
 
