@@ -10,8 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rush.flashcards.domain.DestinationIndexEntry
 import com.rush.flashcards.domain.DestinationSearchIndex
@@ -57,16 +57,12 @@ fun InteractiveMoveTopBanner(
                     text = InteractiveMoveValidator.formatSessionHeader(session),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
                 Text(
                     text = "Navigate to a deck and tap Move Here",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                 )
             }
             IconButton(
@@ -115,48 +111,18 @@ fun InteractiveMoveBottomBar(
                 .navigationBarsPadding()
         ) {
             HorizontalDivider()
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-            ) {
-                Icon(
-                    imageVector = if (session.currentBrowsingDeckId == null) Icons.Rounded.Home else Icons.Rounded.Folder,
-                    contentDescription = null,
-                    tint = if (validation.canMoveHere) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(24.dp)
-                )
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = "Destination: $currentLocationTitle",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val subtitle = when {
-                        isExecutingMove -> "Moving selected items..."
-                        validation.canMoveHere -> "Ready to move here"
-                        else -> validation.reason ?: "Open a valid destination deck"
-                    }
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (validation.canMoveHere) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+            val fontScale = LocalDensity.current.fontScale
+            val subtitle = when {
+                isExecutingMove -> "Moving selected items..."
+                validation.canMoveHere -> "Ready to move here"
+                else -> validation.reason ?: "Open a valid destination deck"
+            }
+            val actionButton: @Composable (Modifier) -> Unit = { buttonMod ->
                 Button(
                     onClick = onConfirmMoveHere,
                     enabled = validation.canMoveHere && !isExecutingMove,
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                    modifier = buttonMod.heightIn(min = 44.dp)
                 ) {
                     if (isExecutingMove) {
                         CircularProgressIndicator(
@@ -174,6 +140,79 @@ fun InteractiveMoveBottomBar(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text("Move Here", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                val shouldStack = maxWidth < 340.dp || fontScale >= 1.3f
+                if (shouldStack) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = if (session.currentBrowsingDeckId == null) Icons.Rounded.Home else Icons.Rounded.Folder,
+                                contentDescription = null,
+                                tint = if (validation.canMoveHere) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp).size(24.dp)
+                            )
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = "Destination: $currentLocationTitle",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (validation.canMoveHere) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        actionButton(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = if (session.currentBrowsingDeckId == null) Icons.Rounded.Home else Icons.Rounded.Folder,
+                            contentDescription = null,
+                            tint = if (validation.canMoveHere) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = "Destination: $currentLocationTitle",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (validation.canMoveHere) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        actionButton(Modifier)
                     }
                 }
             }
@@ -293,8 +332,6 @@ fun QuickJumpDeckSheet(
                             text = entry.title,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                     }

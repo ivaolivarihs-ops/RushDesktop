@@ -18,6 +18,7 @@ import com.rush.flashcards.data.local.entity.CategoryEntity
 import com.rush.flashcards.data.local.entity.CategoryLevel
 import com.rush.flashcards.domain.DeckOrganizer
 import com.rush.flashcards.ui.components.RushModernCard
+import com.rush.flashcards.ui.components.RushDialog
 
 @Composable
 fun CreateScreen(
@@ -283,7 +284,7 @@ fun CreateScreen(
             CategoryLevel.TOPIC -> selectedCourseId
             else -> null
         }
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { showNewCatDialog = false },
             title = { Text("New Study Category") },
             text = {

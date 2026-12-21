@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import com.rush.flashcards.domain.util.RushJson
 
 enum class BulkFormat(val label: String) {
     AUTO("Auto"),
@@ -46,7 +47,7 @@ data class BulkParseResult(
 )
 
 class BulkImporter {
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = RushJson.ignoreUnknown
 
     fun parse(
         rawContent: String,

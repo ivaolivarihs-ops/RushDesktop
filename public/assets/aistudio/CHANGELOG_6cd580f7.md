@@ -13,6 +13,33 @@ Use the following structure when recording future updates:
 
 ---
 
+## [2026-12-21] — Phases 1–5: Crash Safety, Shared Primitives, Responsive Text/Opaque Dialogs, Consolidation & Performance
+- **Summary:**
+  1. **Phase 1 — Low-RAM & Crash Safety (`NoteComponents.kt`, `RushSurface.kt`, `RushViewModel.kt`, `RushRepository.kt`):**
+     - Replaced unsampled `BitmapFactory.decodeFile(...)` note image decodes with `decodeSampledBitmap(...)` (`maxDim` 1024/1280) and changed the PDF renderer cache from a count-based `LruCache(6)` to a byte-bounded `LruCache` sized to `(heapBytes / 8).coerceIn(4MB, 24MB)`.
+     - Enlarged note rich-text toolbar touch targets to `44dp` (`20dp` icons).
+     - Added thread-safe process-wide `RushApkgIconBitmapCache` for `RushApkgIconBadge`.
+     - Removed dead full-table `StateFlow`s (`allCards`, `allCardImages`, `allHistory`) and unused legacy Topic organizer plumbing (`selectedCourseTopics`, `loadTopicsForCourse`, `getTopicsForCourse`) while keeping all Room Topic entities and data intact.
+  2. **Phase 2 — Shared Primitives & `RushJson` (`RushJson.kt`, `RushDialog.kt`):**
+     - Added `com.rush.flashcards.domain.util.RushJson` with 5 reusable `Json` codec presets (`ignoreUnknown`, `defaults`, `coerced`, `lenient`, `pretty`).
+     - Added `com.rush.flashcards.ui.components.RushDialog`, `rushOpaqueDialogContainerColor()`, `RushAdaptiveButtonRow`, `RushOrganizerDialog`, and `RushProgressTile`.
+  3. **Phase 3 — Responsive Text/Layout Sweep & Opaque Dialogs:**
+     - Added `LocalRushEffectiveFontScale` in `Theme.kt`.
+     - Eliminated text clipping and fixed clipping heights under large font/display scales (without shrinking fonts or hiding overflow) across `DeckCard`, `InteractiveMoveBar`, `StudyTimerBar`, `StudyHeatmap`, `HomeScreen`, `DeckNotesScreen`, `DeckDetailScreen`, `LightweightDestinationPicker`, `LearningHistoryScreen`, `ReviewerScreen`, `DiagnosticAssessmentScreen`, `DiagnosticResultsScreen`, `SettingsScreen`, and `ImportScreen` (replacing constrained rows with `FlowRow` / `RushAdaptiveButtonRow` and `heightIn(min = ...)`).
+     - Migrated all 41 screen and `MainActivity` `AlertDialog(` calls to opaque `RushDialog(`.
+     - Added missing `TextAlign` import in `ReviewerScreen.kt` and replaced local `@Composable` `FlowRow` wrappers with function-level `@OptIn(ExperimentalLayoutApi::class)` in `StudyTimerBar.kt` and `SettingsScreen.kt`.
+  4. **Phase 4 — Consolidation & Dead Code Removal:**
+     - Consolidated all 14 duplicate `Json { ... }` allocations across 12 files to `RushJson.*`.
+     - Deleted the 9 unwired legacy `Long`-ID move files (`DeckReorderDao`, `MoveOperationsDao`, `domain/move/*`, `ui/move/*`, `ui/components/MoveListItems.kt`).
+     - Extracted shared `ReviewerTopChrome` in `ReviewerScreen.kt` for both `ReviewerScreen` and `PersistentMcqCramReviewer`.
+  5. **Phase 5 — Scoped StateFlows & Low-RAM Overdraw Reduction:**
+     - Moved 31 route-only / reviewer-only / diagnostic-only `collectAsState()` declarations out of root `RushAppShell` in `MainActivity.kt` into their individual `composable(...)` routes (50 → 19 root collections) and removed the dangling `selectedCourseTopics` / `onRequestCourseTopics` wiring.
+     - Added `rememberIsLowRamDevice()` in `RushSurface.kt` to skip extra glossy sheen `drawWithContent` passes on low-RAM devices and Android < 10 (API < 29).
+- **Database / Migration Impact:** None (Room v14 schema and all Topic records preserved).
+- **Verification:** Static Python verifier passed across all 124 `.kt` files (0 bracket mismatches, 0 duplicate imports, 0 misplaced imports, 0 dangling removed symbols, 0 leftover `Json {` builders, 0 unmigrated `AlertDialog(` calls outside `RushDialog.kt`, 0 missing imports). Android Gradle build and JVM unit tests were **not** executed locally (JDK, Gradle, and Android SDK are not installed in this container).
+
+---
+
 ## [2026-12-21] — Categorical Learning Progress Redesign (Programs → Courses → Direct Decks & Progress Sorting)
 - **Summary:**
   1. **Simplified Category Navigation (`LearningHistoryScreen.kt`):**

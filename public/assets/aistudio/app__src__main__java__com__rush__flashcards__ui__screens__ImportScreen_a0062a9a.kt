@@ -31,6 +31,7 @@ import com.rush.flashcards.ui.components.RushApkgIconBadge
 import com.rush.flashcards.ui.components.RushFileIconBadge
 import com.rush.flashcards.ui.components.RushGlassSubSurface
 import com.rush.flashcards.ui.components.RushModernCard
+import com.rush.flashcards.ui.components.RushDialog
 
 private enum class ImportTab(val label: String) {
     QUIZLET("Quizlet"),
@@ -499,7 +500,7 @@ fun ImportScreen(
                                                 Text(
                                                     draft.url,
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    maxLines = 1,
+                                                    maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -897,7 +898,7 @@ fun ImportScreen(
             pending.fileName.endsWith(".rush", ignoreCase = true) ||
             pending.fileName.endsWith(".apkj", ignoreCase = true) ||
             pending.fileName.endsWith(".rushfile", ignoreCase = true)
-        AlertDialog(
+        RushDialog(
             onDismissRequest = onCancelApkgImport,
             title = {
                 Row(
@@ -1105,7 +1106,7 @@ fun ImportScreen(
     }
 
     if (importDuplicateReview.isNotEmpty()) {
-        AlertDialog(
+        RushDialog(
             onDismissRequest = onCancelDuplicateImportReview,
             title = { Text("Review Possible Duplicates (${importDuplicateReview.size})") },
             text = {
@@ -1157,7 +1158,7 @@ fun ImportScreen(
     apkgImportSummary?.let { summary ->
         val isRushSummary = summary.detectedType == DetectedPackageType.RUSH ||
             summary.detectedType == DetectedPackageType.APKJ
-        AlertDialog(
+        RushDialog(
             onDismissRequest = onDismissApkgSummary,
             title = {
                 Row(
@@ -1243,7 +1244,7 @@ private fun ColumnSelectorDropdown(
     var expanded by remember { mutableStateOf(false) }
     Box(modifier = modifier) {
         OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-            Text("$label: ${headers.getOrNull(selected) ?: "Col ${selected + 1}"}", maxLines = 1)
+            Text("$label: ${headers.getOrNull(selected) ?: "Col ${selected + 1}"}")
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             headers.forEachIndexed { idx, name ->

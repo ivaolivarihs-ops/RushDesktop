@@ -35,6 +35,7 @@ import com.rush.flashcards.ui.components.RushGlassSubSurface
 import com.rush.flashcards.ui.components.RushModernCard
 import kotlinx.coroutines.delay
 import java.io.File
+import com.rush.flashcards.ui.components.RushDialog
 
 @Composable
 fun DiagnosticAssessmentScreen(
@@ -168,9 +169,7 @@ fun DiagnosticAssessmentScreen(
                         Text(
                             text = metaLine,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -381,7 +380,7 @@ fun DiagnosticAssessmentScreen(
     }
 
     if (showLeaveDialog) {
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { showLeaveDialog = false },
             title = { Text("Pause Diagnostic?") },
             text = {

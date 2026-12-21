@@ -39,6 +39,7 @@ import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import com.rush.flashcards.domain.util.RushJson
 
 enum class DetectedPackageType {
     RUSH,
@@ -172,7 +173,7 @@ data class ImportedApkgDeck(
 )
 
 class ApkgPackageManager(
-    private val json: Json = Json { ignoreUnknownKeys = true }
+    private val json: Json = RushJson.ignoreUnknown
 ) {
     /**
      * Inspects ZIP entries by content so .apkg files are recognized even if the file name
@@ -1171,7 +1172,7 @@ class ApkgPackageManager(
 
     companion object {
         private val ZSTD_MAGIC = byteArrayOf(0x28, 0xB5.toByte(), 0x2F, 0xFD.toByte())
-        private val companionJson = Json { ignoreUnknownKeys = true }
+        private val companionJson = RushJson.ignoreUnknown
 
         /**
          * Parses Anki FSRS `cards.data` JSON (`{"d": difficulty, "s": stability, ...}`).
@@ -1255,7 +1256,7 @@ class ApkgPackageManager(
             if (trimmedStart == '{') {
                 return runCatching {
                     val text = bytes.toString(Charsets.UTF_8)
-                    Json { ignoreUnknownKeys = true }
+                    RushJson.ignoreUnknown
                         .parseToJsonElement(text)
                         .jsonObject
                         .mapValues { it.value.jsonPrimitive.content }

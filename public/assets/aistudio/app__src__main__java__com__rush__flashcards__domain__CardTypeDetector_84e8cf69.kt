@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import com.rush.flashcards.domain.util.RushJson
 
 @Serializable
 data class McqChoice(
@@ -39,10 +40,7 @@ data class CardDetectionResult(
 )
 
 object CardTypeDetector {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
+    private val json = RushJson.defaults
 
     private val allowedLabels = listOf("A", "B", "C", "D", "E", "F", "G", "H")
     private val optionLineRegex = Regex("""^\s*([A-H])\.\s+(.+?)\s*$""")

@@ -26,6 +26,7 @@ import com.rush.flashcards.ui.components.RushModernCard
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.rush.flashcards.ui.components.RushDialog
 
 @Composable
 fun RecentlyStudiedScreen(
@@ -124,7 +125,7 @@ fun RecentlyStudiedScreen(
     }
 
     if (showConfirmClear) {
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { showConfirmClear = false },
             title = { Text("Clear Recent Activity?") },
             text = {

@@ -34,6 +34,7 @@ import com.rush.flashcards.data.local.entity.CategoryEntity
 import com.rush.flashcards.data.local.entity.CategoryLevel
 import com.rush.flashcards.ui.components.DeckCard
 import com.rush.flashcards.ui.components.RushModernCard
+import com.rush.flashcards.ui.components.RushDialog
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -332,7 +333,7 @@ fun CategoriesScreen(
     }
 
     if (showBulkDeleteDialog && selectedDeckIds.isNotEmpty()) {
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { showBulkDeleteDialog = false },
             title = { Text("Delete ${selectedDeckIds.size} Deck(s)?") },
             text = { Text("Selected decks, their subdecks, and their flashcards will be moved to Trash.") },
@@ -367,7 +368,7 @@ fun CategoriesScreen(
                 it.parentCategoryId == selectedParentId &&
                 it.name.trim().equals(cleanName, ignoreCase = true)
         }
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { showCreate = false },
             title = { Text("Create Study Category") },
             text = {
@@ -455,7 +456,7 @@ fun CategoriesScreen(
 
     renameTarget?.let { target ->
         var newName by remember(target) { mutableStateOf(target.name) }
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { renameTarget = null },
             title = { Text("Rename Category") },
             text = { OutlinedTextField(value = newName, onValueChange = { newName = it }) },
@@ -467,7 +468,7 @@ fun CategoriesScreen(
     }
 
     deleteTarget?.let { target ->
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text("Delete Category?") },
             text = {

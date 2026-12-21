@@ -32,6 +32,7 @@ import com.rush.flashcards.ui.theme.LocalRushThemeTokens
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.rush.flashcards.ui.components.RushDialog
 
 private enum class AllDecksTab {
     DECKS,
@@ -557,7 +558,7 @@ fun AllDecksScreen(
         val sortedDestinations = remember(decks) {
             decks.sortedBy { deckPathLabel(it.deck.id).lowercase() }
         }
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { showMoveDialog = false },
             title = { Text("Move ${selectedCardIds.size} Card(s)") },
             text = {
@@ -613,7 +614,7 @@ fun AllDecksScreen(
     }
 
     if (showBulkDeckDeleteDialog && selectedDeckIds.isNotEmpty()) {
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { showBulkDeckDeleteDialog = false },
             title = { Text("Delete ${selectedDeckIds.size} Deck(s)?") },
             text = { Text("Selected decks, their subdecks, and their flashcards will be moved to Trash.") },
@@ -632,7 +633,7 @@ fun AllDecksScreen(
     }
 
     if (showDeleteDialog) {
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { showDeleteDialog = false },
             title = { Text("Delete ${selectedCardIds.size} Card(s)?") },
             text = { Text("Selected flashcards will be moved to Trash. You can restore them later from Trash.") },
@@ -657,7 +658,7 @@ fun AllDecksScreen(
         var selectedCourseId by remember { mutableStateOf<String?>(null) }
         var selectedTopicId by remember { mutableStateOf<String?>(null) }
         val categoriesById = remember(categories) { categories.associateBy { it.id } }
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { showCreateDialog = false },
             title = { Text("New Deck") },
             text = {

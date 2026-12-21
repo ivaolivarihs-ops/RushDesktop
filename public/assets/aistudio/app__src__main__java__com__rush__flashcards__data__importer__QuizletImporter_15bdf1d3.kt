@@ -6,6 +6,7 @@ import kotlinx.serialization.json.*
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
+import com.rush.flashcards.domain.util.RushJson
 
 data class ImportedCardPair(
     val front: String,
@@ -56,7 +57,7 @@ class QuizletImporter(
         .followRedirects(true)
         .build()
 ) {
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = RushJson.ignoreUnknown
 
     fun isValidQuizletUrl(url: String): Boolean {
         val trimmed = url.trim().lowercase()

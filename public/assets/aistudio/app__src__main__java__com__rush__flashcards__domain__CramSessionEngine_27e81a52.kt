@@ -11,6 +11,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
 import kotlin.math.roundToInt
+import com.rush.flashcards.domain.util.RushJson
 
 data class CramScoreSummary(
     val totalQuestions: Int,
@@ -24,10 +25,7 @@ data class CramScoreSummary(
 )
 
 object CramSessionEngine {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
+    private val json = RushJson.defaults
 
     fun canonicalDifficultyFilterKey(filters: Set<CramDifficulty>): String {
         val clean = filters.filter { it != CramDifficulty.NONE }

@@ -68,6 +68,7 @@ import com.rush.flashcards.ui.theme.RushTheme
 import com.rush.flashcards.ui.theme.RushThemePreferences
 import com.rush.flashcards.ui.theme.colorSchemeFor
 import kotlinx.coroutines.launch
+import com.rush.flashcards.ui.components.RushDialog
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -127,46 +128,15 @@ fun RushAppShell(vm: RushViewModel) {
     val totalCardCount by vm.totalCardCount.collectAsState()
     val topLevelDecks by vm.topLevelDecks.collectAsState()
     val favoriteDecks by vm.favoriteDecks.collectAsState()
-    val recentDecks by vm.recentlyStudied.collectAsState()
     val categories by vm.categories.collectAsState()
-    val history by vm.recentHistory.collectAsState()
-    val analyticsDashboard by vm.analyticsDashboard.collectAsState()
-    val selectedDeckAnalytics by vm.selectedDeckAnalytics.collectAsState()
-    val recentlyAddedCards by vm.recentlyAddedCards.collectAsState()
-    val activityLogs by vm.activityLogs.collectAsState()
-    val pendingApkgImport by vm.pendingApkgImport.collectAsState()
-    val apkgImportSummary by vm.apkgImportSummary.collectAsState()
-    val importDuplicateReview by vm.importDuplicateReview.collectAsState()
-    val quizletBulkState by vm.quizletBulkState.collectAsState()
     val heatmapCounts by vm.heatmapCounts.collectAsState()
-    val totalReviews by vm.totalReviews.collectAsState()
-    val knownReviews by vm.knownReviews.collectAsState()
-    val deletedDecks by vm.deletedDecks.collectAsState()
-    val deletedCards by vm.deletedCards.collectAsState()
-    val deletedCategories by vm.deletedCategories.collectAsState()
     val themeMode by vm.themeMode.collectAsState()
     val textScale by vm.textScale.collectAsState()
-    val timerEnabled by vm.timerEnabled.collectAsState()
-    val timerDurationSec by vm.timerDurationSec.collectAsState()
     val statusMessage by vm.statusMessage.collectAsState()
-    val searchQuery by vm.searchQuery.collectAsState()
-    val searchResults by vm.searchResults.collectAsState()
-    val isImporting by vm.isImporting.collectAsState()
-    val quizletWebViewRequest by vm.quizletWebViewRequest.collectAsState()
-    val quizletFolderWebViewRequest by vm.quizletFolderWebViewRequest.collectAsState()
-    val quizletFolderState by vm.quizletFolderState.collectAsState()
-    val bulkRawText by vm.bulkRawText.collectAsState()
-    val bulkParseResult by vm.bulkParseResult.collectAsState()
     val canUndo by vm.canUndo.collectAsState()
     val canRedo by vm.canRedo.collectAsState()
     val driveStatus by vm.driveBackupStatus.collectAsState()
     val homeDiagnosticState by vm.homeDiagnosticState.collectAsState()
-    val completedDiagnostics by vm.completedDiagnostics.collectAsState()
-    val diagnosticPoolPreview by vm.diagnosticPoolPreview.collectAsState()
-    val activeDiagnosticSession by vm.activeDiagnosticSession.collectAsState()
-    val diagnosticResultsReport by vm.diagnosticResultsReport.collectAsState()
-    val isLoadingDiagnosticResults by vm.isLoadingDiagnosticResults.collectAsState()
-    val selectedCourseTopics by vm.selectedCourseTopics.collectAsState()
 
     val googleAccountLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -479,6 +449,7 @@ fun RushAppShell(vm: RushViewModel) {
                     )
                 }
                 composable(RushRoutes.ALL_DECKS) {
+                    val recentlyAddedCards by vm.recentlyAddedCards.collectAsState()
                     AllDecksScreen(
                         decks = allDecks,
                         categories = categories,
@@ -555,6 +526,8 @@ fun RushAppShell(vm: RushViewModel) {
                     )
                 }
                 composable(RushRoutes.RECENTLY_STUDIED) {
+                    val recentDecks by vm.recentlyStudied.collectAsState()
+                    val activityLogs by vm.activityLogs.collectAsState()
                     RecentlyStudiedScreen(
                         recentDecks = recentDecks,
                         activityLogs = activityLogs,
@@ -568,13 +541,16 @@ fun RushAppShell(vm: RushViewModel) {
                     )
                 }
                 composable(RushRoutes.HISTORY) {
+                    val history by vm.recentHistory.collectAsState()
+                    val analyticsDashboard by vm.analyticsDashboard.collectAsState()
+                    val selectedDeckAnalytics by vm.selectedDeckAnalytics.collectAsState()
+                    val totalReviews by vm.totalReviews.collectAsState()
+                    val knownReviews by vm.knownReviews.collectAsState()
                     LearningHistoryScreen(
                         history = history,
                         dashboard = analyticsDashboard,
                         selectedDetail = selectedDeckAnalytics,
                         categories = categories,
-                        selectedCourseTopics = selectedCourseTopics,
-                        onRequestCourseTopics = vm::loadTopicsForCourse,
                         onRequestRefreshDashboard = { vm.refreshAnalyticsDashboardIfNeeded() },
                         onSelectDeckForDetail = vm::loadDeckDetailAnalytics,
                         heatmapCounts = heatmapCounts,
@@ -585,6 +561,16 @@ fun RushAppShell(vm: RushViewModel) {
                     )
                 }
                 composable(RushRoutes.IMPORT) {
+                    val isImporting by vm.isImporting.collectAsState()
+                    val quizletWebViewRequest by vm.quizletWebViewRequest.collectAsState()
+                    val quizletFolderWebViewRequest by vm.quizletFolderWebViewRequest.collectAsState()
+                    val quizletFolderState by vm.quizletFolderState.collectAsState()
+                    val quizletBulkState by vm.quizletBulkState.collectAsState()
+                    val bulkRawText by vm.bulkRawText.collectAsState()
+                    val bulkParseResult by vm.bulkParseResult.collectAsState()
+                    val pendingApkgImport by vm.pendingApkgImport.collectAsState()
+                    val apkgImportSummary by vm.apkgImportSummary.collectAsState()
+                    val importDuplicateReview by vm.importDuplicateReview.collectAsState()
                     ImportScreen(
                         isImporting = isImporting,
                         allDecks = allDecks,
@@ -686,6 +672,9 @@ fun RushAppShell(vm: RushViewModel) {
                     )
                 }
                 composable(RushRoutes.TRASH) {
+                    val deletedDecks by vm.deletedDecks.collectAsState()
+                    val deletedCards by vm.deletedCards.collectAsState()
+                    val deletedCategories by vm.deletedCategories.collectAsState()
                     TrashScreen(
                         deletedDecks = deletedDecks,
                         deletedCards = deletedCards,
@@ -718,6 +707,8 @@ fun RushAppShell(vm: RushViewModel) {
                     )
                 }
                 composable(RushRoutes.SEARCH) {
+                    val searchQuery by vm.searchQuery.collectAsState()
+                    val searchResults by vm.searchResults.collectAsState()
                     SearchScreen(
                         query = searchQuery,
                         results = searchResults,
@@ -880,6 +871,8 @@ fun RushAppShell(vm: RushViewModel) {
                 ) { entry ->
                     val deckId = entry.arguments?.getString("deckId") ?: return@composable
                     val cardFilter = parseStudyCardFilter(entry.arguments?.getString("cardType"))
+                    val timerEnabled by vm.timerEnabled.collectAsState()
+                    val timerDurationSec by vm.timerDurationSec.collectAsState()
                     var refreshTick by remember { mutableIntStateOf(0) }
                     val queueResult by produceState<Pair<List<CardEntity>, Long?>?>(
                         initialValue = null,
@@ -944,6 +937,8 @@ fun RushAppShell(vm: RushViewModel) {
                 ) { entry ->
                     val mainDeckId = entry.arguments?.getString("deckId") ?: return@composable
                     val cardFilter = parseStudyCardFilter(entry.arguments?.getString("cardType"))
+                    val timerEnabled by vm.timerEnabled.collectAsState()
+                    val timerDurationSec by vm.timerDurationSec.collectAsState()
                     var refreshTick by remember { mutableIntStateOf(0) }
                     val queueResult by produceState<Pair<List<CardEntity>, Long?>?>(
                         initialValue = null,
@@ -1019,6 +1014,8 @@ fun RushAppShell(vm: RushViewModel) {
                     val filterSet = CramSessionEngine.parseDifficultyFilterArg(filterStr)
 
                     val cramState by vm.activeMcqCramSession.collectAsState()
+                    val timerEnabled by vm.timerEnabled.collectAsState()
+                    val timerDurationSec by vm.timerDurationSec.collectAsState()
                     val expectedFilterKey = CramSessionEngine.canonicalDifficultyFilterKey(filterSet)
                     val expectedCardFilterKey = CramSessionEngine.canonicalCardFilterKey(cardFilter)
                     var consumedInitialReset by rememberSaveable(deckId, filterStr, expectedCardFilterKey, resetRequested) {
@@ -1094,6 +1091,9 @@ fun RushAppShell(vm: RushViewModel) {
                     }
                 }
                 composable(RushRoutes.DIAGNOSTIC_INTRO) {
+                    val diagnosticPoolPreview by vm.diagnosticPoolPreview.collectAsState()
+                    val completedDiagnostics by vm.completedDiagnostics.collectAsState()
+                    val activeDiagnosticSession by vm.activeDiagnosticSession.collectAsState()
                     DiagnosticIntroScreen(
                         homeState = homeDiagnosticState,
                         poolPreview = diagnosticPoolPreview,
@@ -1124,6 +1124,7 @@ fun RushAppShell(vm: RushViewModel) {
                     )
                 ) { entry ->
                     val assessmentId = entry.arguments?.getString("assessmentId") ?: return@composable
+                    val activeDiagnosticSession by vm.activeDiagnosticSession.collectAsState()
                     val navigateToResults: (String) -> Unit = { completedId ->
                         navController.navigate(RushRoutes.diagnosticResults(completedId)) {
                             popUpTo(RushRoutes.DIAGNOSTIC_SESSION) { inclusive = true }
@@ -1161,6 +1162,8 @@ fun RushAppShell(vm: RushViewModel) {
                     )
                 ) { entry ->
                     val assessmentId = entry.arguments?.getString("assessmentId")
+                    val diagnosticResultsReport by vm.diagnosticResultsReport.collectAsState()
+                    val isLoadingDiagnosticResults by vm.isLoadingDiagnosticResults.collectAsState()
                     DiagnosticResultsScreen(
                         initialAssessmentId = assessmentId,
                         report = diagnosticResultsReport,
@@ -1224,7 +1227,7 @@ fun RushAppShell(vm: RushViewModel) {
             DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))
         } ?: "Never"
         val pendingInfo = driveStatus.pendingRemoteChanges
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { showSyncStatusDialog = false },
             title = {
                 Text(

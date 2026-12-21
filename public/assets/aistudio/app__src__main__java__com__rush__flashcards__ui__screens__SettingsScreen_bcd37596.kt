@@ -61,7 +61,9 @@ import com.rush.flashcards.data.drive.DriveBackupStatus
 import com.rush.flashcards.data.drive.GoogleDriveLinkParser
 import java.text.DateFormat
 import java.util.Date
+import com.rush.flashcards.ui.components.RushDialog
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     themeMode: String,
@@ -334,8 +336,9 @@ fun SettingsScreen(
                     valueRange = 0.85f..1.35f,
                     steps = 9
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     val presets = listOf(
@@ -349,13 +352,12 @@ fun SettingsScreen(
                         FilterChip(
                             selected = selected,
                             onClick = { onSetTextScale(value) },
-                            label = { Text(label, maxLines = 1) },
+                            label = { Text(label) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                 labelColor = MaterialTheme.colorScheme.onSurface
-                            ),
-                            modifier = Modifier.weight(1f)
+                            )
                         )
                     }
                 }
@@ -738,7 +740,7 @@ fun SettingsScreen(
 
     val conflict = driveStatus.pendingRestoreConflict
     if (conflict != null) {
-        AlertDialog(
+        RushDialog(
             onDismissRequest = onCancelRestoreConflict,
             icon = {
                 Icon(

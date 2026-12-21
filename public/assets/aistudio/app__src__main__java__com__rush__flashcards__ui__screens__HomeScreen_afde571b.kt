@@ -35,6 +35,8 @@ import com.rush.flashcards.data.local.entity.DeckEntity
 import com.rush.flashcards.domain.DeckOrganizer
 import com.rush.flashcards.domain.HomeDiagnosticState
 import com.rush.flashcards.ui.components.MainDeckGridTile
+import com.rush.flashcards.ui.components.RushAdaptiveButtonRow
+import com.rush.flashcards.ui.components.RushDialog
 import com.rush.flashcards.ui.components.RushModernCard
 import com.rush.flashcards.ui.components.StudyHeatmap
 import com.rush.flashcards.ui.theme.LocalRushThemeTokens
@@ -205,39 +207,77 @@ fun HomeScreen(
 
         item {
             val actionShape = RoundedCornerShape(14.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(
-                    onClick = onNavigateImport,
-                    shape = actionShape,
-                    modifier = Modifier.weight(1f).heightIn(min = 44.dp)
-                ) {
-                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Import")
+            RushAdaptiveButtonRow(
+                stackThresholdDp = 330.dp,
+                stackFontScaleThreshold = 1.35f,
+                spacing = 10.dp,
+                horizontalContent = {
+                    Button(
+                        onClick = onNavigateImport,
+                        shape = actionShape,
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Import")
+                    }
+                    FilledTonalButton(
+                        onClick = onNavigateCreate,
+                        shape = actionShape,
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Create")
+                    }
+                    OutlinedButton(
+                        onClick = onNavigateExport,
+                        shape = actionShape,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onBackground
+                        ),
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                    ) {
+                        Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Export")
+                    }
+                },
+                verticalContent = {
+                    Button(
+                        onClick = onNavigateImport,
+                        shape = actionShape,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Import")
+                    }
+                    FilledTonalButton(
+                        onClick = onNavigateCreate,
+                        shape = actionShape,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Create")
+                    }
+                    OutlinedButton(
+                        onClick = onNavigateExport,
+                        shape = actionShape,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onBackground
+                        ),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                    ) {
+                        Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Export")
+                    }
                 }
-                FilledTonalButton(
-                    onClick = onNavigateCreate,
-                    shape = actionShape,
-                    modifier = Modifier.weight(1f).heightIn(min = 44.dp)
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Create")
-                }
-                OutlinedButton(
-                    onClick = onNavigateExport,
-                    shape = actionShape,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.onBackground
-                    ),
-                    modifier = Modifier.weight(1f).heightIn(min = 44.dp)
-                ) {
-                    Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Export")
-                }
-            }
+            )
         }
 
         item {
@@ -381,7 +421,7 @@ fun HomeScreen(
 
     editingDeck?.let { target ->
         var newTitle by remember(target.deck.id) { mutableStateOf(target.deck.title) }
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { editingDeck = null },
             title = { Text("Edit Deck") },
             text = {
@@ -421,7 +461,7 @@ fun HomeScreen(
         } else {
             "Move '${target.deck.title}' and its ${target.totalCards} flashcard(s) to Trash?"
         }
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { deletingDeck = null },
             title = { Text("Delete Deck?") },
             text = { Text(warning) },
@@ -488,7 +528,7 @@ fun HomeScreen(
             filteredDestinations = matches
         }
 
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { showBulkMoveDialog = false },
             title = { Text("Move ${snapshotSelectedIds.size} Deck(s)") },
             text = {
@@ -534,7 +574,7 @@ fun HomeScreen(
                                     selected = hasPickedTarget && targetParentId == option.id,
                                     onClick = { targetParentId = option.id; hasPickedTarget = true }
                                 )
-                                Text(option.path, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(option.path, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
@@ -557,7 +597,7 @@ fun HomeScreen(
     }
 
     if (showBulkDeleteDialog && selectedDeckIds.isNotEmpty()) {
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { showBulkDeleteDialog = false },
             title = { Text("Delete ${selectedDeckIds.size} Deck(s)?") },
             text = {
@@ -658,8 +698,6 @@ private fun SmartWeeklyDiagnosticCard(
                         text = state.statusBadgeText,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.width(8.dp))

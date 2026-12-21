@@ -8,6 +8,7 @@ import com.rush.flashcards.data.local.entity.ReviewHistoryEntity
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import com.rush.flashcards.domain.util.RushJson
 
 @Serializable
 sealed interface UndoableAction {
@@ -288,9 +289,6 @@ class UndoRedoManager(private val maxHistory: Int = 50) {
     }
 
     companion object {
-        private val snapshotJson = Json {
-            ignoreUnknownKeys = true
-            encodeDefaults = true
-        }
+        private val snapshotJson = RushJson.defaults
     }
 }

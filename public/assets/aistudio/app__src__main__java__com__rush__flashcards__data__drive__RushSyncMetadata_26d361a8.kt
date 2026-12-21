@@ -20,6 +20,7 @@ import kotlinx.serialization.json.JsonObject
 import java.io.File
 import java.io.FileInputStream
 import java.security.MessageDigest
+import com.rush.flashcards.domain.util.RushJson
 
 @Serializable
 data class RushSyncPayload(
@@ -65,11 +66,7 @@ data class RushSyncMetadata(
         const val EMBEDDED_ENTRY_NAME = "rush_sync_meta.json"
         const val COMPANION_SUFFIX = ".rushmeta.json"
 
-        private val json = Json {
-            ignoreUnknownKeys = true
-            encodeDefaults = true
-            coerceInputValues = true
-        }
+        private val json = RushJson.coerced
 
         fun companionFilenameFor(archiveFilename: String): String {
             val lower = archiveFilename.lowercase()

@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.rush.flashcards.data.local.dao.DeckWithStats
 import com.rush.flashcards.ui.components.MainDeckGridTile
+import com.rush.flashcards.ui.components.RushDialog
 
 @Composable
 fun FavoritesScreen(
@@ -161,7 +162,7 @@ fun FavoritesScreen(
     }
 
     if (showBulkDeleteDialog && selectedDeckIds.isNotEmpty()) {
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { showBulkDeleteDialog = false },
             title = { Text("Delete ${selectedDeckIds.size} Deck(s)?") },
             text = { Text("Selected decks, their subdecks, and their flashcards will be moved to Trash.") },

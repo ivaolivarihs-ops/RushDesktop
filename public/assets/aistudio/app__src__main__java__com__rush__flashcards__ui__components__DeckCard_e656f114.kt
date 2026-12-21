@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -26,6 +27,7 @@ import com.rush.flashcards.data.local.dao.DeckWithStats
 import com.rush.flashcards.domain.DeckOrganizer
 import com.rush.flashcards.ui.theme.LocalRushThemeTokens
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CompactDeckCounters(
     newCards: Int,
@@ -38,53 +40,43 @@ fun CompactDeckCounters(
     val learningTint = if (tokens.isDark) Color(0xFFF6CE5B) else CramColors.Moderate
     val reviewTint = if (tokens.isDark) Color(0xFF66E2A0) else CramColors.Easy
     val separatorTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = modifier
     ) {
         Text(
             text = newCards.toString(),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = newTint,
-            maxLines = 1,
-            softWrap = false
+            color = newTint
         )
         Text(
             text = "/",
             style = MaterialTheme.typography.labelSmall,
-            color = separatorTint,
-            maxLines = 1,
-            softWrap = false
+            color = separatorTint
         )
         Text(
             text = learningCards.toString(),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = learningTint,
-            maxLines = 1,
-            softWrap = false
+            color = learningTint
         )
         Text(
             text = "/",
             style = MaterialTheme.typography.labelSmall,
-            color = separatorTint,
-            maxLines = 1,
-            softWrap = false
+            color = separatorTint
         )
         Text(
             text = reviewCards.toString(),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = reviewTint,
-            maxLines = 1,
-            softWrap = false
+            color = reviewTint
         )
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun DeckCard(
     item: DeckWithStats,
@@ -101,6 +93,8 @@ fun DeckCard(
     modifier: Modifier = Modifier
 ) {
     val progress = DeckOrganizer.completionPercent(item.totalCards, item.knownCards)
+    val fontScale = LocalDensity.current.fontScale
+    val ringSize = (48f * fontScale.coerceIn(1f, 1.45f)).dp
     val resolvedCategoryPath = remember(item.programName, item.courseName, item.topicName, item.categoryName) {
         listOfNotNull(
             item.programName?.trim()?.takeIf { it.isNotEmpty() },
@@ -150,22 +144,43 @@ fun DeckCard(
                     onCheckedChange = { onLongPress?.invoke() }
                 )
             }
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.size(48.dp)
-            ) {
-                CircularProgressIndicator(
-                    progress = { progress / 100f },
-                    strokeWidth = 4.dp,
-                    trackColor = trackColor,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Text(
-                    text = "$progress%",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
+            if (fontScale >= 1.7f) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.widthIn(min = 52.dp)
+                ) {
+                    CircularProgressIndicator(
+                        progress = { progress / 100f },
+                        strokeWidth = 4.dp,
+                        trackColor = trackColor,
+                        modifier = Modifier.size(36.dp)
+                    )
+                    Text(
+                        text = "$progress%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            } else {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(ringSize)
+                ) {
+                    CircularProgressIndicator(
+                        progress = { progress / 100f },
+                        strokeWidth = 4.dp,
+                        trackColor = trackColor,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Text(
+                        text = "$progress%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
 
             Column(
@@ -173,7 +188,7 @@ fun DeckCard(
                 modifier = Modifier.weight(1f)
             ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (isMoveBlocked) {
@@ -181,14 +196,14 @@ fun DeckCard(
                             Icons.Rounded.Block,
                             contentDescription = "Moving item",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.padding(top = 2.dp).size(16.dp)
                         )
                     } else if (item.deck.isMainDeck) {
                         Icon(
                             Icons.Rounded.Folder,
                             contentDescription = "Main Deck",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.padding(top = 2.dp).size(16.dp)
                         )
                     }
                     Text(
@@ -196,14 +211,14 @@ fun DeckCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     if (item.deck.isMainDeck || item.subdeckCount > 0) {
@@ -216,8 +231,6 @@ fun DeckCard(
                                 text = "${item.subdeckCount} Subdeck${if (item.subdeckCount == 1) "" else "s"}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (tokens.isGlossy && tokens.isDark) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSecondaryContainer,
-                                maxLines = 1,
-                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
@@ -225,19 +238,13 @@ fun DeckCard(
                     Text(
                         text = "${item.totalCards} Card${if (item.totalCards == 1) "" else "s"}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (!resolvedCategoryPath.isNullOrBlank()) {
                         Text(
                             text = "• $resolvedCategoryPath",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -311,6 +318,8 @@ fun MainDeckGridTile(
     modifier: Modifier = Modifier
 ) {
     val progress = DeckOrganizer.completionPercent(item.totalCards, item.knownCards)
+    val fontScale = LocalDensity.current.fontScale
+    val ringSize = (44f * fontScale.coerceIn(1f, 1.45f)).dp
     var menuExpanded by remember { mutableStateOf(false) }
     val tileShape = RoundedCornerShape(18.dp)
     val tokens = LocalRushThemeTokens.current
@@ -350,12 +359,15 @@ fun MainDeckGridTile(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
                     if (isSelectionMode) {
                         Checkbox(
                             checked = isSelected,
-                            onCheckedChange = { onLongPress?.invoke() },
-                            modifier = Modifier.size(24.dp)
+                            onCheckedChange = { onLongPress?.invoke() }
                         )
                     }
                     if (isMoveBlocked) {
@@ -392,26 +404,26 @@ fun MainDeckGridTile(
                     IconButton(
                         onClick = onToggleFavorite,
                         enabled = !isMoveBlocked,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(44.dp)
                     ) {
                         Icon(
                             imageVector = if (item.deck.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                             contentDescription = "Favorite Deck",
                             tint = if (item.deck.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     if (!isMoveBlocked && (onEditDeck != null || onMoveDeck != null || onDeleteDeck != null)) {
                         Box {
                             IconButton(
                                 onClick = { menuExpanded = true },
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(44.dp)
                             ) {
                                 Icon(
                                     Icons.Rounded.MoreVert,
                                     contentDescription = "Deck Options",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
@@ -455,15 +467,13 @@ fun MainDeckGridTile(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "${item.totalCards} Card${if (item.totalCards == 1) "" else "s"}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (item.totalCards > 0) {
                         CompactDeckCounters(
@@ -474,22 +484,42 @@ fun MainDeckGridTile(
                     }
                 }
 
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(44.dp)
-                ) {
-                    CircularProgressIndicator(
-                        progress = { progress / 100f },
-                        strokeWidth = 3.5.dp,
-                        trackColor = trackColor,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Text(
-                        text = "$progress%",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                if (fontScale >= 1.7f) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            progress = { progress / 100f },
+                            strokeWidth = 3.5.dp,
+                            trackColor = trackColor,
+                            modifier = Modifier.size(34.dp)
+                        )
+                        Text(
+                            text = "$progress%",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                } else {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(ringSize)
+                    ) {
+                        CircularProgressIndicator(
+                            progress = { progress / 100f },
+                            strokeWidth = 3.5.dp,
+                            trackColor = trackColor,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Text(
+                            text = "$progress%",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         }

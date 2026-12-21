@@ -13,6 +13,7 @@ import com.rush.flashcards.data.local.entity.DiagnosticQuestionResultEntity
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.math.roundToInt
+import com.rush.flashcards.domain.util.RushJson
 
 enum class DiagnosticCategoryLevel(val label: String) {
     WEAKNESS("Weakness"),
@@ -252,10 +253,7 @@ object DiagnosticEngine {
     const val MIN_CATEGORY_SAMPLE = 3
     const val SETTINGS_LAST_COMPLETED_KEY = "diagnostic_last_completed_at"
 
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
+    private val json = RushJson.defaults
 
     fun encodeChoices(choices: List<McqChoice>): String = json.encodeToString(choices)
 

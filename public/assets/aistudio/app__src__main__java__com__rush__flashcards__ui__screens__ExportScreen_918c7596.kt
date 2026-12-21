@@ -20,6 +20,7 @@ import com.rush.flashcards.data.local.dao.DeckWithStats
 import com.rush.flashcards.ui.components.RushApkgIconBadge
 import com.rush.flashcards.ui.components.RushFileIconBadge
 import com.rush.flashcards.ui.components.RushModernCard
+import com.rush.flashcards.ui.components.RushDialog
 
 @Composable
 fun ExportScreen(
@@ -212,7 +213,7 @@ fun ExportScreen(
     pendingArchiveExport?.let { (exportFormat, scopeIds, fileName) ->
         var includeProgress by remember { mutableStateOf(true) }
         val isRush = exportFormat == ExportFormat.RUSH
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { pendingArchiveExport = null },
             title = {
                 Row(

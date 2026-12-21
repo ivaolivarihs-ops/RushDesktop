@@ -63,6 +63,8 @@ import com.rush.flashcards.ui.components.NoteDocumentAttachmentCard
 import com.rush.flashcards.ui.components.NoteDocumentInlineContent
 import com.rush.flashcards.ui.components.NoteTableBlockCard
 import com.rush.flashcards.ui.components.RichNoteFormattingToolbar
+import com.rush.flashcards.ui.components.RushAdaptiveButtonRow
+import com.rush.flashcards.ui.components.RushDialog
 import com.rush.flashcards.ui.components.RushGlassSubSurface
 import com.rush.flashcards.ui.components.RushModernCard
 import kotlinx.coroutines.Dispatchers
@@ -180,44 +182,72 @@ fun DeckNotesScreen(
                             Text(
                                 text = "$deckTitle • ${notes.size} note(s)",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Button(
-                            onClick = { showCreateNoteDialog = true },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.NoteAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Add Note", maxLines = 1)
-                        }
-                        Button(
-                            onClick = {
-                                documentPicker.launch(
-                                    arrayOf(
-                                        "application/pdf",
-                                        "application/msword",
-                                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    RushAdaptiveButtonRow(
+                        stackThresholdDp = 300.dp,
+                        stackFontScaleThreshold = 1.3f,
+                        spacing = 8.dp,
+                        horizontalContent = {
+                            Button(
+                                onClick = { showCreateNoteDialog = true },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                            ) {
+                                Icon(Icons.Rounded.NoteAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Add Note")
+                            }
+                            Button(
+                                onClick = {
+                                    documentPicker.launch(
+                                        arrayOf(
+                                            "application/pdf",
+                                            "application/msword",
+                                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                                        )
                                     )
-                                )
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Upload File", maxLines = 1)
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                            ) {
+                                Icon(Icons.Rounded.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Upload File")
+                            }
+                        },
+                        verticalContent = {
+                            Button(
+                                onClick = { showCreateNoteDialog = true },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                            ) {
+                                Icon(Icons.Rounded.NoteAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Add Note")
+                            }
+                            Button(
+                                onClick = {
+                                    documentPicker.launch(
+                                        arrayOf(
+                                            "application/pdf",
+                                            "application/msword",
+                                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                                        )
+                                    )
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                            ) {
+                                Icon(Icons.Rounded.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Upload File")
+                            }
                         }
-                    }
+                    )
                 }
             }
 
@@ -367,7 +397,7 @@ fun DeckNotesScreen(
 
     if (showCreateNoteDialog) {
         var titleDraft by remember { mutableStateOf("") }
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { showCreateNoteDialog = false },
             title = { Text("New Study Note") },
             text = {
@@ -398,7 +428,7 @@ fun DeckNotesScreen(
 
     renamingNoteTarget?.let { target ->
         var newTitle by remember(target.id) { mutableStateOf(target.title) }
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { renamingNoteTarget = null },
             title = { Text("Rename Note") },
             text = {
@@ -426,7 +456,7 @@ fun DeckNotesScreen(
     }
 
     deletingNoteTarget?.let { target ->
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { deletingNoteTarget = null },
             title = { Text("Delete Note?") },
             text = { Text("Permanently remove '${target.title}' and its note blocks from this deck?") },
@@ -1823,7 +1853,7 @@ private fun NoteEditorView(
     }
 
     if (showUnsavedChangesDialog) {
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { showUnsavedChangesDialog = false },
             title = { Text("Unsaved Changes") },
             text = { Text("You have unsaved edits in '${titleDraft.ifBlank { note.title }}'. What would you like to do?") },
@@ -1863,7 +1893,7 @@ private fun NoteEditorView(
     if (showTableSizeDialog) {
         var rowCount by remember { mutableIntStateOf(2) }
         var colCount by remember { mutableIntStateOf(2) }
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { showTableSizeDialog = false },
             title = { Text("Insert Table") },
             text = {
@@ -1934,7 +1964,7 @@ private fun NoteEditorView(
     }
 
     if (showDeleteConfirm) {
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text("Delete Note?") },
             text = { Text("Permanently remove '${titleDraft.ifBlank { note.title }}' from this deck?") },

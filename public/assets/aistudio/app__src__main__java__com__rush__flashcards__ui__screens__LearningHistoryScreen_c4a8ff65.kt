@@ -60,6 +60,7 @@ import com.rush.flashcards.domain.FsrsScheduler
 import com.rush.flashcards.domain.ProgressSortOrder
 import com.rush.flashcards.domain.StudyAnalyticsDashboard
 import com.rush.flashcards.ui.components.CramColors
+import com.rush.flashcards.ui.components.RushDialog
 import com.rush.flashcards.ui.components.RushGlassSubSurface
 import com.rush.flashcards.ui.components.RushModernCard
 import com.rush.flashcards.ui.components.StudyHeatmap
@@ -74,8 +75,6 @@ fun LearningHistoryScreen(
     dashboard: StudyAnalyticsDashboard?,
     selectedDetail: DeckDetailAnalytics?,
     categories: List<CategoryEntity> = emptyList(),
-    selectedCourseTopics: Pair<String, List<CategoryEntity>>? = null,
-    onRequestCourseTopics: (String?) -> Unit = {},
     onRequestRefreshDashboard: () -> Unit = {},
     onSelectDeckForDetail: (String?) -> Unit = {},
     heatmapCounts: Map<LocalDate, Int>,
@@ -96,18 +95,9 @@ fun LearningHistoryScreen(
     var organizerCourseParentProgram by remember { mutableStateOf<CategoryLearningProgress?>(null) }
     var showRawLog by remember { mutableStateOf(false) }
     val tokens = LocalRushThemeTokens.current
-    val opaqueDialogSurface = if (tokens.isDark) {
-        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 1f)
-    } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = 1f)
-    }
 
     LaunchedEffect(selectedDeckId) {
         onSelectDeckForDetail(selectedDeckId)
-    }
-
-    DisposableEffect(Unit) {
-        onDispose { onRequestCourseTopics(null) }
     }
 
     if (dashboard == null) {
@@ -785,9 +775,7 @@ fun LearningHistoryScreen(
                 progressSortOrder
             )
         }
-        AlertDialog(
-            containerColor = opaqueDialogSurface,
-            tonalElevation = 0.dp,
+        RushDialog(
             onDismissRequest = { selectedCategoryProgress = null },
             title = { Text(cat.categoryName) },
             text = {
@@ -812,9 +800,7 @@ fun LearningHistoryScreen(
                                 Text(
                                     "${d.deck.title} (${d.cardCount})",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    modifier = Modifier.weight(1f)
                                 )
                                 TextButton(
                                     onClick = {
@@ -837,11 +823,9 @@ fun LearningHistoryScreen(
     }
 
     selectedDetail?.let { detail ->
-        AlertDialog(
-            containerColor = opaqueDialogSurface,
-            tonalElevation = 0.dp,
+        RushDialog(
             onDismissRequest = { selectedDeckId = null },
-            title = { Text(detail.summary.pathLabel, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            title = { Text(detail.summary.pathLabel) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -1233,8 +1217,6 @@ private fun BatteryHealthDeckCard(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
@@ -1443,7 +1425,6 @@ private fun ProgramCoursesOrganizerDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f, fill = false)
-                                .heightIn(max = 380.dp)
                         ) {
                             gridItems(
                                 items = courses,
@@ -1693,9 +1674,7 @@ private fun CourseDecksOrganizerDialog(
                                 text = course.categoryName,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             val subtitle = when {
                                 representativeMainSummary != null && sortedDirectChildren.isNotEmpty() -> {
@@ -1710,9 +1689,7 @@ private fun CourseDecksOrganizerDialog(
                             Text(
                                 text = if (parentProgram != null) "${parentProgram.categoryName} • $subtitle" else subtitle,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         ProgressSortArrowsToggle(

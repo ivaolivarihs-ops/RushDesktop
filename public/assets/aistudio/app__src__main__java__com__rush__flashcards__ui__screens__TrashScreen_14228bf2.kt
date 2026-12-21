@@ -18,6 +18,7 @@ import com.rush.flashcards.data.local.entity.CategoryEntity
 import com.rush.flashcards.data.local.entity.DeckEntity
 import com.rush.flashcards.ui.components.RushModernCard
 import com.rush.flashcards.ui.theme.LocalRushThemeTokens
+import com.rush.flashcards.ui.components.RushDialog
 
 @Composable
 fun TrashScreen(
@@ -148,7 +149,7 @@ fun TrashScreen(
     }
 
     if (showDeleteAllDialog) {
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { showDeleteAllDialog = false },
             icon = {
                 Icon(

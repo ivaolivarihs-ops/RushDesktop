@@ -299,11 +299,6 @@ class RushViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedDeckAnalytics = MutableStateFlow<DeckDetailAnalytics?>(null)
     val selectedDeckAnalytics: StateFlow<DeckDetailAnalytics?> = _selectedDeckAnalytics.asStateFlow()
 
-    private val _selectedCourseTopics = MutableStateFlow<Pair<String, List<CategoryEntity>>?>(null)
-    val selectedCourseTopics: StateFlow<Pair<String, List<CategoryEntity>>?> = _selectedCourseTopics.asStateFlow()
-
-    val allCards: StateFlow<List<CardEntity>> = repo.observeAllCards()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val topLevelDecks: StateFlow<List<DeckWithStats>> = repo.observeTopLevelDecks()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val favoriteDecks: StateFlow<List<DeckWithStats>> = repo.observeFavoriteDecks()
@@ -312,12 +307,7 @@ class RushViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val categories: StateFlow<List<CategoryEntity>> = repo.observeCategories()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val allCardImages: StateFlow<Map<String, List<CardImageEntity>>> = repo.observeAllCardImages()
-        .map { list -> list.groupBy { it.cardId } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
     val recentHistory: StateFlow<List<ReviewHistoryItem>> = repo.observeRecentHistory()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val allHistory: StateFlow<List<ReviewHistoryEntity>> = repo.observeAllHistory()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val recentlyAddedCards: StateFlow<List<CardEntity>> = repo.observeRecentlyAddedCards(200)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -623,17 +613,6 @@ class RushViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             _selectedDeckAnalytics.value = repo.loadDeckDetailAnalytics(deckId)
-        }
-    }
-
-    fun loadTopicsForCourse(courseId: String?) {
-        if (courseId.isNullOrBlank()) {
-            _selectedCourseTopics.value = null
-            return
-        }
-        viewModelScope.launch {
-            val topics = repo.getTopicsForCourse(courseId)
-            _selectedCourseTopics.value = courseId to topics
         }
     }
 

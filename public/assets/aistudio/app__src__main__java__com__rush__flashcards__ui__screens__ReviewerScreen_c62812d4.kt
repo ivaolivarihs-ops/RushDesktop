@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.rush.flashcards.data.local.entity.CardEntity
 import com.rush.flashcards.data.local.entity.CardImageEntity
@@ -296,87 +297,33 @@ fun ReviewerScreen(
         verticalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier.fillMaxSize().padding(16.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    TextButton(
-                        onClick = onFinish,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("BACK", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                    }
-                    AssistChip(
-                        onClick = {},
-                        label = {
-                            Text(
-                                if (mode == StudyMode.RECALL) "RECALL" else "CRAM",
-                                fontWeight = FontWeight.Bold
-                            )
-                        },
-                        colors = AssistChipDefaults.assistChipColors(
-                            labelColor = MaterialTheme.colorScheme.onBackground
-                        )
-                    )
-                    Text(
-                        "${index + 1} / ${activeQueue.size}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
+        ReviewerTopChrome(
+            modeLabel = if (mode == StudyMode.RECALL) "RECALL" else "CRAM",
+            currentIndex = index,
+            totalCount = activeQueue.size,
+            onFinish = onFinish,
+            cardKey = "${prompt.promptKey}_$index",
+            sessionKey = sessionId,
+            timerEnabled = timerEnabled,
+            timerDurationSec = timerDurationSec,
+            onToggleTimer = onToggleTimer,
+            onSelectTimerDuration = onSelectTimerDuration,
+            isAnswerRevealed = showAnswer,
+            onTimerExpired = {
+                val cur = promptStates[prompt.promptKey] ?: RecallPromptState()
+                if (!cur.showAnswer) {
+                    promptStates[prompt.promptKey] = cur.copy(showAnswer = true)
                 }
-
-                if (mode == StudyMode.CRAM && activeQueue.size - index > 1) {
-                    IconButton(
-                        onClick = {
-                            val remaining = activeQueue.subList(index, activeQueue.size).shuffled()
-                            activeQueue = activeQueue.subList(0, index) + remaining
-                            navController.onShuffleRemaining(index)
-                            promptStates.remove(activeQueue[index].promptKey)
-                        }
-                    ) {
-                        Icon(
-                            Icons.Rounded.Shuffle,
-                            contentDescription = "Shuffle Remaining",
-                            tint = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
+            },
+            onShuffleRemaining = if (mode == StudyMode.CRAM && activeQueue.size - index > 1) {
+                {
+                    val remaining = activeQueue.subList(index, activeQueue.size).shuffled()
+                    activeQueue = activeQueue.subList(0, index) + remaining
+                    navController.onShuffleRemaining(index)
+                    promptStates.remove(activeQueue[index].promptKey)
                 }
-            }
-
-            StudyTimerBar(
-                cardKey = "${prompt.promptKey}_$index",
-                sessionKey = sessionId,
-                enabled = timerEnabled,
-                durationSec = timerDurationSec,
-                onToggleEnabled = onToggleTimer,
-                onSelectDuration = onSelectTimerDuration,
-                isAnswerRevealed = showAnswer,
-                onTimerExpired = {
-                    val cur = promptStates[prompt.promptKey] ?: RecallPromptState()
-                    if (!cur.showAnswer) {
-                        promptStates[prompt.promptKey] = cur.copy(showAnswer = true)
-                    }
-                }
-            )
-
-            LinearProgressIndicator(
-                progress = { (index + 1).toFloat() / activeQueue.size.toFloat() },
-                trackColor = if (tokens.isGlossy && tokens.isDark) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
+            } else null
+        )
 
         val mcqMetadata = remember(card.id, card.cardType, card.typeMetadataJson, card.front, card.back, card.notes) {
             resolveReviewerMcqMetadata(card)
@@ -979,94 +926,33 @@ private fun PersistentMcqCramReviewer(
         verticalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier.fillMaxSize().padding(16.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    TextButton(
-                        onClick = onFinish,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("BACK", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                    }
-                    AssistChip(
-                        onClick = {},
-                        label = { Text("CRAM", fontWeight = FontWeight.Bold) },
-                        colors = AssistChipDefaults.assistChipColors(
-                            labelColor = MaterialTheme.colorScheme.onBackground
-                        )
-                    )
-                    Text(
-                        "${index + 1} / ${orderedCards.size}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
+        val skippedPart = if (scoreSummary.skippedCount > 0) " • ${scoreSummary.skippedCount}S" else ""
+        ReviewerTopChrome(
+            modeLabel = "CRAM",
+            currentIndex = index,
+            totalCount = orderedCards.size,
+            onFinish = onFinish,
+            cardKey = "${card.id}_$index",
+            sessionKey = session.id,
+            timerEnabled = timerEnabled,
+            timerDurationSec = timerDurationSec,
+            onToggleTimer = onToggleTimer,
+            onSelectTimerDuration = onSelectTimerDuration,
+            isAnswerRevealed = isRationaleRevealed,
+            onTimerExpired = {
+                if (!isRationaleRevealed) {
+                    onRevealRationale(session.id, card.id, index)
                 }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (tokens.isDark) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        val skippedPart = if (scoreSummary.skippedCount > 0) " • ${scoreSummary.skippedCount}S" else ""
-                        Text(
-                            text = "${scoreSummary.correctCount}R • ${scoreSummary.wrongCount}W$skippedPart • ${scoreSummary.scoreOutOf100}/100",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                    if (orderedCards.size - index > 1) {
-                        IconButton(onClick = {
-                            navController.onShuffleRemaining(index)
-                            pendingTargetIndex = index
-                            onShuffleQueue(session.id, index)
-                        }) {
-                            Icon(
-                                Icons.Rounded.Shuffle,
-                                contentDescription = "Shuffle Remaining",
-                                tint = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
-                    }
+            },
+            scoreBadgeText = "${scoreSummary.correctCount}R • ${scoreSummary.wrongCount}W$skippedPart • ${scoreSummary.scoreOutOf100}/100",
+            onShuffleRemaining = if (orderedCards.size - index > 1) {
+                {
+                    navController.onShuffleRemaining(index)
+                    pendingTargetIndex = index
+                    onShuffleQueue(session.id, index)
                 }
-            }
-
-            StudyTimerBar(
-                cardKey = "${card.id}_$index",
-                sessionKey = session.id,
-                enabled = timerEnabled,
-                durationSec = timerDurationSec,
-                onToggleEnabled = onToggleTimer,
-                onSelectDuration = onSelectTimerDuration,
-                isAnswerRevealed = isRationaleRevealed,
-                onTimerExpired = {
-                    if (!isRationaleRevealed) {
-                        onRevealRationale(session.id, card.id, index)
-                    }
-                }
-            )
-
-            LinearProgressIndicator(
-                progress = { (index + 1).toFloat() / orderedCards.size.toFloat() },
-                trackColor = if (tokens.isGlossy && tokens.isDark) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
+            } else null
+        )
 
         val isMcqCard = mcqMetadata != null
         RushModernCard(
@@ -1788,12 +1674,14 @@ private fun CramStatTile(
                 text = value,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = valueColor
+                color = valueColor,
+                textAlign = TextAlign.Center
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
         }
     }
@@ -1815,11 +1703,21 @@ private fun RatingTile(
             containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
             contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
         ),
-        modifier = modifier
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+        modifier = modifier.heightIn(min = 48.dp)
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            Text(interval, style = MaterialTheme.typography.labelSmall)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                interval,
+                style = MaterialTheme.typography.labelSmall,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
@@ -1945,3 +1843,113 @@ internal fun buildMcqBackRevealSections(
 
     return sections
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReviewerTopChrome(
+    modeLabel: String,
+    currentIndex: Int,
+    totalCount: Int,
+    onFinish: () -> Unit,
+    cardKey: String,
+    sessionKey: String,
+    timerEnabled: Boolean,
+    timerDurationSec: Int,
+    onToggleTimer: (Boolean) -> Unit,
+    onSelectTimerDuration: (Int) -> Unit,
+    isAnswerRevealed: Boolean,
+    onTimerExpired: () -> Unit,
+    scoreBadgeText: String? = null,
+    onShuffleRemaining: (() -> Unit)? = null
+) {
+    val tokens = LocalRushThemeTokens.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = onFinish,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("BACK", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                }
+                AssistChip(
+                    onClick = {},
+                    label = { Text(modeLabel, fontWeight = FontWeight.Bold) },
+                    colors = AssistChipDefaults.assistChipColors(
+                        labelColor = MaterialTheme.colorScheme.onBackground
+                    )
+                )
+                Text(
+                    "${currentIndex + 1} / $totalCount",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
+
+            if (scoreBadgeText != null || onShuffleRemaining != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (scoreBadgeText != null) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (tokens.isDark) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Text(
+                                text = scoreBadgeText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    if (onShuffleRemaining != null) {
+                        IconButton(onClick = onShuffleRemaining) {
+                            Icon(
+                                Icons.Rounded.Shuffle,
+                                contentDescription = "Shuffle Remaining",
+                                tint = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        StudyTimerBar(
+            cardKey = cardKey,
+            sessionKey = sessionKey,
+            enabled = timerEnabled,
+            durationSec = timerDurationSec,
+            onToggleEnabled = onToggleTimer,
+            onSelectDuration = onSelectTimerDuration,
+            isAnswerRevealed = isAnswerRevealed,
+            onTimerExpired = onTimerExpired
+        )
+
+        LinearProgressIndicator(
+            progress = { if (totalCount > 0) (currentIndex + 1).toFloat() / totalCount.toFloat() else 0f },
+            trackColor = if (tokens.isGlossy && tokens.isDark) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+

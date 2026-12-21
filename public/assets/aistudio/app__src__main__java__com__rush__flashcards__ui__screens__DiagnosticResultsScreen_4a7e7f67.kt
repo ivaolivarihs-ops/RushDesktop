@@ -32,6 +32,7 @@ import com.rush.flashcards.ui.components.RushModernCard
 import com.rush.flashcards.ui.theme.LocalRushThemeTokens
 import java.text.DateFormat
 import java.util.Date
+import com.rush.flashcards.ui.components.RushDialog
 
 @Composable
 fun DiagnosticResultsScreen(
@@ -438,9 +439,7 @@ fun DiagnosticResultsScreen(
                                             text = rec.deckTitle,
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
                                             text = rec.reason,
@@ -553,7 +552,7 @@ fun DiagnosticResultsScreen(
     }
 
     assigningQuestion?.let { target ->
-        AlertDialog(
+        RushDialog(
             onDismissRequest = { assigningQuestion = null },
             title = { Text("Assign Category") },
             text = {
@@ -649,8 +648,6 @@ private fun CategoryPerformanceRow(catPerf: DiagnosticCategoryPerformance) {
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(8.dp))

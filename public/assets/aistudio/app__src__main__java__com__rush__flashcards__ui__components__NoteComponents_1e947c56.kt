@@ -376,19 +376,19 @@ fun RichNoteFormattingToolbar(
             ToolbarChipButton("H2", selected = isHeading2, onClick = { onSetHeading(2) })
             ToolbarChipButton("H3", selected = isHeading3, onClick = { onSetHeading(3) })
 
-            VerticalDivider(modifier = Modifier.height(20.dp).padding(horizontal = 4.dp))
+            VerticalDivider(modifier = Modifier.heightIn(min = 24.dp).height(24.dp).padding(horizontal = 4.dp))
 
-            IconButton(onClick = { onWrapInlineStyle("**") }, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Rounded.FormatBold, contentDescription = "Bold", modifier = Modifier.size(18.dp))
+            IconButton(onClick = { onWrapInlineStyle("**") }, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.Rounded.FormatBold, contentDescription = "Bold", modifier = Modifier.size(20.dp))
             }
-            IconButton(onClick = { onWrapInlineStyle("*") }, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Rounded.FormatItalic, contentDescription = "Italic", modifier = Modifier.size(18.dp))
+            IconButton(onClick = { onWrapInlineStyle("*") }, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.Rounded.FormatItalic, contentDescription = "Italic", modifier = Modifier.size(20.dp))
             }
-            IconButton(onClick = { onWrapInlineStyle("__") }, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Rounded.FormatUnderlined, contentDescription = "Underline", modifier = Modifier.size(18.dp))
+            IconButton(onClick = { onWrapInlineStyle("__") }, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.Rounded.FormatUnderlined, contentDescription = "Underline", modifier = Modifier.size(20.dp))
             }
 
-            VerticalDivider(modifier = Modifier.height(20.dp).padding(horizontal = 4.dp))
+            VerticalDivider(modifier = Modifier.heightIn(min = 24.dp).height(24.dp).padding(horizontal = 4.dp))
 
             ToolbarIconToggle(
                 icon = Icons.AutoMirrored.Rounded.FormatListBulleted,
@@ -403,7 +403,7 @@ fun RichNoteFormattingToolbar(
                 onClick = { onSetListType(NoteBlockType.NUMBERED_LIST) }
             )
 
-            VerticalDivider(modifier = Modifier.height(20.dp).padding(horizontal = 4.dp))
+            VerticalDivider(modifier = Modifier.heightIn(min = 24.dp).height(24.dp).padding(horizontal = 4.dp))
 
             ToolbarIconToggle(
                 icon = Icons.AutoMirrored.Rounded.FormatAlignLeft,
@@ -424,54 +424,54 @@ fun RichNoteFormattingToolbar(
                 onClick = { onSetAlignment(NoteTextAlign.RIGHT) }
             )
 
-            VerticalDivider(modifier = Modifier.height(20.dp).padding(horizontal = 4.dp))
+            VerticalDivider(modifier = Modifier.heightIn(min = 24.dp).height(24.dp).padding(horizontal = 4.dp))
 
-            IconButton(onClick = onPasteFromClipboard, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Rounded.ContentPaste, contentDescription = "Paste", modifier = Modifier.size(18.dp))
+            IconButton(onClick = onPasteFromClipboard, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.Rounded.ContentPaste, contentDescription = "Paste", modifier = Modifier.size(20.dp))
             }
-            IconButton(onClick = onAddTable, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Rounded.TableChart, contentDescription = "Insert table", modifier = Modifier.size(18.dp))
+            IconButton(onClick = onAddTable, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.Rounded.TableChart, contentDescription = "Insert table", modifier = Modifier.size(20.dp))
             }
-            IconButton(onClick = onPickImage, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Rounded.Image, contentDescription = "Insert image", modifier = Modifier.size(18.dp))
+            IconButton(onClick = onPickImage, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.Rounded.Image, contentDescription = "Insert image", modifier = Modifier.size(20.dp))
             }
             if (onImportDocument != null) {
-                IconButton(onClick = onImportDocument, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.AttachFile, contentDescription = "Attach PDF or Word", modifier = Modifier.size(18.dp))
+                IconButton(onClick = onImportDocument, modifier = Modifier.size(44.dp)) {
+                    Icon(Icons.Rounded.AttachFile, contentDescription = "Attach PDF or Word", modifier = Modifier.size(20.dp))
                 }
             }
 
             if (onMoveActiveUp != null || onMoveActiveDown != null || onRemoveActive != null) {
-                VerticalDivider(modifier = Modifier.height(20.dp).padding(horizontal = 4.dp))
+                VerticalDivider(modifier = Modifier.heightIn(min = 24.dp).height(24.dp).padding(horizontal = 4.dp))
                 if (onMoveActiveUp != null) {
                     IconButton(
                         onClick = onMoveActiveUp,
                         enabled = canMoveActiveUp,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(44.dp)
                     ) {
-                        Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Move section up", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Move section up", modifier = Modifier.size(20.dp))
                     }
                 }
                 if (onMoveActiveDown != null) {
                     IconButton(
                         onClick = onMoveActiveDown,
                         enabled = canMoveActiveDown,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(44.dp)
                     ) {
-                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Move section down", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Move section down", modifier = Modifier.size(20.dp))
                     }
                 }
                 if (onRemoveActive != null) {
                     IconButton(
                         onClick = onRemoveActive,
                         enabled = canRemoveActive,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(44.dp)
                     ) {
                         Icon(
                             Icons.Rounded.DeleteOutline,
                             contentDescription = "Remove selected block",
                             tint = if (canRemoveActive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -490,16 +490,19 @@ private fun ToolbarChipButton(
         shape = RoundedCornerShape(8.dp),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
         modifier = Modifier
+            .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-        )
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+            )
+        }
     }
 }
 
@@ -514,7 +517,7 @@ private fun ToolbarIconToggle(
         shape = RoundedCornerShape(8.dp),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
         modifier = Modifier
-            .size(34.dp)
+            .size(44.dp)
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
     ) {
@@ -523,7 +526,7 @@ private fun ToolbarIconToggle(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(20.dp)
             )
         }
     }
@@ -1510,7 +1513,7 @@ fun NoteDocumentInlineContent(
                                         val imageFile = item.attachmentFileName?.let(attachmentFileProvider)
                                         val image by produceState<Bitmap?>(null, imageFile) {
                                             value = withContext(Dispatchers.IO) {
-                                                imageFile?.takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.absolutePath) }
+                                                imageFile?.takeIf { it.isFile }?.let { decodeSampledBitmap(it, maxDim = 1024) }
                                             }
                                         }
                                         image?.let { bitmap ->
@@ -2075,7 +2078,7 @@ private fun DocumentAttachmentViewer(
                                             val imageFile = block.attachmentFileName?.let(attachmentFileProvider)
                                             val imageBitmap by produceState<Bitmap?>(initialValue = null, key1 = imageFile) {
                                                 value = withContext(Dispatchers.IO) {
-                                                    imageFile?.takeIf { it.isFile && it.exists() }?.let { BitmapFactory.decodeFile(it.absolutePath) }
+                                                    imageFile?.takeIf { it.isFile && it.exists() }?.let { decodeSampledBitmap(it, maxDim = 1280) }
                                                 }
                                             }
                                             val bitmap = imageBitmap
@@ -2590,7 +2593,13 @@ private class PdfRendererHolder private constructor(
     private val renderer: PdfRenderer
 ) {
     private val mutex = Mutex()
-    private val pageCache = LruCache<Int, Bitmap>(6)
+    private val maxCacheBytes: Int = run {
+        val heapBytes = Runtime.getRuntime().maxMemory().coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        (heapBytes / 8).coerceIn(4 * 1024 * 1024, 24 * 1024 * 1024)
+    }
+    private val pageCache = object : LruCache<Int, Bitmap>(maxCacheBytes) {
+        override fun sizeOf(key: Int, value: Bitmap): Int = value.allocationByteCount.coerceAtLeast(1)
+    }
     @Volatile
     private var isClosed = false
 

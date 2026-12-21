@@ -29,6 +29,7 @@ import java.security.MessageDigest
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 import kotlin.math.min
+import com.rush.flashcards.domain.util.RushJson
 
 class GoogleDriveApiClient(
     private val client: OkHttpClient = OkHttpClient.Builder()
@@ -36,7 +37,7 @@ class GoogleDriveApiClient(
         .readTimeout(180, TimeUnit.SECONDS)
         .writeTimeout(180, TimeUnit.SECONDS)
         .build(),
-    private val json: Json = Json { ignoreUnknownKeys = true }
+    private val json: Json = RushJson.ignoreUnknown
 ) {
     companion object {
         private const val DRIVE_API_BASE = "https://www.googleapis.com/drive/v3"

@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.OutputStream
+import com.rush.flashcards.domain.util.RushJson
 
 enum class ExportFormat(
     val label: String,
@@ -30,7 +31,7 @@ data class ExportedCardJson(
 )
 
 class DeckExporter(
-    private val json: Json = Json { prettyPrint = true }
+    private val json: Json = RushJson.pretty
 ) {
     fun exportTextFormat(
         format: ExportFormat,

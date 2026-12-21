@@ -282,20 +282,6 @@ class RushRepository(
         )
     }
 
-    suspend fun getTopicsForCourse(courseId: String): List<CategoryEntity> = withContext(Dispatchers.IO) {
-        val directChildren = categoryDao.getTopicsByCourseOnce(courseId)
-        val allCategories = categoryDao.getAllOnce()
-        val allDecks = deckDao.getAllOnce()
-        val mergedCategories = LinkedHashMap<String, CategoryEntity>()
-        directChildren.forEach { mergedCategories[it.id] = it }
-        allCategories.forEach { mergedCategories.putIfAbsent(it.id, it) }
-        AnalyticsEngine.resolveTopicEntitiesForCourse(
-            courseId = courseId,
-            categories = mergedCategories.values.toList(),
-            decks = allDecks
-        )
-    }
-
     suspend fun loadDeckDetailAnalytics(deckId: String): DeckDetailAnalytics? = withContext(Dispatchers.Default) {
         val decks = deckDao.getAllOnce()
         val scopeIds = DeckOrganizer.collectDescendantDeckIds(deckId, decks)

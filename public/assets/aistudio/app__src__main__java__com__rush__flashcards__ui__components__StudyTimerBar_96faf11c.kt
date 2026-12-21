@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 
 val TIMER_DURATIONS = listOf(10, 15, 20, 30, 40)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StudyTimerBar(
     cardKey: String,
@@ -86,77 +87,80 @@ fun StudyTimerBar(
         }
     }
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
         modifier = modifier
     ) {
-        FilterChip(
-            selected = enabled,
-            onClick = { onToggleEnabled(!enabled) },
-            leadingIcon = {
-                Icon(
-                    if (enabled) Icons.Rounded.Timer else Icons.Rounded.TimerOff,
-                    contentDescription = "Toggle Timer",
-                    modifier = Modifier.size(16.dp)
-                )
-            },
-            label = {
-                Text(
-                    when {
-                        !enabled -> "Timer Off"
-                        remainingSec == 0 -> "Time's up"
-                        isAnswerRevealed -> "${remainingSec}s (Stopped)"
-                        else -> "${remainingSec}s"
+            FilterChip(
+                selected = enabled,
+                onClick = { onToggleEnabled(!enabled) },
+                leadingIcon = {
+                    Icon(
+                        if (enabled) Icons.Rounded.Timer else Icons.Rounded.TimerOff,
+                        contentDescription = "Toggle Timer",
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                label = {
+                    Text(
+                        when {
+                            !enabled -> "Timer Off"
+                            remainingSec == 0 -> "Time's up"
+                            isAnswerRevealed -> "${remainingSec}s (Stopped)"
+                            else -> "${remainingSec}s"
+                        },
+                        fontWeight = if (enabled && remainingSec <= 3 && !isAnswerRevealed) FontWeight.Bold else FontWeight.Medium
+                    )
+                },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = if (remainingSec == 0) {
+                        MaterialTheme.colorScheme.errorContainer
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer
                     },
-                    fontWeight = if (enabled && remainingSec <= 3 && !isAnswerRevealed) FontWeight.Bold else FontWeight.Medium
+                    selectedLabelColor = if (remainingSec == 0) {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    },
+                    selectedLeadingIconColor = if (remainingSec == 0) {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    },
+                    labelColor = MaterialTheme.colorScheme.onBackground,
+                    iconColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            },
-            colors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor = if (remainingSec == 0) {
-                    MaterialTheme.colorScheme.errorContainer
-                } else {
-                    MaterialTheme.colorScheme.secondaryContainer
-                },
-                selectedLabelColor = if (remainingSec == 0) {
-                    MaterialTheme.colorScheme.onErrorContainer
-                } else {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                },
-                selectedLeadingIconColor = if (remainingSec == 0) {
-                    MaterialTheme.colorScheme.onErrorContainer
-                } else {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                },
-                labelColor = MaterialTheme.colorScheme.onBackground,
-                iconColor = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        )
 
-        Box {
-            RushGlassSubSurface(
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.clickable { showDurationMenu = true }
-            ) {
-                Text(
-                    "${durationSec}s",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                )
-            }
-            DropdownMenu(expanded = showDurationMenu, onDismissRequest = { showDurationMenu = false }) {
-                TIMER_DURATIONS.forEach { sec ->
-                    DropdownMenuItem(
-                        text = { Text("$sec seconds") },
-                        onClick = {
-                            showDurationMenu = false
-                            onSelectDuration(sec)
-                        }
+            Box {
+                RushGlassSubSurface(
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .heightIn(min = 36.dp)
+                        .clickable { showDurationMenu = true }
+                ) {
+                    Text(
+                        "${durationSec}s",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                     )
                 }
-            }
+                DropdownMenu(expanded = showDurationMenu, onDismissRequest = { showDurationMenu = false }) {
+                    TIMER_DURATIONS.forEach { sec ->
+                        DropdownMenuItem(
+                            text = { Text("$sec seconds") },
+                            onClick = {
+                                showDurationMenu = false
+                                onSelectDuration(sec)
+                            }
+                        )
+                    }
+                }
         }
     }
 }

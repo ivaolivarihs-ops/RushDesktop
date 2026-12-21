@@ -1,6 +1,9 @@
 package com.rush.flashcards.ui.components
 
+import android.app.ActivityManager
+import android.content.Context
 import android.graphics.BitmapFactory
+import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -28,6 +31,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -41,6 +45,41 @@ import com.rush.flashcards.ui.theme.RushAppTheme
 import com.rush.flashcards.ui.theme.RushIconStyle
 import com.rush.flashcards.ui.theme.RushThemeTokens
 import com.rush.flashcards.ui.theme.tokensFor
+
+private object RushApkgIconBitmapCache {
+    @Volatile
+    private var cached: ImageBitmap? = null
+    @Volatile
+    private var attempted: Boolean = false
+
+    fun get(context: Context): ImageBitmap? {
+        cached?.let { return it }
+        if (attempted) return null
+        return synchronized(this) {
+            cached?.let { return it }
+            if (attempted) return null
+            attempted = true
+            runCatching {
+                context.applicationContext.assets.open("rush_apkg_icon.webp").use { stream ->
+                    BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                }
+            }.getOrNull().also { cached = it }
+        }
+    }
+}
+
+@Composable
+fun rememberIsLowRamDevice(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            true
+        } else {
+            val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            activityManager?.isLowRamDevice == true
+        }
+    }
+}
 
 /**
  * Dynamically themed RUSH app icon backed by the official vector drawables
@@ -116,13 +155,7 @@ fun RushApkgIconBadge(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val imageBitmap = remember(context) {
-        runCatching {
-            context.assets.open("rush_apkg_icon.webp").use { stream ->
-                BitmapFactory.decodeStream(stream)?.asImageBitmap()
-            }
-        }.getOrNull()
-    }
+    val imageBitmap = remember(context) { RushApkgIconBitmapCache.get(context) }
     val shape = RoundedCornerShape((size.value * 0.22f).dp)
     if (imageBitmap != null) {
         Image(
@@ -204,33 +237,39 @@ fun RushModernCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val tokens = tokensOverride ?: LocalRushThemeTokens.current
+    val isLowRam = rememberIsLowRamDevice()
     val resolvedContentColor = if (tokensOverride != null) {
         if (tokensOverride.isDark) Color.White else MaterialTheme.colorScheme.onSurface
     } else {
         MaterialTheme.colorScheme.onSurface
     }
     if (tokens.isGlossy) {
-        Box(
-            modifier = modifier
-                .clip(shape)
-                .background(
+        val baseModifier = modifier
+            .clip(shape)
+            .background(
+                brush = Brush.verticalGradient(
+                    colors = listOf(tokens.surfaceTop, tokens.surfaceBottom)
+                )
+            )
+        val glossyModifier = if (isLowRam) {
+            baseModifier
+        } else {
+            baseModifier.drawWithContent {
+                drawContent()
+                drawRect(
                     brush = Brush.verticalGradient(
-                        colors = listOf(tokens.surfaceTop, tokens.surfaceBottom)
+                        colors = listOf(
+                            tokens.sheenColor,
+                            Color.Transparent
+                        ),
+                        startY = 0f,
+                        endY = size.height * 0.45f
                     )
                 )
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                tokens.sheenColor,
-                                Color.Transparent
-                            ),
-                            startY = 0f,
-                            endY = size.height * 0.45f
-                        )
-                    )
-                }
+            }
+        }
+        Box(
+            modifier = glossyModifier
                 .border(
                     width = 1.dp,
                     brush = Brush.verticalGradient(
@@ -275,6 +314,7 @@ fun RushGlassSubSurface(
     content: @Composable BoxScope.() -> Unit
 ) {
     val tokens = LocalRushThemeTokens.current
+    val isLowRam = rememberIsLowRamDevice()
     if (tokens.isGlossy) {
         val topFill = if (tokens.isDark) {
             if (highlighted) Color(0x40FFFFFF) else Color(0x21FFFFFF)
@@ -296,23 +336,28 @@ fun RushGlassSubSurface(
         } else {
             tokens.borderBottom.copy(alpha = if (tokens.isDark) 0.35f else 0.75f)
         }
-        Box(
-            modifier = modifier
-                .clip(shape)
-                .background(brush = Brush.verticalGradient(colors = listOf(topFill, bottomFill)))
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = if (tokens.isDark) 0.07f else 0.35f),
-                                Color.Transparent
-                            ),
-                            startY = 0f,
-                            endY = size.height * 0.42f
-                        )
+        val baseSubModifier = modifier
+            .clip(shape)
+            .background(brush = Brush.verticalGradient(colors = listOf(topFill, bottomFill)))
+        val sheenSubModifier = if (isLowRam) {
+            baseSubModifier
+        } else {
+            baseSubModifier.drawWithContent {
+                drawContent()
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = if (tokens.isDark) 0.07f else 0.35f),
+                            Color.Transparent
+                        ),
+                        startY = 0f,
+                        endY = size.height * 0.42f
                     )
-                }
+                )
+            }
+        }
+        Box(
+            modifier = sheenSubModifier
                 .border(
                     width = if (highlighted) 1.5.dp else 1.dp,
                     brush = Brush.verticalGradient(colors = listOf(borderTop, borderBottom)),

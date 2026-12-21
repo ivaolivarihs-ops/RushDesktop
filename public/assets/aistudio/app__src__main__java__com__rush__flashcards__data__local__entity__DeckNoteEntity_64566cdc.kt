@@ -9,6 +9,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.security.MessageDigest
 import java.util.UUID
+import com.rush.flashcards.domain.util.RushJson
 
 @Serializable
 enum class NoteBlockType {
@@ -87,12 +88,7 @@ data class DeckNoteEntity(
 )
 
 object NoteRichCodec {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-        coerceInputValues = true
-        isLenient = true
-    }
+    private val json = RushJson.lenient
 
     fun emptyDocument(): NoteRichDocument = NoteRichDocument(
         version = 1,

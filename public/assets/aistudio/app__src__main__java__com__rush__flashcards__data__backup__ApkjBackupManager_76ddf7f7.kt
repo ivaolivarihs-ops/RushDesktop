@@ -19,14 +19,10 @@ import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import com.rush.flashcards.domain.util.RushJson
 
 class ApkjBackupManager(
-    private val json: Json = Json {
-        prettyPrint = false
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-        coerceInputValues = true
-    }
+    private val json: Json = RushJson.coerced
 ) {
     fun writeArchive(
         payload: ApkjPayload,

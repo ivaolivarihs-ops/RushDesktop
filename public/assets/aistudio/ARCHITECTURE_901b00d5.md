@@ -29,14 +29,13 @@ app/
     │   │       │   ├── InteractiveMoveSession.kt # Active String-ID move state & InteractiveMoveValidator
     │   │       │   ├── StudyEventHook.kt         # Extension hook interface for study lifecycle events
     │   │       │   ├── UndoRedoManager.kt        # @Serializable undo/redo stack, grouped edits, recursion guard & JSON helpers
-    │   │       │   └── move/                     # Legacy/unwired Long-ID move helpers (see FEATURE_STATUS.md)
+    │   │       │   └── util/RushJson.kt          # Shared Kotlinx Serialization Json codec singletons (ignoreUnknown, defaults, coerced, lenient, pretty)
     │   │       └── ui/
-    │   │           ├── RushViewModel.kt          # Central AndroidViewModel exposing StateFlows, Undo/Redo, Diagnostic, Deck Notes & UI actions
+    │   │           ├── RushViewModel.kt          # Central AndroidViewModel exposing active StateFlows (dead full-table flows removed), Undo/Redo, Diagnostic, Deck Notes & UI actions
     │   │           ├── navigation/RushRoutes.kt  # Route constants & argument builders (including ?cardType=, deck notes & diagnostic routes)
-    │   │           ├── screens/                  # 18 Compose screens (Home, DeckDetail, DeckNotesScreen, Reviewer with full MCQ reveal, DiagnosticIntro/Assessment/Results, Import, etc.)
-    │   │           ├── components/               # CardEditorDialog, DeckCard, NoteComponents (LazyPdfDocumentViewer, Tables, Images), RushSurface (RushBrandIcon/RushFileIconBadge/RushApkgIconBadge/RushAmbientBackdrop/RushModernCard/RushGlassSubSurface), RushIcons, etc.
-    │   │           ├── move/                     # Legacy/unwired Long-ID move UI components
-    │   │           └── theme/                    # Color.kt, Theme.kt (7 themes + RushIconStyle + RushThemeTokens), RushThemePreferences.kt (synchronous cold-start theme cache), RushLauncherIconManager.kt (dynamic activity-alias switching)
+    │   │           ├── screens/                  # 18 Compose screens (Home, DeckDetail, DeckNotesScreen, Reviewer with shared ReviewerTopChrome & full MCQ reveal, DiagnosticIntro/Assessment/Results, Import, etc.)
+    │   │           ├── components/               # CardEditorDialog, DeckCard, NoteComponents (sampled images, byte-bounded PdfRenderer LruCache, 44dp toolbar targets), RushDialog (opaque RushDialog, RushAdaptiveButtonRow, RushOrganizerDialog, RushProgressTile), RushSurface (cached APKG badge bitmap, low-RAM sheen guard), RushIcons, etc.
+    │   │           └── theme/                    # Color.kt, Theme.kt (7 themes + LocalRushEffectiveFontScale), RushThemePreferences.kt (synchronous cold-start theme cache), RushLauncherIconManager.kt (dynamic activity-alias switching)
     │   │   ├── assets/rush_apkg_icon.webp    # Dedicated RUSH APKG export/import icon asset
     │   │   └── res/                          # Vector XML <adaptive-icon> sets (foreground/background/monochrome per theme), ic_rush_file_icon.xml, legacy mipmaps, 7 in-app icons (ic_rush_icon_*.png), themes.xml, file_paths.xml
     └── test/java/com/rush/flashcards/        # 24 JVM unit test files in source tree (incl. ThemeTest, DiagnosticEngineTest & DeckNotesAndApkgTest)

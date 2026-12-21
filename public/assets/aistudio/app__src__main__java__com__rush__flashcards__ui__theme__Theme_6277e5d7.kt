@@ -523,6 +523,8 @@ private val RushTypography = Typography(
     )
 )
 
+val LocalRushEffectiveFontScale = staticCompositionLocalOf { 1.0f }
+
 @Composable
 fun RushTheme(
     themeMode: String = RushAppTheme.DARK_GLASSY_GLOSS.key,
@@ -561,11 +563,13 @@ fun RushTheme(
 
     val currentDensity = LocalDensity.current
     val clampedScale = textScale.coerceIn(0.80f, 1.40f)
+    val effectiveScale = currentDensity.fontScale * clampedScale
     CompositionLocalProvider(
         LocalRushThemeTokens provides tokens,
+        LocalRushEffectiveFontScale provides effectiveScale,
         LocalDensity provides Density(
             density = currentDensity.density,
-            fontScale = currentDensity.fontScale * clampedScale
+            fontScale = effectiveScale
         )
     ) {
         MaterialTheme(
