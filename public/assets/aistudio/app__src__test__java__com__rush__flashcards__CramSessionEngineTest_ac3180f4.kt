@@ -357,4 +357,92 @@ class CramSessionEngineTest {
         assertEquals(0, afterClear.evaluatedCount)
         assertEquals(0, afterClear.correctCount)
     }
+
+    @Test
+    fun `manual MCQ cram workflow scores only after confirmation and preserves counts on finalize`() {
+        val initial = CramSessionEntity(
+            id = "s_manual_flow",
+            deckId = "d1",
+            difficultyFilterKey = "ALL",
+            cardFilterKey = CramSessionEngine.canonicalCardFilterKey(StudyCardFilter.MCQ),
+            totalQuestions = 3,
+            status = CramSessionStatus.IN_PROGRESS
+        )
+
+        // 1. Selecting a choice alone does not score it RIGHT or WRONG
+        val (afterSelectOnly, states1) = CramSessionEngine.applyChoiceSelection(
+            session = initial,
+            existingStates = emptyList(),
+            cardId = "q1",
+            orderIndex = 0,
+            selectedChoiceLabel = "A",
+            autoEvaluation = null,
+            nowMs = 100L,
+            idProvider = { "st_q1" }
+        )
+        assertEquals(0, afterSelectOnly.evaluatedCount)
+        assertEquals(0, afterSelectOnly.correctCount)
+        assertEquals(0, afterSelectOnly.wrongCount)
+        assertNull(states1.single().evaluation)
+
+        // 2. Manual RIGHT confirmation increments correctCount exactly once
+        val (afterQ1Right, states2) = CramSessionEngine.applyManualEvaluation(
+            session = afterSelectOnly,
+            existingStates = states1,
+            cardId = "q1",
+            orderIndex = 0,
+            evaluation = CramEvaluation.RIGHT,
+            nowMs = 200L,
+            idProvider = { "unused" }
+        )
+        assertEquals(1, afterQ1Right.evaluatedCount)
+        assertEquals(1, afterQ1Right.correctCount)
+        assertEquals(0, afterQ1Right.wrongCount)
+        assertEquals(100, afterQ1Right.scoreOutOf100)
+
+        // 3. Q2 selected then marked WRONG
+        val (afterQ2Select, states3) = CramSessionEngine.applyChoiceSelection(
+            session = afterQ1Right,
+            existingStates = states2,
+            cardId = "q2",
+            orderIndex = 1,
+            selectedChoiceLabel = "C",
+            autoEvaluation = null,
+            nowMs = 300L,
+            idProvider = { "st_q2" }
+        )
+        val (afterQ2Wrong, states4) = CramSessionEngine.applyManualEvaluation(
+            session = afterQ2Select,
+            existingStates = states3,
+            cardId = "q2",
+            orderIndex = 1,
+            evaluation = CramEvaluation.WRONG,
+            nowMs = 400L,
+            idProvider = { "unused" }
+        )
+        assertEquals(2, afterQ2Wrong.evaluatedCount)
+        assertEquals(1, afterQ2Wrong.correctCount)
+        assertEquals(1, afterQ2Wrong.wrongCount)
+        assertEquals(50, afterQ2Wrong.scoreOutOf100)
+
+        // 4. Q3 skipped without evaluation -> tracked separately from wrong
+        val (afterQ3Skip, states5) = CramSessionEngine.markQuestionSkippedIfUnevaluated(
+            session = afterQ2Wrong,
+            existingStates = states4,
+            cardId = "q3",
+            orderIndex = 2,
+            nowMs = 500L,
+            idProvider = { "st_q3" }
+        )
+        val finalized = CramSessionEngine.finalizeSession(afterQ3Skip, states5, nowMs = 600L)
+        assertEquals(CramSessionStatus.COMPLETED, finalized.status)
+        assertEquals(2, finalized.evaluatedCount)
+        assertEquals(1, finalized.correctCount)
+        assertEquals(1, finalized.wrongCount)
+        assertEquals(50, finalized.scoreOutOf100)
+        assertEquals(50, finalized.accuracyPercent)
+        val finalSummary = CramSessionEngine.computeScoreSummary(3, states5)
+        assertEquals(1, finalSummary.skippedCount)
+        assertEquals(1, finalSummary.unevaluatedCount)
+    }
 }

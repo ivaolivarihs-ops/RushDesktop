@@ -796,16 +796,27 @@ object AnalyticsEngine {
     ): List<CategoryEntity> {
         val activeCats = categories.filter { it.deletedAt == null }
         val catsById = activeCats.associateBy { it.id }
+        val normalizedCourseName = catsById[courseId]?.name?.trim()?.lowercase()
         val decksById = decks.associateBy { it.id }
         val result = LinkedHashMap<String, CategoryEntity>()
 
+        fun isValidSubordinateTopic(cat: CategoryEntity): Boolean {
+            if (cat.id == courseId) return false
+            if (cat.level != CategoryLevel.TOPIC && cat.level != CategoryLevel.GENERAL) return false
+            if (
+                cat.level == CategoryLevel.GENERAL &&
+                cat.parentCategoryId == courseId &&
+                normalizedCourseName != null &&
+                cat.name.trim().lowercase() == normalizedCourseName
+            ) {
+                return false
+            }
+            return true
+        }
+
         // 1. Direct database parent-child relationship: categories.parentCategoryId == courseId
         activeCats.forEach { cat ->
-            if (
-                cat.id != courseId &&
-                cat.parentCategoryId == courseId &&
-                (cat.level == CategoryLevel.TOPIC || cat.level == CategoryLevel.GENERAL)
-            ) {
+            if (cat.parentCategoryId == courseId && isValidSubordinateTopic(cat)) {
                 result[cat.id] = cat
             }
         }
@@ -827,11 +838,7 @@ object AnalyticsEngine {
             if (effectiveCourseId == courseId) {
                 val candidateId = effectiveTopicId ?: effectiveLegacyId?.takeIf { it != courseId }
                 val candidate = candidateId?.let { catsById[it] }
-                if (
-                    candidate != null &&
-                    candidate.id != courseId &&
-                    (candidate.level == CategoryLevel.TOPIC || candidate.level == CategoryLevel.GENERAL)
-                ) {
+                if (candidate != null && isValidSubordinateTopic(candidate)) {
                     val parentCat = candidate.parentCategoryId?.let { catsById[it] }
                     val belongsToDifferentCourse = candidate.parentCategoryId != null &&
                         candidate.parentCategoryId != courseId &&

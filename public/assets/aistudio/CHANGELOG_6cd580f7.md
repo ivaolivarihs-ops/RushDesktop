@@ -13,6 +13,32 @@ Use the following structure when recording future updates:
 
 ---
 
+## [2026-12-21] — Click-Based Opaque Course Organizer, Compact Deck Counters & Cram Scoring Fix
+- **Root Causes Fixed:**
+  1. **Cram Scoring Always Zero (`CramSessionDao.kt`, `ReviewerScreen.kt`, `CramSessionEngineTest.kt`):**
+     - `CramQuestionStateEntity` defines `ForeignKey(..., onDelete = ForeignKey.CASCADE)` referencing `cram_sessions(id)`, while `CramSessionDao.upsertSession` / `upsertSessions` used `@Insert(onConflict = OnConflictStrategy.REPLACE)`. In SQLite, `INSERT OR REPLACE` deletes and re-inserts the parent row on primary key conflict, firing `ON DELETE CASCADE` and wiping all saved `cram_question_states` rows on every session update (causing `completeCramSession` to read an empty list and finalize RIGHT/WRONG/score/accuracy as `0`). Replaced with Room `@Upsert` (`INSERT ... ON CONFLICT DO UPDATE`), matching `NoteDao`.
+     - In `PersistentMcqCramReviewer`, tapping an MCQ choice previously passed `autoEval` directly into `onSelectChoice`, auto-scoring before rationale reveal and manual confirmation. Now passes `autoEvaluation = null` so scores update exactly once when the user marks RIGHT or WRONG (and fixed the redundant `isMcqCard && mcqMetadata != null` warning in `ReviewerScreen.kt`).
+  2. **Transparent Organizer & Long-Press Requirement (`LearningHistoryScreen.kt`, `AnalyticsEngine.kt`):**
+     - `CourseTopicsOrganizerDialog` wrapped its content in `RushModernCard`, which renders semi-transparent glass gradients on glossy themes (including the default Black Glossy theme), allowing the screen behind the dialog to bleed through. Replaced with a 100% opaque rounded `Surface` (`RoundedCornerShape(24.dp)`, `tonalElevation = 0.dp`, `shadowElevation = 12.dp`) and opaque rounded `Surface` grid tiles for both light and dark themes, plus opaque `containerColor` on `selectedCategoryProgress` and `selectedDetail` `AlertDialog`s.
+     - Replaced `combinedClickable` long-press on Course category cards with normal single `clickable` opening `CourseTopicsOrganizerDialog` consistently across all Courses (hint updated to `"Tap for N topic(s)"` / `"Tap for decks"`).
+     - Hardened `AnalyticsEngine.resolveTopicEntitiesForCourse` and `CourseTopicsOrganizerDialog` against redundant self-named `GENERAL` child duplicates, and displayed associated Course decks directly in a 2-column grid when a Course has no subordinate Topics.
+     - Fixed the redundant `cat.categoryId != null` compiler warning in `LearningHistoryScreen.kt`.
+  3. **Expanding Subdeck Cards & Counter Format (`DeckCard.kt`, `DeckDetailScreen.kt`):**
+     - Added shared `CompactDeckCounters` composable displaying color-coded single-line `0 / 0 / 0` counters (Blue New / Orange Learning / Green Review) and reused it in both `DeckCard` (Subdecks) and `MainDeckGridTile` (Home major decks).
+     - Constrained `DeckCard` metadata row with `fillMaxWidth()`, `maxLines = 1`, `softWrap = false`, and `weight(1f, fill = false)` on category path, and removed `scaleX = 1.02f` / `scaleY = 1.02f` horizontal scaling during Subdeck drag/long-press in `DeckDetailScreen.kt`.
+- **Affected Files:**
+  - `app/src/main/java/com/rush/flashcards/data/local/dao/CramSessionDao.kt`
+  - `app/src/main/java/com/rush/flashcards/ui/screens/ReviewerScreen.kt`
+  - `app/src/main/java/com/rush/flashcards/ui/screens/LearningHistoryScreen.kt`
+  - `app/src/main/java/com/rush/flashcards/domain/AnalyticsEngine.kt`
+  - `app/src/main/java/com/rush/flashcards/ui/components/DeckCard.kt`
+  - `app/src/main/java/com/rush/flashcards/ui/screens/DeckDetailScreen.kt`
+  - `app/src/test/java/com/rush/flashcards/CramSessionEngineTest.kt`
+  - `app/src/test/java/com/rush/flashcards/AnalyticsEngineTest.kt`
+  - `CHANGELOG.md`
+- **Database / Migration Impact:** None (schema v14 unchanged; `@Upsert` only changes conflict resolution from `DELETE+INSERT` to `UPDATE`).
+- **Verification:** SQLite `INSERT OR REPLACE` cascade deletion root cause reproduced via Python `sqlite3`, plus static Kotlin delimiter/string-literal/import/wiring checks and Python logic simulations on modified unit tests. Android Gradle build and JVM unit tests were **not** executed locally (JDK, Gradle, and Android SDK are not installed in this container).
+
 ## [2026-12-20] — Global Reverse Navigation Controller & Exact Two-Column Topic Organizer Grid
 - **Root Causes Fixed:**
   1. **Session Reset & Stale Reverse Ownership (`ReviewerScreen.kt`, `MainActivity.kt`):** Recall/non-persistent Cram previously keyed `sessionId`, `activeQueue`, `index`, and `promptStates` on raw `cards` list equality, so Room emitting updated FSRS fields could reset the active session and clear state. Global `onClearPreviousAction` lacked owner scoping, allowing a disposing reviewer route to clear a newly registered route's Reverse button. `PersistentMcqCramReviewer` depended on async Room `currentIndex` round-trips, causing rapid double-Reverse to read a stale index.

@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Upsert
 import com.rush.flashcards.data.local.entity.CramQuestionStateEntity
 import com.rush.flashcards.data.local.entity.CramSessionEntity
 import kotlinx.coroutines.flow.Flow
@@ -46,19 +47,22 @@ interface CramSessionDao {
     @Query("SELECT * FROM cram_question_states ORDER BY sessionId ASC, orderIndex ASC")
     suspend fun getAllQuestionStatesOnce(): List<CramQuestionStateEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    // Use @Upsert (INSERT ... ON CONFLICT DO UPDATE) instead of OnConflictStrategy.REPLACE.
+    // REPLACE executes DELETE+INSERT on PK conflict, which triggers FOREIGN KEY ON DELETE CASCADE
+    // on cram_question_states and wipes every saved Cram answer/evaluation on every session update.
+    @Upsert
     suspend fun upsertSession(session: CramSessionEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertSessions(sessions: List<CramSessionEntity>)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIgnoreSessions(sessions: List<CramSessionEntity>)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertQuestionState(state: CramQuestionStateEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertQuestionStates(states: List<CramQuestionStateEntity>)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)

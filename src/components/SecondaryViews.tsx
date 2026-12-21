@@ -69,35 +69,20 @@ function ChangesZipDownloadBanner() {
       <div className="min-w-0 space-y-0.5">
         <div className="text-sm font-semibold">Latest RUSH Update Package</div>
         <div className="text-xs" style={{ color: 'var(--rush-on-muted)' }}>
-          {message || 'Full Repo ZIP (291 files, ~4.6 MB) is ready to push to GitHub with the APK build workflow; Android + Workflow ZIP (249 files) is the standalone Android root.'}
+          {message || 'Changes Only ZIP (9 modified files + manifest, ~77 KB) contains only the opaque click-based Course organizer, compact 0 / 0 / 0 deck counters, and Cram scoring fix.'}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 shrink-0">
         <button
           type="button"
-          onClick={() => handleDownload('full')}
+          onClick={() => handleDownload('changes')}
           disabled={activeDownload !== null}
-          data-testid="download-full-repo-zip-button"
+          data-testid="download-changes-zip-button"
           className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 rounded-xl text-sm font-semibold whitespace-nowrap transition-opacity hover:opacity-90 disabled:opacity-60"
           style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
         >
-          {lastDone === 'full' ? <Check className="w-4 h-4" /> : <Download className="w-4 h-4" />}
-          <span>{activeDownload === 'full' ? 'Preparing...' : 'Full Repo + Workflow ZIP'}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => handleDownload('android')}
-          disabled={activeDownload !== null}
-          data-testid="download-android-project-zip-button"
-          className="min-h-[42px] inline-flex items-center justify-center gap-2 px-3.5 rounded-xl text-sm font-medium whitespace-nowrap transition-opacity hover:opacity-85 disabled:opacity-60 border"
-          style={{
-            backgroundColor: 'var(--rush-surface)',
-            borderColor: 'var(--rush-border)',
-            color: 'var(--rush-on-surface)',
-          }}
-        >
-          {lastDone === 'android' ? <Check className="w-4 h-4" /> : <Download className="w-4 h-4" />}
-          <span>{activeDownload === 'android' ? 'Preparing...' : 'Android + Workflow ZIP'}</span>
+          {lastDone === 'changes' ? <Check className="w-4 h-4" /> : <Download className="w-4 h-4" />}
+          <span>{activeDownload === 'changes' ? 'Preparing...' : 'Changes Only (9 files)'}</span>
         </button>
         <button
           type="button"
@@ -116,9 +101,9 @@ function ChangesZipDownloadBanner() {
         </button>
         <button
           type="button"
-          onClick={() => handleDownload('changes')}
+          onClick={() => handleDownload('android')}
           disabled={activeDownload !== null}
-          data-testid="download-changes-zip-button"
+          data-testid="download-android-project-zip-button"
           className="min-h-[42px] inline-flex items-center justify-center gap-2 px-3.5 rounded-xl text-sm font-medium whitespace-nowrap transition-opacity hover:opacity-85 disabled:opacity-60 border"
           style={{
             backgroundColor: 'var(--rush-surface)',
@@ -126,8 +111,23 @@ function ChangesZipDownloadBanner() {
             color: 'var(--rush-on-surface)',
           }}
         >
-          {lastDone === 'changes' ? <Check className="w-4 h-4" /> : <Download className="w-4 h-4" />}
-          <span>{activeDownload === 'changes' ? 'Preparing...' : 'Changes Only (11 files)'}</span>
+          {lastDone === 'android' ? <Check className="w-4 h-4" /> : <Download className="w-4 h-4" />}
+          <span>{activeDownload === 'android' ? 'Preparing...' : 'Android + Workflow ZIP'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => handleDownload('full')}
+          disabled={activeDownload !== null}
+          data-testid="download-full-repo-zip-button"
+          className="min-h-[42px] inline-flex items-center justify-center gap-2 px-3.5 rounded-xl text-sm font-medium whitespace-nowrap transition-opacity hover:opacity-85 disabled:opacity-60 border"
+          style={{
+            backgroundColor: 'var(--rush-surface)',
+            borderColor: 'var(--rush-border)',
+            color: 'var(--rush-on-surface)',
+          }}
+        >
+          {lastDone === 'full' ? <Check className="w-4 h-4" /> : <Download className="w-4 h-4" />}
+          <span>{activeDownload === 'full' ? 'Preparing...' : 'Full Repo + Workflow ZIP'}</span>
         </button>
       </div>
     </div>

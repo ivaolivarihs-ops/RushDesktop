@@ -26,6 +26,64 @@ import com.rush.flashcards.data.local.dao.DeckWithStats
 import com.rush.flashcards.domain.DeckOrganizer
 import com.rush.flashcards.ui.theme.LocalRushThemeTokens
 
+@Composable
+fun CompactDeckCounters(
+    newCards: Int,
+    learningCards: Int,
+    reviewCards: Int,
+    modifier: Modifier = Modifier
+) {
+    val tokens = LocalRushThemeTokens.current
+    val newTint = if (tokens.isDark) Color(0xFF7BB8FF) else Color(0xFF1D4ED8)
+    val learningTint = if (tokens.isDark) Color(0xFFF6CE5B) else CramColors.Moderate
+    val reviewTint = if (tokens.isDark) Color(0xFF66E2A0) else CramColors.Easy
+    val separatorTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier
+    ) {
+        Text(
+            text = newCards.toString(),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = newTint,
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            text = "/",
+            style = MaterialTheme.typography.labelSmall,
+            color = separatorTint,
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            text = learningCards.toString(),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = learningTint,
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            text = "/",
+            style = MaterialTheme.typography.labelSmall,
+            color = separatorTint,
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            text = reviewCards.toString(),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = reviewTint,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DeckCard(
@@ -145,7 +203,8 @@ fun DeckCard(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     if (item.deck.isMainDeck || item.subdeckCount > 0) {
                         Surface(
@@ -157,6 +216,8 @@ fun DeckCard(
                                 text = "${item.subdeckCount} Subdeck${if (item.subdeckCount == 1) "" else "s"}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (tokens.isGlossy && tokens.isDark) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
@@ -164,7 +225,9 @@ fun DeckCard(
                     Text(
                         text = "${item.totalCards} Card${if (item.totalCards == 1) "" else "s"}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false
                     )
                     if (!resolvedCategoryPath.isNullOrBlank()) {
                         Text(
@@ -172,37 +235,18 @@ fun DeckCard(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                     }
                 }
                 if (item.totalCards > 0) {
-                    val newTint = if (tokens.isDark) Color(0xFF7BB8FF) else Color(0xFF1D4ED8)
-                    val learningTint = if (tokens.isDark) Color(0xFFF6CE5B) else CramColors.Moderate
-                    val reviewTint = if (tokens.isDark) Color(0xFF66E2A0) else CramColors.Easy
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = "New ${item.newCards}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = newTint
-                        )
-                        Text(
-                            text = "Learning ${item.learningCards}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = learningTint
-                        )
-                        Text(
-                            text = "Review ${item.reviewCards}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = reviewTint
-                        )
-                    }
+                    CompactDeckCounters(
+                        newCards = item.newCards,
+                        learningCards = item.learningCards,
+                        reviewCards = item.reviewCards
+                    )
                 }
             }
 
@@ -422,12 +466,10 @@ fun MainDeckGridTile(
                         overflow = TextOverflow.Ellipsis
                     )
                     if (item.totalCards > 0) {
-                        Text(
-                            text = "N:${item.newCards} • L:${item.learningCards} • R:${item.reviewCards}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        CompactDeckCounters(
+                            newCards = item.newCards,
+                            learningCards = item.learningCards,
+                            reviewCards = item.reviewCards
                         )
                     }
                 }

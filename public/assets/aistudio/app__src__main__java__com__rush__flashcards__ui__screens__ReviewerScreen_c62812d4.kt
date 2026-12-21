@@ -458,7 +458,7 @@ fun ReviewerScreen(
                     }
                 }
 
-                if (isMcqCard && mcqMetadata != null) {
+                if (mcqMetadata != null) {
                     val stemText = mcqMetadata.question.ifBlank { card.front }
                     FormattedCardText(
                         text = stemText,
@@ -1189,16 +1189,9 @@ private fun PersistentMcqCramReviewer(
                                     .then(glowModifier)
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable(enabled = !isRationaleRevealed) {
-                                        val autoEval = if (correctChoiceLabel != null) {
-                                            if (normalizedChoiceLabel.equals(correctChoiceLabel, ignoreCase = true)) {
-                                                CramEvaluation.RIGHT
-                                            } else {
-                                                CramEvaluation.WRONG
-                                            }
-                                        } else {
-                                            null
-                                        }
-                                        onSelectChoice(session.id, card.id, index, normalizedChoiceLabel, autoEval)
+                                        // Selecting an answer highlights it without auto-scoring;
+                                        // score updates exactly once when the user marks RIGHT or WRONG.
+                                        onSelectChoice(session.id, card.id, index, normalizedChoiceLabel, null)
                                     }
                             ) {
                                 Row(

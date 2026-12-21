@@ -477,4 +477,31 @@ class AnalyticsEngineTest {
         val asepsisItem = fundsItems.single { it.categoryId == "t-asepsis" }
         assertEquals(setOf("course-funds"), asepsisItem.courseCategoryIds)
     }
+
+    @Test
+    fun `resolveTopicEntitiesForCourse excludes redundant self-named GENERAL duplicate child of course`() {
+        val course = CategoryEntity(
+            id = "course-funds",
+            name = "Nursing Fundamentals",
+            level = CategoryLevel.COURSE
+        )
+        val selfDuplicate = CategoryEntity(
+            id = "dup-general",
+            name = "  nursing fundamentals ",
+            parentCategoryId = "course-funds",
+            level = CategoryLevel.GENERAL
+        )
+        val realTopic = CategoryEntity(
+            id = "t-vitals",
+            name = "Vital Signs",
+            parentCategoryId = "course-funds",
+            level = CategoryLevel.TOPIC
+        )
+        val resolved = AnalyticsEngine.resolveTopicEntitiesForCourse(
+            courseId = "course-funds",
+            categories = listOf(course, selfDuplicate, realTopic),
+            decks = emptyList()
+        )
+        assertEquals(listOf("t-vitals"), resolved.map { it.id })
+    }
 }

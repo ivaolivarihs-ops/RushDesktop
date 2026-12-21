@@ -818,8 +818,6 @@ fun DeckDetailScreen(
                             .graphicsLayer {
                                 if (isDraggingSub) {
                                     translationY = subdeckDragY
-                                    scaleX = 1.02f
-                                    scaleY = 1.02f
                                 }
                             }
                             .then(
