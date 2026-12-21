@@ -409,7 +409,9 @@ fun RushAppShell(vm: RushViewModel) {
                 exitTransition = { fadeOut(animationSpec = tween(110)) },
                 popEnterTransition = { fadeIn(animationSpec = tween(110)) },
                 popExitTransition = { fadeOut(animationSpec = tween(110)) },
-                modifier = Modifier.padding(innerPadding)
+                modifier = Modifier
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
             ) {
                 composable(RushRoutes.HOME) {
                     HomeScreen(

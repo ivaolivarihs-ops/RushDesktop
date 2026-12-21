@@ -131,6 +131,7 @@ fun AllDecksScreen(
     Scaffold(
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
             if (activeTab == AllDecksTab.DECKS && !isMoveModeActive) {
                 FloatingActionButton(onClick = { showCreateDialog = true }) {

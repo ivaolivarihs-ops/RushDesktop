@@ -13,6 +13,14 @@ Use the following structure when recording future updates:
 
 ---
 
+## [2026-12-21] — Deck / All Decks / Categories Double System-Bar Inset Fix
+- **Summary:** Fixed the huge top gap and premature bottom scroll cut-off line caused by nested `Scaffold`s receiving unconsumed system-bar insets inside `MainActivity`'s outer `Scaffold`. Added `.consumeWindowInsets(innerPadding)` on `NavHost` in `MainActivity.kt` and `contentWindowInsets = WindowInsets(0, 0, 0, 0)` on the nested `Scaffold`s in `DeckDetailScreen.kt`, `AllDecksScreen.kt`, and `CategoriesScreen.kt`.
+- **Affected Files:** `app/src/main/java/com/rush/flashcards/MainActivity.kt`, `app/src/main/java/com/rush/flashcards/ui/screens/DeckDetailScreen.kt`, `app/src/main/java/com/rush/flashcards/ui/screens/AllDecksScreen.kt`, `app/src/main/java/com/rush/flashcards/ui/screens/CategoriesScreen.kt`, `CHANGELOG.md`
+- **Database / Migration Impact:** None.
+- **Verification:** Verified `androidx.compose.foundation.layout.*` imports cover `consumeWindowInsets` and `WindowInsets`; all 4 ZIP archives rebuilt and verified (`testzip() == None`).
+
+---
+
 ## [2026-12-21] — Scroll & Frame-Rate Fixes (Idle Sync Spinner, Backdrop Cache & Heatmap ImageBitmap)
 - **Summary:**
   1. **`MainActivity.kt` (`SyncStatusTopBarButton`):** Gated `rememberInfiniteTransition` strictly behind `syncState == SyncState.SYNCING` and drove rotation via `Modifier.graphicsLayer { rotationZ = angleState.value }`. Previously, the infinite spin animation ran permanently at 60–120 Hz even when idle, keeping the Compose frame clock active across every screen.

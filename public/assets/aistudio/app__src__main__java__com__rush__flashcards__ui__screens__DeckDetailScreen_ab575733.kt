@@ -208,6 +208,7 @@ fun DeckDetailScreen(
     Scaffold(
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
             if (!isMoveModeActive) {
                 if (deck.isMainDeck) {
