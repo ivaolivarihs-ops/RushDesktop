@@ -45,7 +45,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import com.rush.flashcards.data.drive.SyncState
 import com.rush.flashcards.data.export.ExportFormat
 import java.text.DateFormat
@@ -1341,20 +1341,11 @@ private fun SyncStatusTopBarButton(
     hasRemotePendingChanges: Boolean = false,
     onClick: () -> Unit
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "sync_spin")
-    val angle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "sync_angle"
-    )
     val syncRed = Color(0xFFD32F2F)
-    val isAlerting = hasRemotePendingChanges && syncState != SyncState.SYNCING
+    val isSyncing = syncState == SyncState.SYNCING
+    val isAlerting = hasRemotePendingChanges && !isSyncing
     val (icon, tint) = when {
-        syncState == SyncState.SYNCING -> Icons.Rounded.Sync to MaterialTheme.colorScheme.primary
+        isSyncing -> Icons.Rounded.Sync to MaterialTheme.colorScheme.primary
         isAlerting -> Icons.Rounded.Sync to syncRed
         syncState == SyncState.SAVED -> Icons.Rounded.CloudQueue to MaterialTheme.colorScheme.onSurfaceVariant
         syncState == SyncState.SYNCED -> Icons.Rounded.CloudDone to MaterialTheme.colorScheme.primary
@@ -1364,12 +1355,30 @@ private fun SyncStatusTopBarButton(
     }
     IconButton(onClick = onClick) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = if (isAlerting) "Sync status: Remote changes available on Google Drive" else "Sync status: ${syncState.label}",
-                tint = tint,
-                modifier = if (syncState == SyncState.SYNCING) Modifier.rotate(angle) else Modifier
-            )
+            if (isSyncing) {
+                val infiniteTransition = rememberInfiniteTransition(label = "sync_spin")
+                val angleState = infiniteTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 360f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(1000, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart
+                    ),
+                    label = "sync_angle"
+                )
+                Icon(
+                    imageVector = icon,
+                    contentDescription = "Sync status: ${syncState.label}",
+                    tint = tint,
+                    modifier = Modifier.graphicsLayer { rotationZ = angleState.value }
+                )
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = if (isAlerting) "Sync status: Remote changes available on Google Drive" else "Sync status: ${syncState.label}",
+                    tint = tint
+                )
+            }
             if (isAlerting) {
                 Box(
                     modifier = Modifier
@@ -1381,7 +1390,6 @@ private fun SyncStatusTopBarButton(
             }
         }
     }
-
 }
 
 internal fun parseStudyCardFilter(raw: String?): StudyCardFilter? {

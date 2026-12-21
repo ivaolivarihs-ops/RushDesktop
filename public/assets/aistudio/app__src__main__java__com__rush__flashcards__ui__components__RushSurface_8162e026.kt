@@ -26,6 +26,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -191,31 +192,40 @@ fun RushAmbientBackdrop(
     content: @Composable BoxScope.() -> Unit
 ) {
     val tokens = LocalRushThemeTokens.current
+    val backdropBrush = remember(tokens.backdropGradient) {
+        Brush.verticalGradient(colors = tokens.backdropGradient)
+    }
+    val glowColor = if (tokens.isDark) {
+        Color.White.copy(alpha = 0.055f)
+    } else {
+        Color(0xFFFFB6C8).copy(alpha = 0.16f)
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                brush = Brush.verticalGradient(colors = tokens.backdropGradient)
-            )
-            .drawWithContent {
-                drawContent()
+            .background(brush = backdropBrush)
+            .then(
                 if (tokens.isGlossy) {
-                    val glowColor = if (tokens.isDark) {
-                        Color.White.copy(alpha = 0.055f)
-                    } else {
-                        Color(0xFFFFB6C8).copy(alpha = 0.16f)
-                    }
-                    drawCircle(
-                        brush = Brush.radialGradient(
+                    Modifier.drawWithCache {
+                        val center = Offset(size.width * 0.88f, size.height * 0.12f)
+                        val radius = size.width * 0.85f
+                        val radialBrush = Brush.radialGradient(
                             colors = listOf(glowColor, Color.Transparent),
-                            center = Offset(size.width * 0.88f, size.height * 0.12f),
-                            radius = size.width * 0.85f
-                        ),
-                        center = Offset(size.width * 0.88f, size.height * 0.12f),
-                        radius = size.width * 0.85f
-                    )
+                            center = center,
+                            radius = radius
+                        )
+                        onDrawBehind {
+                            drawCircle(
+                                brush = radialBrush,
+                                center = center,
+                                radius = radius
+                            )
+                        }
+                    }
+                } else {
+                    Modifier
                 }
-            }
+            )
     ) {
         CompositionLocalProvider(
             LocalContentColor provides MaterialTheme.colorScheme.onBackground
@@ -244,37 +254,36 @@ fun RushModernCard(
         MaterialTheme.colorScheme.onSurface
     }
     if (tokens.isGlossy) {
+        val fillBrush = remember(tokens.surfaceTop, tokens.surfaceBottom) {
+            Brush.verticalGradient(colors = listOf(tokens.surfaceTop, tokens.surfaceBottom))
+        }
+        val borderBrush = remember(tokens.borderTop, tokens.borderBottom) {
+            Brush.verticalGradient(colors = listOf(tokens.borderTop, tokens.borderBottom))
+        }
         val baseModifier = modifier
             .clip(shape)
-            .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(tokens.surfaceTop, tokens.surfaceBottom)
-                )
-            )
+            .background(brush = fillBrush)
         val glossyModifier = if (isLowRam) {
             baseModifier
         } else {
-            baseModifier.drawWithContent {
-                drawContent()
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            tokens.sheenColor,
-                            Color.Transparent
-                        ),
-                        startY = 0f,
-                        endY = size.height * 0.45f
-                    )
+            val sheenColor = tokens.sheenColor
+            baseModifier.drawWithCache {
+                val sheenBrush = Brush.verticalGradient(
+                    colors = listOf(sheenColor, Color.Transparent),
+                    startY = 0f,
+                    endY = size.height * 0.45f
                 )
+                onDrawWithContent {
+                    drawContent()
+                    drawRect(brush = sheenBrush)
+                }
             }
         }
         Box(
             modifier = glossyModifier
                 .border(
                     width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(tokens.borderTop, tokens.borderBottom)
-                    ),
+                    brush = borderBrush,
                     shape = shape
                 )
         ) {
@@ -336,31 +345,36 @@ fun RushGlassSubSurface(
         } else {
             tokens.borderBottom.copy(alpha = if (tokens.isDark) 0.35f else 0.75f)
         }
+        val fillBrush = remember(topFill, bottomFill) {
+            Brush.verticalGradient(colors = listOf(topFill, bottomFill))
+        }
+        val borderBrush = remember(borderTop, borderBottom) {
+            Brush.verticalGradient(colors = listOf(borderTop, borderBottom))
+        }
         val baseSubModifier = modifier
             .clip(shape)
-            .background(brush = Brush.verticalGradient(colors = listOf(topFill, bottomFill)))
+            .background(brush = fillBrush)
         val sheenSubModifier = if (isLowRam) {
             baseSubModifier
         } else {
-            baseSubModifier.drawWithContent {
-                drawContent()
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (tokens.isDark) 0.07f else 0.35f),
-                            Color.Transparent
-                        ),
-                        startY = 0f,
-                        endY = size.height * 0.42f
-                    )
+            val sheenColor = Color.White.copy(alpha = if (tokens.isDark) 0.07f else 0.35f)
+            baseSubModifier.drawWithCache {
+                val sheenBrush = Brush.verticalGradient(
+                    colors = listOf(sheenColor, Color.Transparent),
+                    startY = 0f,
+                    endY = size.height * 0.42f
                 )
+                onDrawWithContent {
+                    drawContent()
+                    drawRect(brush = sheenBrush)
+                }
             }
         }
         Box(
             modifier = sheenSubModifier
                 .border(
                     width = if (highlighted) 1.5.dp else 1.dp,
-                    brush = Brush.verticalGradient(colors = listOf(borderTop, borderBottom)),
+                    brush = borderBrush,
                     shape = shape
                 )
         ) {

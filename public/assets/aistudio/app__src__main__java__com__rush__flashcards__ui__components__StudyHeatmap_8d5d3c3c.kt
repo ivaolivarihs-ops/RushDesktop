@@ -20,13 +20,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas as UiCanvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.rush.flashcards.domain.DeckOrganizer
 import com.rush.flashcards.ui.theme.LocalRushThemeTokens
@@ -36,6 +43,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
+import kotlin.math.ceil
 
 private val HEATMAP_CELL_SIZE = 12.dp
 private val HEATMAP_CELL_GAP = 3.dp
@@ -43,9 +51,10 @@ private val HEATMAP_CELL_STEP = HEATMAP_CELL_SIZE + HEATMAP_CELL_GAP
 private val HEATMAP_CORNER_RADIUS = 3.dp
 private val HEATMAP_BORDER_STROKE = 1.5.dp
 private val HEATMAP_GRID_HEIGHT = HEATMAP_CELL_SIZE * 7 + HEATMAP_CELL_GAP * 6
+private const val MAX_CACHED_BITMAP_DIM = 4096
 
 private class HeatmapCellData(
-    val date: LocalDate,
+    val epochDay: Long,
     val inSelectedYear: Boolean,
     val isFuture: Boolean,
     val level: Int // -2 out-of-year, -1 future, 0 empty, 1..4 intensity
@@ -54,7 +63,8 @@ private class HeatmapCellData(
 private class HeatmapGridData(
     val weekCount: Int,
     val cells: List<HeatmapCellData>,
-    val monthLabels: List<Pair<Int, String>>
+    val monthLabels: List<Pair<Int, String>>,
+    val indexByEpochDay: Map<Long, Pair<Int, Int>>
 )
 
 @Composable
@@ -91,6 +101,7 @@ fun StudyHeatmap(
 
         val cells = ArrayList<HeatmapCellData>(54 * 7)
         val monthLabels = ArrayList<Pair<Int, String>>(12)
+        val indexByEpochDay = HashMap<Long, Pair<Int, Int>>(370)
         var lastMonth = -1
         var weekIndex = 0
         var weekMonday = gridStartMonday
@@ -109,6 +120,7 @@ fun StudyHeatmap(
 
             for (d in 0 until 7) {
                 val cellDate = weekMonday.plusDays(d.toLong())
+                val epochDay = cellDate.toEpochDay()
                 val inSelectedYear = cellDate.year == selectedYear
                 val isFuture = cellDate.isAfter(today)
                 val count = if (!inSelectedYear || isFuture) 0 else (dailyCounts[cellDate] ?: 0)
@@ -123,12 +135,15 @@ fun StudyHeatmap(
                 }
                 cells.add(
                     HeatmapCellData(
-                        date = cellDate,
+                        epochDay = epochDay,
                         inSelectedYear = inSelectedYear,
                         isFuture = isFuture,
                         level = level
                     )
                 )
+                if (inSelectedYear) {
+                    indexByEpochDay[epochDay] = weekIndex to d
+                }
             }
 
             weekMonday = weekMonday.plusWeeks(1)
@@ -138,7 +153,8 @@ fun StudyHeatmap(
         HeatmapGridData(
             weekCount = weekIndex,
             cells = cells,
-            monthLabels = monthLabels
+            monthLabels = monthLabels,
+            indexByEpochDay = indexByEpochDay
         )
     }
 
@@ -155,6 +171,7 @@ fun StudyHeatmap(
         }
     }
 
+    val density = LocalDensity.current
     val dateFormatter = remember { DateTimeFormatter.ofPattern("MMM d, yyyy") }
     val selectedCount = if (selectedDate.isAfter(today)) 0 else (dailyCounts[selectedDate] ?: 0)
     val tokens = LocalRushThemeTokens.current
@@ -178,6 +195,68 @@ fun StudyHeatmap(
     val gridWidth = remember(gridData.weekCount) {
         if (gridData.weekCount <= 0) 0.dp
         else HEATMAP_CELL_SIZE * gridData.weekCount + HEATMAP_CELL_GAP * (gridData.weekCount - 1)
+    }
+
+    // Rasterize all ~371 rounded-rect cells once into a GPU-friendly ImageBitmap so
+    // vertical/horizontal scrolling performs a single texture blit instead of 371 path draws.
+    val cachedGridBitmap = remember(
+        gridData,
+        density,
+        outOfYearColor,
+        futureCellColor,
+        emptyCellColor,
+        level1Color,
+        level2Color,
+        level3Color,
+        level4Color
+    ) {
+        with(density) {
+            val cellPx = HEATMAP_CELL_SIZE.toPx()
+            val stepPx = HEATMAP_CELL_STEP.toPx()
+            val cornerPx = HEATMAP_CORNER_RADIUS.toPx()
+            val widthPx = ceil(gridWidth.toPx()).toInt()
+            val heightPx = ceil(HEATMAP_GRID_HEIGHT.toPx()).toInt()
+            if (widthPx !in 1..MAX_CACHED_BITMAP_DIM || heightPx !in 1..MAX_CACHED_BITMAP_DIM) {
+                return@with null
+            }
+            val bitmap = ImageBitmap(widthPx, heightPx)
+            val canvas = UiCanvas(bitmap)
+            val drawScope = CanvasDrawScope()
+            val cellDrawSize = Size(cellPx, cellPx)
+            val cellCorner = CornerRadius(cornerPx, cornerPx)
+            val cells = gridData.cells
+            drawScope.draw(
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+                canvas = canvas,
+                size = Size(widthPx.toFloat(), heightPx.toFloat())
+            ) {
+                for (col in 0 until gridData.weekCount) {
+                    val x = col * stepPx
+                    val colBase = col * 7
+                    for (row in 0 until 7) {
+                        val y = row * stepPx
+                        val cell = cells[colBase + row]
+                        val bgColor = when (cell.level) {
+                            -2 -> outOfYearColor
+                            -1 -> futureCellColor
+                            0 -> emptyCellColor
+                            1 -> level1Color
+                            2 -> level2Color
+                            3 -> level3Color
+                            else -> level4Color
+                        }
+                        drawRoundRect(
+                            color = bgColor,
+                            topLeft = Offset(x, y),
+                            size = cellDrawSize,
+                            cornerRadius = cellCorner
+                        )
+                    }
+                }
+            }
+            bitmap
+        }
     }
 
     RushModernCard(
@@ -322,6 +401,7 @@ fun StudyHeatmap(
                 Column(
                     modifier = Modifier
                         .weight(1f)
+                        .graphicsLayer()
                         .horizontalScroll(scrollState)
                 ) {
                     Box(
@@ -363,7 +443,7 @@ fun StudyHeatmap(
                                         if (localX in 0f..cellPx && localY in 0f..cellPx) {
                                             val cell = gridData.cells[col * 7 + row]
                                             if (cell.inSelectedYear && !cell.isFuture) {
-                                                selectedDateEpoch = cell.date.toEpochDay()
+                                                selectedDateEpoch = cell.epochDay
                                             }
                                         }
                                     }
@@ -375,43 +455,49 @@ fun StudyHeatmap(
                         val cornerPx = HEATMAP_CORNER_RADIUS.toPx()
                         val strokePx = HEATMAP_BORDER_STROKE.toPx()
                         val halfStroke = strokePx / 2f
-                        val cellDrawSize = Size(cellPx, cellPx)
-                        val borderDrawSize = Size(cellPx - strokePx, cellPx - strokePx)
                         val cellCorner = CornerRadius(cornerPx, cornerPx)
-                        val borderStroke = Stroke(width = strokePx)
-                        val cells = gridData.cells
 
-                        for (col in 0 until gridData.weekCount) {
-                            val x = col * stepPx
-                            val colBase = col * 7
-                            for (row in 0 until 7) {
-                                val y = row * stepPx
-                                val cell = cells[colBase + row]
-                                val bgColor = when (cell.level) {
-                                    -2 -> outOfYearColor
-                                    -1 -> futureCellColor
-                                    0 -> emptyCellColor
-                                    1 -> level1Color
-                                    2 -> level2Color
-                                    3 -> level3Color
-                                    else -> level4Color
-                                }
-                                drawRoundRect(
-                                    color = bgColor,
-                                    topLeft = Offset(x, y),
-                                    size = cellDrawSize,
-                                    cornerRadius = cellCorner
-                                )
-                                if (cell.inSelectedYear && cell.date.toEpochDay() == selectedDateEpoch) {
+                        if (cachedGridBitmap != null) {
+                            drawImage(
+                                image = cachedGridBitmap,
+                                dstSize = IntSize(cachedGridBitmap.width, cachedGridBitmap.height)
+                            )
+                        } else {
+                            val cellDrawSize = Size(cellPx, cellPx)
+                            val cells = gridData.cells
+                            for (col in 0 until gridData.weekCount) {
+                                val x = col * stepPx
+                                val colBase = col * 7
+                                for (row in 0 until 7) {
+                                    val y = row * stepPx
+                                    val cell = cells[colBase + row]
+                                    val bgColor = when (cell.level) {
+                                        -2 -> outOfYearColor
+                                        -1 -> futureCellColor
+                                        0 -> emptyCellColor
+                                        1 -> level1Color
+                                        2 -> level2Color
+                                        3 -> level3Color
+                                        else -> level4Color
+                                    }
                                     drawRoundRect(
-                                        color = onSurfaceColor,
-                                        topLeft = Offset(x + halfStroke, y + halfStroke),
-                                        size = borderDrawSize,
-                                        cornerRadius = cellCorner,
-                                        style = borderStroke
+                                        color = bgColor,
+                                        topLeft = Offset(x, y),
+                                        size = cellDrawSize,
+                                        cornerRadius = cellCorner
                                     )
                                 }
                             }
+                        }
+
+                        gridData.indexByEpochDay[selectedDateEpoch]?.let { (col, row) ->
+                            drawRoundRect(
+                                color = onSurfaceColor,
+                                topLeft = Offset(col * stepPx + halfStroke, row * stepPx + halfStroke),
+                                size = Size(cellPx - strokePx, cellPx - strokePx),
+                                cornerRadius = cellCorner,
+                                style = Stroke(width = strokePx)
+                            )
                         }
                     }
                 }

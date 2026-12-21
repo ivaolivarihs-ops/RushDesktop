@@ -13,11 +13,14 @@ Use the following structure when recording future updates:
 
 ---
 
-## [2026-12-21] — StudyHeatmap Scroll Jank Fix (Single Canvas)
-- **Summary:** Replaced ~424 nested Compose nodes (53 `Column`s + 371 clipped/clickable `Box` cells + 53 month label boxes) in `StudyHeatmap.kt` with a single `Canvas` + single `pointerInput` tap hit-tester and precomputed `HeatmapGridData`, plus `rememberSaveable` auto-scroll guard so vertical scrolling past the heatmap no longer re-snaps horizontally or stalls on layout/hit-testing. Exact visual appearance, colors, tap selection, and `HomeScreen`/`LearningHistoryScreen` behavior preserved.
-- **Affected Files:** `app/src/main/java/com/rush/flashcards/ui/components/StudyHeatmap.kt`, `CHANGELOG.md`
+## [2026-12-21] — Scroll & Frame-Rate Fixes (Idle Sync Spinner, Backdrop Cache & Heatmap ImageBitmap)
+- **Summary:**
+  1. **`MainActivity.kt` (`SyncStatusTopBarButton`):** Gated `rememberInfiniteTransition` strictly behind `syncState == SyncState.SYNCING` and drove rotation via `Modifier.graphicsLayer { rotationZ = angleState.value }`. Previously, the infinite spin animation ran permanently at 60–120 Hz even when idle, keeping the Compose frame clock active across every screen.
+  2. **`RushSurface.kt` (`RushAmbientBackdrop`, `RushModernCard`, `RushGlassSubSurface`):** Moved the full-screen radial glow from `drawWithContent` (on top of the scrolling app) to cached `drawWithCache { onDrawBehind { ... } }` behind content, and cached fill/border/sheen gradient `Brush` objects with `remember` + `drawWithCache` so zero `Brush` allocations occur per scroll frame.
+  3. **`StudyHeatmap.kt`:** Pre-rendered the 371-cell rounded-rect grid once into a cached `ImageBitmap` (`CanvasDrawScope`, guarded at 4096 px max dim) so scrolling performs a **single texture blit** + 1 optional selected-date border instead of 371 path draws per frame, precomputed `epochDay`/`indexByEpochDay`, and added `Modifier.graphicsLayer()` on the scroll container.
+- **Affected Files:** `app/src/main/java/com/rush/flashcards/MainActivity.kt`, `app/src/main/java/com/rush/flashcards/ui/components/RushSurface.kt`, `app/src/main/java/com/rush/flashcards/ui/components/StudyHeatmap.kt`, `CHANGELOG.md`
 - **Database / Migration Impact:** None.
-- **Verification:** Static Kotlin delimiter/import/API check passed for `StudyHeatmap.kt`; all 4 ZIP archives rebuilt and verified (`testzip() == None`).
+- **Verification:** Static Kotlin delimiter/import/API checks passed across all 3 modified files; all 4 ZIP archives rebuilt and verified (`testzip() == None`). Note: Android debug APKs (`assembleDebug`) are inherently slower than release builds — testing on a release build will show the true runtime frame rate.
 
 ---
 
