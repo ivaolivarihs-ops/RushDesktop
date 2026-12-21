@@ -13,6 +13,34 @@ Use the following structure when recording future updates:
 
 ---
 
+## [2026-12-21] — Categorical Learning Progress Redesign (Programs → Courses → Direct Decks & Progress Sorting)
+- **Summary:**
+  1. **Simplified Category Navigation (`LearningHistoryScreen.kt`):**
+     - Replaced `All` / `Programs` / `Courses` / `Topics` tabs with **only** `Programs` and `Courses`, making **`Programs`** the default selected tab and displaying it first.
+     - Preserved all underlying Room Topic/General category records and assignments (no deletions or migrations; `AnalyticsEngine.resolveTopicEntitiesForCourse` and `buildCourseTopicProgressItems` remain intact for compatibility).
+  2. **Programs → Courses → Direct Decks Grid Organizers (`LearningHistoryScreen.kt`, `AnalyticsEngine.kt`):**
+     - Rendered both `Programs` and `Courses` tabs as uniform 2-column grids displaying category name, learning progress %, segmented progress bar, studied/total cards, `L / D / R` counts, and **top-level deck count**.
+     - Added `AnalyticsEngine.resolveCourseEntitiesForProgram` and `buildProgramCourseProgressItems` plus opaque rounded `ProgramCoursesOrganizerDialog` so clicking a Program opens a 2-column grid of its Courses (including empty Courses at `0%`) without cross-program mixing.
+     - Replaced the Topic organizer flow inside Categorical Learning Progress with opaque rounded `CourseDecksOrganizerDialog` so clicking a Course (from either the `Courses` tab or a Program's Courses grid) immediately shows its directly associated decks, with intuitive Back navigation (`Icons.AutoMirrored.Rounded.ArrowBack`, footer `Back`, and `BackHandler`) back to the Program organizer when drilled in from a Program.
+  3. **Top-Level Deck Inclusion & Non-Duplicated Representative Main Deck (`AnalyticsEngine.kt`, `LearningHistoryScreen.kt`):**
+     - Added `topLevelDeckIds` / `topLevelDeckCount` on `CategoryLearningProgress` (defaulting to `deckIds` for existing callers/tests) so Programs and Courses count direct/top-level decks only while deduplicating unique cards via `distinctBy { it.id }`.
+     - Added `CategoryDeckHierarchy` and `AnalyticsEngine.resolveCategoryDeckHierarchy` (DB-driven via `isMainDeck`, `parentDeckId`, and category IDs — no fragile name matching). When a Course has a single representative main deck, `CourseDecksOrganizerDialog` displays it **once at the top** as `"Primary Deck"` and lists only its **direct child decks** (`parentDeckId == mainDeck.id`) beneath it — never repeating the main deck and never expanding grandchildren. When no single representative main deck exists, it displays top-level decks only.
+     - Updated `matchingDecksForCategory` in Details dialogs to prefer `topLevelDeckIds`.
+  4. **Learning Progress Percentage Sorting (`AnalyticsEngine.kt`, `LearningHistoryScreen.kt`):**
+     - Added `ProgressSortOrder`, `AnalyticsEngine.sortCategoryProgress`, and `AnalyticsEngine.sortDeckSummariesByProgress`.
+     - Added compact `ProgressSortArrowsToggle` using bare `Icons.Rounded.ArrowDownward` (highest progress first, default) and `Icons.Rounded.ArrowUpward` (lowest progress first) without horizontal lines or extra decoration, wired across Programs, Courses (tab & inside Program organizer), and displayed decks/direct children.
+- **Affected Files:**
+  - `app/src/main/java/com/rush/flashcards/domain/AnalyticsEngine.kt`
+  - `app/src/main/java/com/rush/flashcards/ui/screens/LearningHistoryScreen.kt`
+  - `app/src/test/java/com/rush/flashcards/AnalyticsEngineTest.kt`
+  - `FEATURE_STATUS.md`
+  - `ARCHITECTURE.md`
+  - `CHANGELOG.md`
+- **Database / Migration Impact:** None (reuses Room v14 entities and preserves all existing Topic records/assignments).
+- **Verification:** Added 4 unit tests in `AnalyticsEngineTest.kt` covering Program→Course isolation, `topLevelDeckCount`/card deduplication, representative main deck hierarchy (no duplicate main deck, no grandchildren), and progress-percentage sorting. Static Kotlin delimiter/string/import/wiring checks and Python simulations of the new tests passed. Android Gradle build and JVM unit tests were **not** executed locally (JDK, Gradle, and Android SDK are not installed in this container).
+
+---
+
 ## [2026-12-21] — Click-Based Opaque Course Organizer, Compact Deck Counters & Cram Scoring Fix
 - **Root Causes Fixed:**
   1. **Cram Scoring Always Zero (`CramSessionDao.kt`, `ReviewerScreen.kt`, `CramSessionEngineTest.kt`):**

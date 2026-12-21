@@ -107,6 +107,17 @@ data class ReviewRecommendation(
     val difficultPercent: Int = 0
 )
 
+enum class ProgressSortOrder {
+    HIGHEST_FIRST,
+    LOWEST_FIRST
+}
+
+data class CategoryDeckHierarchy(
+    val representativeMainDeck: DeckEntity? = null,
+    val directChildDecks: List<DeckEntity> = emptyList(),
+    val topLevelDecks: List<DeckEntity> = emptyList()
+)
+
 data class CategoryLearningProgress(
     val categoryId: String?,
     val categoryName: String,
@@ -123,8 +134,11 @@ data class CategoryLearningProgress(
     val studiedCards: Int = totalCards,
     val parentCategoryId: String? = null,
     val deckIds: Set<String> = emptySet(),
-    val courseCategoryIds: Set<String> = emptySet()
-)
+    val courseCategoryIds: Set<String> = emptySet(),
+    val topLevelDeckIds: Set<String> = deckIds
+) {
+    val topLevelDeckCount: Int get() = topLevelDeckIds.size
+}
 
 data class CollectionLearningOverview(
     val totalCards: Int = 0,
@@ -739,6 +753,12 @@ object AnalyticsEngine {
             val needsReviewPct = (100 - learnedPct - difficultPct).coerceAtLeast(0)
 
             val resolvedDeckIds = decksByCatId[catId]?.toSet().orEmpty()
+            val resolvedTopLevelDeckIds = resolvedDeckIds.filterTo(LinkedHashSet()) { did ->
+                val deck = decksById[did]
+                deck != null &&
+                    deck.deletedAt == null &&
+                    (deck.parentDeckId == null || deck.parentDeckId !in resolvedDeckIds)
+            }
             val explicitParentCourse = catEntity.parentCategoryId?.takeIf {
                 catById[it]?.level == CategoryLevel.COURSE
             }
@@ -772,7 +792,8 @@ object AnalyticsEngine {
                 studiedCards = studied,
                 parentCategoryId = catEntity.parentCategoryId,
                 deckIds = resolvedDeckIds,
-                courseCategoryIds = resolvedCourseIds
+                courseCategoryIds = resolvedCourseIds,
+                topLevelDeckIds = resolvedTopLevelDeckIds
             )
         }.sortedWith(compareBy<CategoryLearningProgress> {
             when (it.level) {
@@ -782,6 +803,284 @@ object AnalyticsEngine {
                 CategoryLevel.GENERAL -> 3
             }
         }.thenByDescending { it.totalCards })
+    }
+
+    /**
+     * Sorts categorical learning progress strictly by actual calculated [CategoryLearningProgress.learnedPercent]
+     * with deterministic tie-breakers (total cards descending, then name ascending).
+     */
+    fun sortCategoryProgress(
+        items: List<CategoryLearningProgress>,
+        sortOrder: ProgressSortOrder
+    ): List<CategoryLearningProgress> {
+        val comparator = when (sortOrder) {
+            ProgressSortOrder.HIGHEST_FIRST ->
+                compareByDescending<CategoryLearningProgress> { it.learnedPercent }
+                    .thenByDescending { it.totalCards }
+                    .thenBy { it.categoryName.lowercase() }
+            ProgressSortOrder.LOWEST_FIRST ->
+                compareBy<CategoryLearningProgress> { it.learnedPercent }
+                    .thenByDescending { it.totalCards }
+                    .thenBy { it.categoryName.lowercase() }
+        }
+        return items.sortedWith(comparator)
+    }
+
+    /**
+     * Sorts deck summaries strictly by actual calculated [DeckAnalyticsSummary.learnedPercent]
+     * with deterministic tie-breakers (card count descending, then title ascending).
+     */
+    fun sortDeckSummariesByProgress(
+        items: List<DeckAnalyticsSummary>,
+        sortOrder: ProgressSortOrder
+    ): List<DeckAnalyticsSummary> {
+        val comparator = when (sortOrder) {
+            ProgressSortOrder.HIGHEST_FIRST ->
+                compareByDescending<DeckAnalyticsSummary> { it.learnedPercent }
+                    .thenByDescending { it.cardCount }
+                    .thenBy { it.deck.title.lowercase() }
+            ProgressSortOrder.LOWEST_FIRST ->
+                compareBy<DeckAnalyticsSummary> { it.learnedPercent }
+                    .thenByDescending { it.cardCount }
+                    .thenBy { it.deck.title.lowercase() }
+        }
+        return items.sortedWith(comparator)
+    }
+
+    /**
+     * Resolves the strictly scoped list of Course categories belonging to [programId]
+     * using real category `parentCategoryId` and deck `programCategoryId`/`courseCategoryId` relationships.
+     * Never mixes courses from other Programs.
+     */
+    fun resolveCourseEntitiesForProgram(
+        programId: String,
+        categories: List<CategoryEntity>,
+        decks: List<DeckEntity>
+    ): List<CategoryEntity> {
+        val activeCats = categories.filter { it.deletedAt == null }
+        val catsById = activeCats.associateBy { it.id }
+        val decksById = decks.associateBy { it.id }
+        val result = LinkedHashMap<String, CategoryEntity>()
+
+        fun isValidSubordinateCourse(cat: CategoryEntity): Boolean {
+            if (cat.id == programId) return false
+            return cat.level == CategoryLevel.COURSE
+        }
+
+        // 1. Direct database parent-child relationship: categories.parentCategoryId == programId
+        activeCats.forEach { cat ->
+            if (cat.parentCategoryId == programId && isValidSubordinateCourse(cat)) {
+                result[cat.id] = cat
+            }
+        }
+
+        // 2. Deck-level academic relationship (including subdeck inheritance)
+        decks.forEach { deck ->
+            if (deck.deletedAt != null) return@forEach
+            var cur: DeckEntity? = deck
+            val visited = HashSet<String>()
+            var effectiveProgramId: String? = null
+            var effectiveCourseId: String? = null
+            while (cur != null && visited.add(cur.id)) {
+                if (effectiveCourseId == null && cur.courseCategoryId != null) effectiveCourseId = cur.courseCategoryId
+                if (effectiveProgramId == null && cur.programCategoryId != null) effectiveProgramId = cur.programCategoryId
+                cur = cur.parentDeckId?.let { decksById[it] }
+            }
+            if (effectiveProgramId == programId) {
+                val candidate = effectiveCourseId?.let { catsById[it] }
+                if (candidate != null && isValidSubordinateCourse(candidate)) {
+                    val parentCat = candidate.parentCategoryId?.let { catsById[it] }
+                    val belongsToDifferentProgram = candidate.parentCategoryId != null &&
+                        candidate.parentCategoryId != programId &&
+                        parentCat?.level == CategoryLevel.PROGRAM
+                    if (!belongsToDifferentProgram) {
+                        result[candidate.id] = candidate
+                    }
+                }
+            }
+        }
+
+        return result.values.sortedWith(
+            compareBy<CategoryEntity> { it.sortOrder }.thenBy { it.name.lowercase() }
+        )
+    }
+
+    /**
+     * Merges a Program's scoped Course entities (including empty courses at 0%) with their
+     * stored [CategoryLearningProgress] rows, scoping deck counts to top-level decks only
+     * so subdecks are never counted separately beneath their parent deck.
+     */
+    fun buildProgramCourseProgressItems(
+        programId: String,
+        scopedCourses: List<CategoryEntity>,
+        categoryProgress: List<CategoryLearningProgress>,
+        decks: List<DeckEntity> = emptyList()
+    ): List<CategoryLearningProgress> {
+        val progressById = categoryProgress.mapNotNull { item ->
+            item.categoryId?.let { it to item }
+        }.toMap()
+        val decksById = decks.associateBy { it.id }
+
+        fun deckMatchesCourseAndProgram(deck: DeckEntity, courseId: String): Boolean {
+            if (deck.deletedAt != null) return false
+            var cur: DeckEntity? = deck
+            val visited = HashSet<String>()
+            var effProgram: String? = null
+            var effCourse: String? = null
+            var effLegacy: String? = null
+            while (cur != null && visited.add(cur.id)) {
+                if (effCourse == null && cur.courseCategoryId != null) effCourse = cur.courseCategoryId
+                if (effProgram == null && cur.programCategoryId != null) effProgram = cur.programCategoryId
+                if (effLegacy == null && cur.categoryId != null) effLegacy = cur.categoryId
+                cur = cur.parentDeckId?.let { decksById[it] }
+            }
+            val matchesCourse = effCourse == courseId || effLegacy == courseId
+            val matchesProgram = effProgram == null || effProgram == programId
+            return matchesCourse && matchesProgram
+        }
+
+        return scopedCourses
+            .distinctBy { it.id }
+            .filter { it.id != programId && it.level == CategoryLevel.COURSE }
+            .map { course ->
+                val scopedDeckIds = if (decks.isNotEmpty()) {
+                    decks
+                        .filter { deckMatchesCourseAndProgram(it, course.id) }
+                        .map { it.id }
+                        .toSet()
+                } else {
+                    emptySet()
+                }
+                val scopedTopLevelDeckIds = scopedDeckIds.filterTo(LinkedHashSet()) { did ->
+                    val d = decksById[did]
+                    d != null && d.deletedAt == null && (d.parentDeckId == null || d.parentDeckId !in scopedDeckIds)
+                }
+                val existing = progressById[course.id]
+                if (existing != null) {
+                    if (decks.isNotEmpty()) {
+                        val effectiveDeckIds = if (scopedDeckIds.isNotEmpty()) scopedDeckIds else existing.deckIds
+                        val effectiveTopLevelIds = if (scopedDeckIds.isNotEmpty()) scopedTopLevelDeckIds else existing.topLevelDeckIds
+                        existing.copy(
+                            parentCategoryId = existing.parentCategoryId ?: programId,
+                            deckIds = effectiveDeckIds,
+                            topLevelDeckIds = effectiveTopLevelIds
+                        )
+                    } else {
+                        existing
+                    }
+                } else {
+                    CategoryLearningProgress(
+                        categoryId = course.id,
+                        categoryName = course.name,
+                        totalCards = 0,
+                        learnedCards = 0,
+                        difficultCards = 0,
+                        needsReviewCards = 0,
+                        learnedPercent = 0,
+                        difficultPercent = 0,
+                        needsReviewPercent = 0,
+                        overallPercent = 0,
+                        deckCount = scopedDeckIds.size,
+                        level = course.level,
+                        studiedCards = 0,
+                        parentCategoryId = course.parentCategoryId ?: programId,
+                        deckIds = scopedDeckIds,
+                        topLevelDeckIds = scopedTopLevelDeckIds
+                    )
+                }
+            }
+    }
+
+    /**
+     * Resolves how decks directly assigned to a Course (or Program) should be displayed without
+     * duplicating a category's single representative main deck or flattening deeper descendants.
+     *
+     * Rules (based strictly on database hierarchy, never fragile name matching):
+     * - Only active decks whose effective category chain matches [categoryId] (and [programId] when set)
+     *   are considered directly matched.
+     * - Subdecks whose parent deck is also in the matched set are excluded from the top-level list.
+     * - If exactly one top-level deck exists and it is marked `isMainDeck` or has active direct child decks,
+     *   that deck is returned once as [CategoryDeckHierarchy.representativeMainDeck], with ONLY its direct
+     *   children (`parentDeckId == mainDeck.id`) in [CategoryDeckHierarchy.directChildDecks] (no grandchildren).
+     * - Otherwise, [CategoryDeckHierarchy.topLevelDecks] returns the directly assigned top-level decks only.
+     */
+    fun resolveCategoryDeckHierarchy(
+        categoryId: String,
+        decks: List<DeckEntity>,
+        programId: String? = null,
+        categories: List<CategoryEntity> = emptyList()
+    ): CategoryDeckHierarchy {
+        val activeDecks = decks.filter { it.deletedAt == null }
+        if (activeDecks.isEmpty()) return CategoryDeckHierarchy()
+        val decksById = decks.associateBy { it.id }
+        val catsById = categories.filter { it.deletedAt == null }.associateBy { it.id }
+
+        fun deckMatchesCategory(deck: DeckEntity): Boolean {
+            var cur: DeckEntity? = deck
+            val visited = HashSet<String>()
+            var effProgram: String? = null
+            var effCourse: String? = null
+            var effTopic: String? = null
+            var effLegacy: String? = null
+            while (cur != null && visited.add(cur.id)) {
+                if (effTopic == null && cur.topicCategoryId != null) effTopic = cur.topicCategoryId
+                if (effCourse == null && cur.courseCategoryId != null) effCourse = cur.courseCategoryId
+                if (effProgram == null && cur.programCategoryId != null) effProgram = cur.programCategoryId
+                if (effLegacy == null && cur.categoryId != null) effLegacy = cur.categoryId
+                cur = cur.parentDeckId?.let { decksById[it] }
+            }
+            if (programId != null && effProgram != null && effProgram != programId) {
+                return false
+            }
+            if (effCourse == categoryId || effProgram == categoryId || effLegacy == categoryId) {
+                return true
+            }
+            // Also match decks assigned to a Topic/child category whose DB parentCategoryId is categoryId
+            var catCursor = effTopic ?: effLegacy
+            val seenCats = HashSet<String>()
+            while (catCursor != null && seenCats.add(catCursor)) {
+                val parentId = catsById[catCursor]?.parentCategoryId ?: break
+                if (parentId == categoryId) return true
+                catCursor = parentId
+            }
+            return false
+        }
+
+        val matchedDecks = activeDecks.filter { deckMatchesCategory(it) }
+        if (matchedDecks.isEmpty()) return CategoryDeckHierarchy()
+        val matchedIds = matchedDecks.mapTo(HashSet()) { it.id }
+
+        val topLevelDecks = matchedDecks
+            .filter { it.parentDeckId == null || it.parentDeckId !in matchedIds }
+            .sortedWith(compareBy<DeckEntity> { it.sortOrder }.thenBy { it.title.lowercase() })
+
+        val singleTop = topLevelDecks.singleOrNull()
+        if (singleTop != null) {
+            val directChildren = activeDecks
+                .filter { child ->
+                    if (child.parentDeckId != singleTop.id) return@filter false
+                    val assignedToOtherCourse = child.courseCategoryId != null && child.courseCategoryId != categoryId
+                    val assignedToOtherProgram = programId != null &&
+                        child.programCategoryId != null &&
+                        child.programCategoryId != programId
+                    !assignedToOtherCourse && !assignedToOtherProgram
+                }
+                .sortedWith(compareBy<DeckEntity> { it.sortOrder }.thenBy { it.title.lowercase() })
+
+            if (singleTop.isMainDeck || directChildren.isNotEmpty()) {
+                return CategoryDeckHierarchy(
+                    representativeMainDeck = singleTop,
+                    directChildDecks = directChildren,
+                    topLevelDecks = emptyList()
+                )
+            }
+        }
+
+        return CategoryDeckHierarchy(
+            representativeMainDeck = null,
+            directChildDecks = emptyList(),
+            topLevelDecks = topLevelDecks
+        )
     }
 
     /**

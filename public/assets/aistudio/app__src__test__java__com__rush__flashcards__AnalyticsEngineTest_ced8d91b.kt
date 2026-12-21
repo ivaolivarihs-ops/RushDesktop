@@ -9,8 +9,10 @@ import com.rush.flashcards.data.local.entity.ReviewHistoryEntity
 import com.rush.flashcards.data.local.entity.ReviewRating
 import com.rush.flashcards.domain.AnalyticsEngine
 import com.rush.flashcards.domain.DeckPerformanceCategory
+import com.rush.flashcards.domain.ProgressSortOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -503,5 +505,129 @@ class AnalyticsEngineTest {
             decks = emptyList()
         )
         assertEquals(listOf("t-vitals"), resolved.map { it.id })
+    }
+
+    @Test
+    fun `resolveCourseEntitiesForProgram and buildProgramCourseProgressItems isolate program courses and count top-level decks only`() {
+        val nursing = CategoryEntity(id = "prog-nursing", name = "Nursing", level = CategoryLevel.PROGRAM)
+        val pharmProg = CategoryEntity(id = "prog-pharm", name = "Pharmacy", level = CategoryLevel.PROGRAM)
+
+        val chn = CategoryEntity(id = "course-chn", name = "CHN", parentCategoryId = "prog-nursing", level = CategoryLevel.COURSE)
+        val medSurg = CategoryEntity(id = "course-ms", name = "Med-Surg", parentCategoryId = "prog-nursing", level = CategoryLevel.COURSE)
+        val emptyCourse = CategoryEntity(id = "course-empty", name = "Leadership", parentCategoryId = "prog-nursing", level = CategoryLevel.COURSE)
+        val linkedOnlyCourse = CategoryEntity(id = "course-peds", name = "Pediatrics", level = CategoryLevel.COURSE)
+        val otherProgCourse = CategoryEntity(id = "course-chem", name = "Med Chem", parentCategoryId = "prog-pharm", level = CategoryLevel.COURSE)
+
+        val chnMain = DeckEntity(id = "d-chn", title = "Community Health Nursing", programCategoryId = "prog-nursing", courseCategoryId = "course-chn", isMainDeck = true)
+        val chnSub = DeckEntity(id = "d-chn-sub", title = "Maternal Health", parentDeckId = "d-chn")
+        val msMain = DeckEntity(id = "d-ms", title = "Med-Surg Core", programCategoryId = "prog-nursing", courseCategoryId = "course-ms", isMainDeck = true)
+        val pedsDeck = DeckEntity(id = "d-peds", title = "Peds Core", programCategoryId = "prog-nursing", courseCategoryId = "course-peds", isMainDeck = true)
+        val chemDeck = DeckEntity(id = "d-chem", title = "Organic Chem", programCategoryId = "prog-pharm", courseCategoryId = "course-chem", isMainDeck = true)
+
+        val allCats = listOf(nursing, pharmProg, chn, medSurg, emptyCourse, linkedOnlyCourse, otherProgCourse)
+        val allDecks = listOf(chnMain, chnSub, msMain, pedsDeck, chemDeck)
+        val cards = listOf(
+            CardEntity(id = "c1", deckId = "d-chn", front = "Q1", back = "A1", status = CardStatus.REVIEW, stability = 10.0, intervalDays = 10.0, reviewCount = 3),
+            CardEntity(id = "c2", deckId = "d-chn-sub", front = "Q2", back = "A2", status = CardStatus.NEW),
+            CardEntity(id = "c3", deckId = "d-ms", front = "Q3", back = "A3", status = CardStatus.REVIEW, stability = 12.0, intervalDays = 12.0, reviewCount = 4),
+            CardEntity(id = "c4", deckId = "d-peds", front = "Q4", back = "A4", status = CardStatus.NEW),
+            CardEntity(id = "c5", deckId = "d-chem", front = "Q5", back = "A5", status = CardStatus.NEW)
+        )
+
+        val resolved = AnalyticsEngine.resolveCourseEntitiesForProgram("prog-nursing", allCats, allDecks)
+        assertEquals(setOf("course-chn", "course-ms", "course-empty", "course-peds"), resolved.map { it.id }.toSet())
+
+        val progress = AnalyticsEngine.buildCategoryProgress(allCats, allDecks, cards, emptyList())
+        val nursingProgress = progress.single { it.categoryId == "prog-nursing" }
+        assertEquals(setOf("d-chn", "d-ms", "d-peds"), nursingProgress.topLevelDeckIds)
+        assertEquals(3, nursingProgress.topLevelDeckCount)
+        assertEquals(4, nursingProgress.totalCards) // c1, c2, c3, c4 deduplicated (no c5 from Pharmacy)
+        assertEquals(50, nursingProgress.learnedPercent)
+
+        val courseItems = AnalyticsEngine.buildProgramCourseProgressItems("prog-nursing", resolved, progress, allDecks)
+        val chnItem = courseItems.single { it.categoryId == "course-chn" }
+        assertEquals(setOf("d-chn"), chnItem.topLevelDeckIds)
+        assertEquals(1, chnItem.topLevelDeckCount)
+        assertEquals(50, chnItem.learnedPercent)
+        val emptyItem = courseItems.single { it.categoryId == "course-empty" }
+        assertEquals(0, emptyItem.totalCards)
+        assertEquals(0, emptyItem.learnedPercent)
+        assertEquals(0, emptyItem.topLevelDeckCount)
+    }
+
+    @Test
+    fun `resolveCategoryDeckHierarchy promotes single representative main deck once and lists direct children only`() {
+        val chnMain = DeckEntity(id = "deck-chn", title = "Community Health Nursing", courseCategoryId = "course-chn", isMainDeck = true)
+        val maternal = DeckEntity(id = "deck-mat", title = "Maternal Health", parentDeckId = "deck-chn")
+        val childHealth = DeckEntity(id = "deck-child", title = "Child Health", parentDeckId = "deck-chn")
+        val assessment = DeckEntity(id = "deck-assess", title = "Community Assessment", parentDeckId = "deck-chn")
+        val grandchild = DeckEntity(id = "deck-prenatal", title = "Prenatal Visits", parentDeckId = "deck-mat")
+        val otherCourseDeck = DeckEntity(id = "deck-other", title = "Other Course Deck", courseCategoryId = "course-other", isMainDeck = true)
+
+        val hierarchy = AnalyticsEngine.resolveCategoryDeckHierarchy(
+            categoryId = "course-chn",
+            decks = listOf(chnMain, maternal, childHealth, assessment, grandchild, otherCourseDeck)
+        )
+
+        assertEquals("deck-chn", hierarchy.representativeMainDeck?.id)
+        assertEquals(setOf("deck-mat", "deck-child", "deck-assess"), hierarchy.directChildDecks.map { it.id }.toSet())
+        assertFalse(hierarchy.directChildDecks.any { it.id == "deck-chn" })
+        assertFalse(hierarchy.directChildDecks.any { it.id == "deck-prenatal" })
+        assertTrue(hierarchy.topLevelDecks.isEmpty())
+    }
+
+    @Test
+    fun `resolveCategoryDeckHierarchy returns top-level decks only when no single representative main deck exists`() {
+        val top1 = DeckEntity(id = "d-anat", title = "Anatomy", courseCategoryId = "course-bio", isMainDeck = true)
+        val sub1 = DeckEntity(id = "d-bones", title = "Bones", parentDeckId = "d-anat")
+        val top2 = DeckEntity(id = "d-phys", title = "Physiology", courseCategoryId = "course-bio", isMainDeck = true)
+        val sub2 = DeckEntity(id = "d-heart", title = "Heart", parentDeckId = "d-phys")
+
+        val hierarchy = AnalyticsEngine.resolveCategoryDeckHierarchy(
+            categoryId = "course-bio",
+            decks = listOf(top1, sub1, top2, sub2)
+        )
+
+        assertNull(hierarchy.representativeMainDeck)
+        assertTrue(hierarchy.directChildDecks.isEmpty())
+        assertEquals(listOf("d-anat", "d-phys"), hierarchy.topLevelDecks.map { it.id })
+    }
+
+    @Test
+    fun `sortCategoryProgress and sortDeckSummariesByProgress order strictly by learnedPercent`() {
+        val progA = CategoryEntity(id = "p-a", name = "Alpha", level = CategoryLevel.PROGRAM)
+        val progB = CategoryEntity(id = "p-b", name = "Beta", level = CategoryLevel.PROGRAM)
+        val progC = CategoryEntity(id = "p-c", name = "Gamma", level = CategoryLevel.PROGRAM)
+
+        val dA = DeckEntity(id = "d-a", title = "Deck Alpha", programCategoryId = "p-a", isMainDeck = true)
+        val dB = DeckEntity(id = "d-b", title = "Deck Beta", programCategoryId = "p-b", isMainDeck = true)
+        val dC = DeckEntity(id = "d-c", title = "Deck Gamma", programCategoryId = "p-c", isMainDeck = true)
+
+        val cards = listOf(
+            // Alpha: 50% (1/2 learned)
+            CardEntity(id = "a1", deckId = "d-a", front = "Q", back = "A", status = CardStatus.REVIEW, stability = 10.0, intervalDays = 10.0, reviewCount = 3),
+            CardEntity(id = "a2", deckId = "d-a", front = "Q", back = "A", status = CardStatus.LEARNING, reviewCount = 1),
+            // Beta: 100% (1/1 learned)
+            CardEntity(id = "b1", deckId = "d-b", front = "Q", back = "A", status = CardStatus.REVIEW, stability = 10.0, intervalDays = 10.0, reviewCount = 3),
+            // Gamma: 0% (0/1 learned)
+            CardEntity(id = "c1", deckId = "d-c", front = "Q", back = "A", status = CardStatus.LEARNING, reviewCount = 1)
+        )
+
+        val dashboard = AnalyticsEngine.buildDashboard(
+            decks = listOf(dA, dB, dC),
+            cards = cards,
+            history = emptyList(),
+            categories = listOf(progA, progB, progC)
+        )
+
+        val catsHighest = AnalyticsEngine.sortCategoryProgress(dashboard.categoryProgress, ProgressSortOrder.HIGHEST_FIRST)
+        val catsLowest = AnalyticsEngine.sortCategoryProgress(dashboard.categoryProgress, ProgressSortOrder.LOWEST_FIRST)
+        assertEquals(listOf("p-b", "p-a", "p-c"), catsHighest.map { it.categoryId })
+        assertEquals(listOf("p-c", "p-a", "p-b"), catsLowest.map { it.categoryId })
+
+        val decksHighest = AnalyticsEngine.sortDeckSummariesByProgress(dashboard.majorDecks, ProgressSortOrder.HIGHEST_FIRST)
+        val decksLowest = AnalyticsEngine.sortDeckSummariesByProgress(dashboard.majorDecks, ProgressSortOrder.LOWEST_FIRST)
+        assertEquals(listOf("d-b", "d-a", "d-c"), decksHighest.map { it.deck.id })
+        assertEquals(listOf("d-c", "d-a", "d-b"), decksLowest.map { it.deck.id })
     }
 }

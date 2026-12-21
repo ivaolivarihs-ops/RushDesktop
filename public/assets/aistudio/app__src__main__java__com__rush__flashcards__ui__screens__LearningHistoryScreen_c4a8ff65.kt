@@ -7,7 +7,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -21,6 +20,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -49,11 +51,13 @@ import com.rush.flashcards.data.local.entity.CategoryEntity
 import com.rush.flashcards.data.local.entity.CategoryLevel
 import com.rush.flashcards.data.local.entity.ReviewHistoryEntity
 import com.rush.flashcards.domain.AnalyticsEngine
+import com.rush.flashcards.domain.CategoryDeckHierarchy
 import com.rush.flashcards.domain.CategoryLearningProgress
 import com.rush.flashcards.domain.DailyReviewTrend
 import com.rush.flashcards.domain.DeckAnalyticsSummary
 import com.rush.flashcards.domain.DeckDetailAnalytics
 import com.rush.flashcards.domain.FsrsScheduler
+import com.rush.flashcards.domain.ProgressSortOrder
 import com.rush.flashcards.domain.StudyAnalyticsDashboard
 import com.rush.flashcards.ui.components.CramColors
 import com.rush.flashcards.ui.components.RushGlassSubSurface
@@ -85,8 +89,11 @@ fun LearningHistoryScreen(
     }
     var selectedDeckId by remember { mutableStateOf<String?>(null) }
     var selectedCategoryProgress by remember { mutableStateOf<CategoryLearningProgress?>(null) }
-    var selectedCategoryScopeCourse by remember { mutableStateOf<CategoryLearningProgress?>(null) }
+    var selectedCategoryTab by remember { mutableStateOf(CategoryLevel.PROGRAM) }
+    var progressSortOrder by remember { mutableStateOf(ProgressSortOrder.HIGHEST_FIRST) }
+    var organizerProgram by remember { mutableStateOf<CategoryLearningProgress?>(null) }
     var organizerCourse by remember { mutableStateOf<CategoryLearningProgress?>(null) }
+    var organizerCourseParentProgram by remember { mutableStateOf<CategoryLearningProgress?>(null) }
     var showRawLog by remember { mutableStateOf(false) }
     val tokens = LocalRushThemeTokens.current
     val opaqueDialogSurface = if (tokens.isDark) {
@@ -97,10 +104,6 @@ fun LearningHistoryScreen(
 
     LaunchedEffect(selectedDeckId) {
         onSelectDeckForDetail(selectedDeckId)
-    }
-
-    LaunchedEffect(organizerCourse?.categoryId) {
-        onRequestCourseTopics(organizerCourse?.categoryId)
     }
 
     DisposableEffect(Unit) {
@@ -123,27 +126,27 @@ fun LearningHistoryScreen(
     val allDeckEntities = remember(allDeckSummaries) {
         allDeckSummaries.map { it.deck }
     }
-    val courseIdsInDashboard = remember(dashboard.categoryProgress, allDeckEntities) {
-        buildSet {
-            dashboard.categoryProgress
-                .filter { it.level == CategoryLevel.COURSE }
-                .mapNotNullTo(this) { it.categoryId }
-            allDeckEntities.mapNotNullTo(this) { it.courseCategoryId }
-        }
-    }
-    val topicsByCourseId = remember(dashboard.categoryProgress, categories, allDeckEntities, courseIdsInDashboard) {
+    val coursesByProgramId = remember(dashboard.categoryProgress, categories, allDeckEntities) {
         val map = LinkedHashMap<String, List<CategoryLearningProgress>>()
+        val programIds = buildSet {
+            dashboard.categoryProgress
+                .filter { it.level == CategoryLevel.PROGRAM }
+                .mapNotNullTo(this) { it.categoryId }
+            categories
+                .filter { it.deletedAt == null && it.level == CategoryLevel.PROGRAM }
+                .mapTo(this) { it.id }
+        }
         if (categories.isNotEmpty()) {
-            courseIdsInDashboard.forEach { courseId ->
-                val scopedTopicEntities = AnalyticsEngine.resolveTopicEntitiesForCourse(
-                    courseId = courseId,
+            programIds.forEach { programId ->
+                val scopedCourses = AnalyticsEngine.resolveCourseEntitiesForProgram(
+                    programId = programId,
                     categories = categories,
                     decks = allDeckEntities
                 )
-                if (scopedTopicEntities.isNotEmpty()) {
-                    map[courseId] = AnalyticsEngine.buildCourseTopicProgressItems(
-                        courseId = courseId,
-                        scopedTopics = scopedTopicEntities,
+                if (scopedCourses.isNotEmpty()) {
+                    map[programId] = AnalyticsEngine.buildProgramCourseProgressItems(
+                        programId = programId,
+                        scopedCourses = scopedCourses,
                         categoryProgress = dashboard.categoryProgress,
                         decks = allDeckEntities
                     )
@@ -152,24 +155,14 @@ fun LearningHistoryScreen(
         } else {
             val fallback = LinkedHashMap<String, MutableList<CategoryLearningProgress>>()
             dashboard.categoryProgress
-                .filter { it.level == CategoryLevel.TOPIC || it.courseCategoryIds.isNotEmpty() }
-                .forEach { topic ->
-                    val explicitCourseParent = topic.parentCategoryId?.takeIf { it in courseIdsInDashboard }
-                    val owningCourseIds = if (explicitCourseParent != null) {
-                        listOf(explicitCourseParent)
-                    } else {
-                        topic.courseCategoryIds.filter { it in courseIdsInDashboard }
-                    }
-                    owningCourseIds.forEach { courseId ->
-                        fallback.getOrPut(courseId) { ArrayList() }.add(topic)
-                    }
+                .filter { it.level == CategoryLevel.COURSE }
+                .forEach { course ->
+                    val parentId = course.parentCategoryId?.takeIf { it in programIds } ?: return@forEach
+                    fallback.getOrPut(parentId) { ArrayList() }.add(course)
                 }
-            fallback.forEach { (courseId, list) -> map[courseId] = list }
+            fallback.forEach { (programId, list) -> map[programId] = list }
         }
         map
-    }
-    val assignedTopicIds = remember(topicsByCourseId) {
-        topicsByCourseId.values.flatten().mapNotNull { it.categoryId }.toSet()
     }
 
     LazyColumn(
@@ -324,171 +317,202 @@ fun LearningHistoryScreen(
             }
         }
 
-        // Categorical Learning Progress
+        // Categorical Learning Progress (Programs -> Courses -> Direct Decks)
         item {
-            var categoryLevelFilter by remember { mutableStateOf<CategoryLevel?>(null) }
-            val filteredCategoryProgress = remember(dashboard.categoryProgress, categoryLevelFilter, assignedTopicIds) {
-                when (categoryLevelFilter) {
-                    null -> dashboard.categoryProgress.filter { cat ->
-                        !(cat.categoryId != null && cat.categoryId in assignedTopicIds)
-                    }
-                    else -> dashboard.categoryProgress.filter { it.level == categoryLevelFilter }
-                }
+            val sortedCategoriesForTab = remember(dashboard.categoryProgress, selectedCategoryTab, progressSortOrder) {
+                val filtered = dashboard.categoryProgress.filter { it.level == selectedCategoryTab }
+                AnalyticsEngine.sortCategoryProgress(filtered, progressSortOrder)
+            }
+            val categoryRows = remember(sortedCategoriesForTab) {
+                sortedCategoriesForTab.chunked(2)
             }
             RushModernCard(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.Category, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text(
-                            "Categorical Learning Progress",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    if (dashboard.categoryProgress.isNotEmpty()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            FilterChip(
-                                selected = categoryLevelFilter == null,
-                                onClick = { categoryLevelFilter = null },
-                                label = { Text("All") }
-                            )
-                            FilterChip(
-                                selected = categoryLevelFilter == CategoryLevel.PROGRAM,
-                                onClick = { categoryLevelFilter = CategoryLevel.PROGRAM },
-                                label = { Text("Programs") }
-                            )
-                            FilterChip(
-                                selected = categoryLevelFilter == CategoryLevel.COURSE,
-                                onClick = { categoryLevelFilter = CategoryLevel.COURSE },
-                                label = { Text("Courses") }
-                            )
-                            FilterChip(
-                                selected = categoryLevelFilter == CategoryLevel.TOPIC,
-                                onClick = { categoryLevelFilter = CategoryLevel.TOPIC },
-                                label = { Text("Topics") }
+                            Icon(Icons.Rounded.Category, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text(
+                                "Categorical Learning Progress",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
+                        ProgressSortArrowsToggle(
+                            sortOrder = progressSortOrder,
+                            onChangeSortOrder = { progressSortOrder = it }
+                        )
                     }
-                    if (filteredCategoryProgress.isEmpty()) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        FilterChip(
+                            selected = selectedCategoryTab == CategoryLevel.PROGRAM,
+                            onClick = { selectedCategoryTab = CategoryLevel.PROGRAM },
+                            label = { Text("Programs") }
+                        )
+                        FilterChip(
+                            selected = selectedCategoryTab == CategoryLevel.COURSE,
+                            onClick = { selectedCategoryTab = CategoryLevel.COURSE },
+                            label = { Text("Courses") }
+                        )
+                    }
+                    if (sortedCategoriesForTab.isEmpty()) {
                         Text(
-                            "No categories with flashcards yet.",
+                            text = if (selectedCategoryTab == CategoryLevel.PROGRAM) {
+                                "No programs with flashcards yet."
+                            } else {
+                                "No courses with flashcards yet."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
-                        filteredCategoryProgress.forEach { cat ->
-                            val isCourse = cat.categoryId != null && cat.categoryId in courseIdsInDashboard
-                            val courseTopicCount = if (isCourse) {
-                                topicsByCourseId[cat.categoryId]?.size ?: 0
-                            } else {
-                                0
-                            }
-                            val levelTag = when (cat.level) {
-                                CategoryLevel.PROGRAM -> "Program"
-                                CategoryLevel.COURSE -> "Course"
-                                CategoryLevel.TOPIC -> "Topic"
-                                CategoryLevel.GENERAL -> if (isCourse) "Course" else "Category"
-                            }
-                            val interactionSource = remember(cat.categoryId) { MutableInteractionSource() }
-                            val isPressed by interactionSource.collectIsPressedAsState()
-                            val isSelectedCourse = isCourse && organizerCourse?.categoryId == cat.categoryId
-                            val pressScale by animateFloatAsState(
-                                targetValue = if (isPressed && isCourse) 0.985f else 1f,
-                                label = "courseCardPressScale"
-                            )
-                            val rowModifier = if (isCourse) {
-                                Modifier
-                                    .fillMaxWidth()
-                                    .graphicsLayer {
-                                        scaleX = pressScale
-                                        scaleY = pressScale
-                                    }
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable(
-                                        interactionSource = interactionSource,
-                                        indication = LocalIndication.current,
-                                        onClickLabel = "Open course organizer"
-                                    ) {
-                                        selectedCategoryScopeCourse = null
-                                        selectedCategoryProgress = null
-                                        organizerCourse = cat
-                                    }
-                            } else {
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable(
-                                        interactionSource = interactionSource,
-                                        indication = LocalIndication.current
-                                    ) {
-                                        selectedCategoryScopeCourse = null
-                                        selectedCategoryProgress = cat
-                                    }
-                            }
-                            RushGlassSubSurface(
-                                shape = RoundedCornerShape(12.dp),
-                                highlighted = isPressed || isSelectedCourse,
-                                modifier = rowModifier
-                            ) {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.fillMaxWidth().padding(12.dp)
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            categoryRows.forEach { rowItems ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = "${cat.categoryName} ($levelTag)",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Text(
-                                            text = "${cat.deckCount} deck${if (cat.deckCount == 1) "" else "s"} • ${cat.totalCards} card${if (cat.totalCards == 1) "" else "s"}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-
-                                    SegmentedCategoryProgressBar(
-                                        learnedPercent = cat.learnedPercent,
-                                        difficultPercent = cat.difficultPercent,
-                                        needsReviewPercent = cat.needsReviewPercent
-                                    )
-
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = "Studied: ${cat.studiedCards}/${cat.totalCards} • Learned: ${cat.learnedCards} (${cat.learnedPercent}%) • Difficult: ${cat.difficultCards} • Needs review: ${cat.needsReviewCards}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        if (isCourse) {
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(
-                                                text = if (courseTopicCount > 0) {
-                                                    "Tap for $courseTopicCount topic${if (courseTopicCount == 1) "" else "s"}"
-                                                } else {
-                                                    "Tap for decks"
-                                                },
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
+                                    rowItems.forEach { cat ->
+                                        val isProgram = selectedCategoryTab == CategoryLevel.PROGRAM
+                                        val childCourseCount = if (isProgram) {
+                                            cat.categoryId?.let { coursesByProgramId[it]?.size } ?: 0
+                                        } else {
+                                            0
                                         }
+                                        val deckCount = cat.topLevelDeckCount
+                                        val isSelected = if (isProgram) {
+                                            organizerProgram?.categoryId == cat.categoryId
+                                        } else {
+                                            organizerCourse?.categoryId == cat.categoryId
+                                        }
+                                        val accentColor = coverageHealthColor(cat.learnedPercent)
+                                        val tileShape = RoundedCornerShape(14.dp)
+                                        val interactionSource = remember(cat.categoryId) { MutableInteractionSource() }
+                                        val isPressed by interactionSource.collectIsPressedAsState()
+                                        val pressScale by animateFloatAsState(
+                                            targetValue = if (isPressed) 0.985f else 1f,
+                                            label = "categoryCardPressScale"
+                                        )
+                                        RushGlassSubSurface(
+                                            shape = tileShape,
+                                            highlighted = isPressed || isSelected,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .graphicsLayer {
+                                                    scaleX = pressScale
+                                                    scaleY = pressScale
+                                                }
+                                                .clip(tileShape)
+                                                .clickable(
+                                                    interactionSource = interactionSource,
+                                                    indication = LocalIndication.current,
+                                                    onClickLabel = if (isProgram) "Open program courses" else "Open course decks"
+                                                ) {
+                                                    selectedCategoryProgress = null
+                                                    if (isProgram) {
+                                                        organizerCourse = null
+                                                        organizerCourseParentProgram = null
+                                                        organizerProgram = cat
+                                                    } else {
+                                                        organizerProgram = null
+                                                        organizerCourseParentProgram = null
+                                                        organizerCourse = cat
+                                                    }
+                                                }
+                                        ) {
+                                            Column(
+                                                verticalArrangement = Arrangement.spacedBy(7.dp),
+                                                modifier = Modifier.fillMaxWidth().padding(12.dp)
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.Top,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Text(
+                                                        text = cat.categoryName,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    Text(
+                                                        text = "${cat.learnedPercent}%",
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = accentColor
+                                                    )
+                                                }
+
+                                                SegmentedCategoryProgressBar(
+                                                    learnedPercent = cat.learnedPercent,
+                                                    difficultPercent = cat.difficultPercent,
+                                                    needsReviewPercent = cat.needsReviewPercent
+                                                )
+
+                                                Text(
+                                                    text = "${cat.studiedCards}/${cat.totalCards} studied",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+
+                                                Text(
+                                                    text = "L ${cat.learnedCards} • D ${cat.difficultCards} • R ${cat.needsReviewCards}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Text(
+                                                        text = "$deckCount deck${if (deckCount == 1) "" else "s"}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                    Text(
+                                                        text = if (isProgram) {
+                                                            if (childCourseCount > 0) {
+                                                                "$childCourseCount course${if (childCourseCount == 1) "" else "s"}"
+                                                            } else {
+                                                                "Courses"
+                                                            }
+                                                        } else {
+                                                            "Decks"
+                                                        },
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = MaterialTheme.colorScheme.primary
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (rowItems.size < 2) {
+                                        Spacer(modifier = Modifier.weight(1f))
                                     }
                                 }
                             }
@@ -696,62 +720,75 @@ fun LearningHistoryScreen(
         }
     }
 
+    organizerProgram?.let { program ->
+        val programCourses = remember(program.categoryId, coursesByProgramId, progressSortOrder) {
+            val raw = program.categoryId?.let { coursesByProgramId[it] }.orEmpty()
+            AnalyticsEngine.sortCategoryProgress(raw, progressSortOrder)
+        }
+        ProgramCoursesOrganizerDialog(
+            program = program,
+            courses = programCourses,
+            sortOrder = progressSortOrder,
+            onChangeSortOrder = { progressSortOrder = it },
+            onSelectCourse = { selectedCourse ->
+                organizerCourseParentProgram = program
+                organizerProgram = null
+                organizerCourse = selectedCourse
+            },
+            onOpenProgramDetails = {
+                organizerProgram = null
+                selectedCategoryProgress = program
+            },
+            onDismiss = { organizerProgram = null }
+        )
+    }
+
     organizerCourse?.let { course ->
-        val courseId = course.categoryId
-        val roomTopicsForCourse = remember(courseId, selectedCourseTopics) {
-            if (courseId != null && selectedCourseTopics?.first == courseId) {
-                selectedCourseTopics.second
-            } else {
-                null
-            }
-        }
-        val courseTopics = remember(courseId, roomTopicsForCourse, topicsByCourseId, dashboard.categoryProgress, allDeckEntities) {
-            when {
-                courseId == null -> emptyList()
-                roomTopicsForCourse != null -> AnalyticsEngine.buildCourseTopicProgressItems(
-                    courseId = courseId,
-                    scopedTopics = roomTopicsForCourse,
-                    categoryProgress = dashboard.categoryProgress,
-                    decks = allDeckEntities
-                )
-                else -> topicsByCourseId[courseId].orEmpty()
-            }
-        }
-        CourseTopicsOrganizerDialog(
+        val parentProgram = organizerCourseParentProgram
+        CourseDecksOrganizerDialog(
             course = course,
-            topics = courseTopics,
+            parentProgram = parentProgram,
+            categories = categories,
             allDecks = allDeckSummaries,
+            sortOrder = progressSortOrder,
+            onChangeSortOrder = { progressSortOrder = it },
             onOpenDeck = { deckId ->
                 organizerCourse = null
-                selectedCategoryScopeCourse = null
+                organizerCourseParentProgram = null
+                organizerProgram = null
                 selectedCategoryProgress = null
                 onOpenDeck(deckId)
             },
-            onOpenTopicDetails = { topic ->
-                selectedCategoryScopeCourse = course
-                selectedCategoryProgress = topic
-            },
             onOpenCourseDetails = {
                 organizerCourse = null
-                selectedCategoryScopeCourse = null
+                organizerCourseParentProgram = null
                 selectedCategoryProgress = course
             },
-            onDismiss = { organizerCourse = null }
+            onBackToProgram = parentProgram?.let { prevProgram ->
+                {
+                    organizerCourse = null
+                    organizerCourseParentProgram = null
+                    organizerProgram = prevProgram
+                }
+            },
+            onDismiss = {
+                organizerCourse = null
+                organizerCourseParentProgram = null
+            }
         )
     }
 
     selectedCategoryProgress?.let { cat ->
-        val scopeCourse = selectedCategoryScopeCourse
-        val matchingDecks = remember(cat.categoryId, cat.deckIds, scopeCourse?.categoryId, allDeckSummaries) {
-            matchingDecksForCategory(cat, allDeckSummaries, scopeCourse)
+        val matchingDecks = remember(cat.categoryId, cat.topLevelDeckIds, allDeckSummaries, progressSortOrder) {
+            AnalyticsEngine.sortDeckSummariesByProgress(
+                matchingDecksForCategory(cat, allDeckSummaries),
+                progressSortOrder
+            )
         }
         AlertDialog(
             containerColor = opaqueDialogSurface,
             tonalElevation = 0.dp,
-            onDismissRequest = {
-                selectedCategoryProgress = null
-                selectedCategoryScopeCourse = null
-            },
+            onDismissRequest = { selectedCategoryProgress = null },
             title = { Text(cat.categoryName) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -764,7 +801,7 @@ fun LearningHistoryScreen(
                     )
                     HorizontalDivider()
                     if (matchingDecks.isEmpty()) {
-                        Text("No decks in this category.", style = MaterialTheme.typography.bodySmall)
+                        Text("No top-level decks in this category.", style = MaterialTheme.typography.bodySmall)
                     } else {
                         matchingDecks.forEach { d ->
                             Row(
@@ -782,8 +819,9 @@ fun LearningHistoryScreen(
                                 TextButton(
                                     onClick = {
                                         selectedCategoryProgress = null
-                                        selectedCategoryScopeCourse = null
                                         organizerCourse = null
+                                        organizerCourseParentProgram = null
+                                        organizerProgram = null
                                         onOpenDeck(d.deck.id)
                                     }
                                 ) { Text("Open") }
@@ -793,12 +831,7 @@ fun LearningHistoryScreen(
                 }
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        selectedCategoryProgress = null
-                        selectedCategoryScopeCourse = null
-                    }
-                ) { Text("Close") }
+                TextButton(onClick = { selectedCategoryProgress = null }) { Text("Close") }
             }
         )
     }
@@ -1233,48 +1266,70 @@ private fun BatteryHealthDeckCard(
     }
 }
 
-private fun matchingDecksForCategory(
-    category: CategoryLearningProgress,
-    allDecks: List<DeckAnalyticsSummary>,
-    scopedCourse: CategoryLearningProgress? = null
-): List<DeckAnalyticsSummary> {
-    val categoryMatches = if (category.deckIds.isNotEmpty()) {
-        allDecks.filter { it.deck.id in category.deckIds }
-    } else {
-        allDecks.filter {
-            it.deck.categoryId == category.categoryId ||
-                it.deck.programCategoryId == category.categoryId ||
-                it.deck.courseCategoryId == category.categoryId ||
-                it.deck.topicCategoryId == category.categoryId
+@Composable
+private fun ProgressSortArrowsToggle(
+    sortOrder: ProgressSortOrder,
+    onChangeSortOrder: (ProgressSortOrder) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val activeColor = MaterialTheme.colorScheme.primary
+    val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = modifier
+    ) {
+        IconButton(
+            onClick = { onChangeSortOrder(ProgressSortOrder.HIGHEST_FIRST) },
+            modifier = Modifier.size(32.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ArrowDownward,
+                contentDescription = "Sort highest progress first",
+                tint = if (sortOrder == ProgressSortOrder.HIGHEST_FIRST) activeColor else inactiveColor,
+                modifier = Modifier.size(18.dp)
+            )
         }
-    }
-    if (scopedCourse == null) return categoryMatches
-    val decksById = allDecks.associateBy { it.deck.id }
-    return categoryMatches.filter { deckSummary ->
-        if (scopedCourse.deckIds.isNotEmpty() && deckSummary.deck.id in scopedCourse.deckIds) {
-            true
-        } else {
-            var cur = deckSummary.deck
-            val visited = HashSet<String>()
-            var effCourse: String? = null
-            while (visited.add(cur.id)) {
-                if (effCourse == null && cur.courseCategoryId != null) effCourse = cur.courseCategoryId
-                val parentId = cur.parentDeckId ?: break
-                cur = decksById[parentId]?.deck ?: break
-            }
-            effCourse == scopedCourse.categoryId || deckSummary.deck.categoryId == scopedCourse.categoryId
+        IconButton(
+            onClick = { onChangeSortOrder(ProgressSortOrder.LOWEST_FIRST) },
+            modifier = Modifier.size(32.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ArrowUpward,
+                contentDescription = "Sort lowest progress first",
+                tint = if (sortOrder == ProgressSortOrder.LOWEST_FIRST) activeColor else inactiveColor,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }
 
+private fun matchingDecksForCategory(
+    category: CategoryLearningProgress,
+    allDecks: List<DeckAnalyticsSummary>
+): List<DeckAnalyticsSummary> {
+    if (category.topLevelDeckIds.isNotEmpty()) {
+        return allDecks.filter { it.deck.id in category.topLevelDeckIds }
+    }
+    if (category.deckIds.isNotEmpty()) {
+        return allDecks.filter { it.deck.id in category.deckIds }
+    }
+    return allDecks.filter {
+        it.deck.categoryId == category.categoryId ||
+            it.deck.programCategoryId == category.categoryId ||
+            it.deck.courseCategoryId == category.categoryId ||
+            it.deck.topicCategoryId == category.categoryId
+    }
+}
+
 @Composable
-private fun CourseTopicsOrganizerDialog(
-    course: CategoryLearningProgress,
-    topics: List<CategoryLearningProgress>,
-    allDecks: List<DeckAnalyticsSummary>,
-    onOpenDeck: (String) -> Unit,
-    onOpenTopicDetails: (CategoryLearningProgress) -> Unit,
-    onOpenCourseDetails: () -> Unit,
+private fun ProgramCoursesOrganizerDialog(
+    program: CategoryLearningProgress,
+    courses: List<CategoryLearningProgress>,
+    sortOrder: ProgressSortOrder,
+    onChangeSortOrder: (ProgressSortOrder) -> Unit,
+    onSelectCourse: (CategoryLearningProgress) -> Unit,
+    onOpenProgramDetails: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val tokens = LocalRushThemeTokens.current
@@ -1299,17 +1354,6 @@ private fun CourseTopicsOrganizerDialog(
     } else {
         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
     }
-    val normalizedCourseName = course.categoryName.trim().lowercase()
-    val subordinateTopics = remember(topics, course.categoryId, normalizedCourseName) {
-        topics.filter { topic ->
-            topic.categoryId != course.categoryId &&
-                !(topic.level == CategoryLevel.COURSE || topic.level == CategoryLevel.PROGRAM) &&
-                !(topic.level == CategoryLevel.GENERAL && topic.categoryName.trim().lowercase() == normalizedCourseName)
-        }
-    }
-    val directCourseDecks = remember(course.categoryId, course.deckIds, allDecks) {
-        matchingDecksForCategory(course, allDecks)
-    }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -1319,6 +1363,291 @@ private fun CourseTopicsOrganizerDialog(
         )
     ) {
         BackHandler(enabled = true, onBack = onDismiss)
+        key(program.categoryId) {
+            Surface(
+                shape = dialogShape,
+                color = dialogSurfaceColor,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                border = BorderStroke(1.dp, dialogBorderColor),
+                tonalElevation = 0.dp,
+                shadowElevation = 12.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 24.dp)
+                    .heightIn(max = 640.dp)
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(16.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            Icons.Rounded.Category,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = program.categoryName,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${courses.size} course${if (courses.size == 1) "" else "s"} • Tap a course to view decks",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        ProgressSortArrowsToggle(
+                            sortOrder = sortOrder,
+                            onChangeSortOrder = onChangeSortOrder
+                        )
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "Close",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SegmentedCategoryProgressBar(
+                            learnedPercent = program.learnedPercent,
+                            difficultPercent = program.difficultPercent,
+                            needsReviewPercent = program.needsReviewPercent
+                        )
+                        Text(
+                            text = "Program: ${program.topLevelDeckCount} deck${if (program.topLevelDeckCount == 1) "" else "s"} • " +
+                                "${program.studiedCards}/${program.totalCards} studied • " +
+                                "Learned ${program.learnedPercent}% • Difficult ${program.difficultCards} • Needs review ${program.needsReviewCards}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    HorizontalDivider(color = dialogBorderColor)
+
+                    if (courses.isNotEmpty()) {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(2),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = false)
+                                .heightIn(max = 380.dp)
+                        ) {
+                            gridItems(
+                                items = courses,
+                                key = { it.categoryId ?: it.categoryName }
+                            ) { course ->
+                                val deckCount = course.topLevelDeckCount
+                                val accentColor = coverageHealthColor(course.learnedPercent)
+                                val tileShape = RoundedCornerShape(16.dp)
+                                val tileInteraction = remember(course.categoryId) { MutableInteractionSource() }
+                                val tilePressed by tileInteraction.collectIsPressedAsState()
+                                Surface(
+                                    shape = tileShape,
+                                    color = tileSurfaceColor,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    border = BorderStroke(
+                                        width = if (tilePressed) 1.5.dp else 1.dp,
+                                        color = if (tilePressed) MaterialTheme.colorScheme.primary else tileBorderColor
+                                    ),
+                                    tonalElevation = 0.dp,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(tileShape)
+                                        .clickable(
+                                            interactionSource = tileInteraction,
+                                            indication = LocalIndication.current,
+                                            onClickLabel = "Open course decks"
+                                        ) {
+                                            onSelectCourse(course)
+                                        }
+                                ) {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.Top,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = course.categoryName,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Text(
+                                                text = "${course.learnedPercent}%",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = accentColor
+                                            )
+                                        }
+
+                                        SegmentedCategoryProgressBar(
+                                            learnedPercent = course.learnedPercent,
+                                            difficultPercent = course.difficultPercent,
+                                            needsReviewPercent = course.needsReviewPercent
+                                        )
+
+                                        Text(
+                                            text = "${course.studiedCards}/${course.totalCards} studied",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+
+                                        Text(
+                                            text = "L ${course.learnedCards} • D ${course.difficultCards} • R ${course.needsReviewCards}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = "$deckCount deck${if (deckCount == 1) "" else "s"}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = "Decks",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp)
+                        ) {
+                            Text(
+                                text = "No courses assigned to this program yet.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        TextButton(onClick = onOpenProgramDetails) {
+                            Text("Program Details")
+                        }
+                        TextButton(onClick = onDismiss) {
+                            Text("Close")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CourseDecksOrganizerDialog(
+    course: CategoryLearningProgress,
+    parentProgram: CategoryLearningProgress?,
+    categories: List<CategoryEntity>,
+    allDecks: List<DeckAnalyticsSummary>,
+    sortOrder: ProgressSortOrder,
+    onChangeSortOrder: (ProgressSortOrder) -> Unit,
+    onOpenDeck: (String) -> Unit,
+    onOpenCourseDetails: () -> Unit,
+    onBackToProgram: (() -> Unit)?,
+    onDismiss: () -> Unit
+) {
+    val tokens = LocalRushThemeTokens.current
+    val dialogShape = RoundedCornerShape(24.dp)
+    val dialogSurfaceColor = if (tokens.isDark) {
+        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 1f)
+    } else {
+        MaterialTheme.colorScheme.surface.copy(alpha = 1f)
+    }
+    val tileSurfaceColor = if (tokens.isDark) {
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)
+    }
+    val dialogBorderColor = if (tokens.isDark) {
+        Color.White.copy(alpha = 0.16f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.9f)
+    }
+    val tileBorderColor = if (tokens.isDark) {
+        Color.White.copy(alpha = 0.12f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
+    }
+    val summariesById = remember(allDecks) {
+        allDecks.associateBy { it.deck.id }
+    }
+    val deckEntities = remember(allDecks) {
+        allDecks.map { it.deck }
+    }
+    val hierarchy = remember(course.categoryId, parentProgram?.categoryId, deckEntities, categories) {
+        val cid = course.categoryId ?: return@remember CategoryDeckHierarchy()
+        AnalyticsEngine.resolveCategoryDeckHierarchy(
+            categoryId = cid,
+            decks = deckEntities,
+            programId = parentProgram?.categoryId,
+            categories = categories
+        )
+    }
+    val representativeMainSummary = remember(hierarchy.representativeMainDeck, summariesById) {
+        hierarchy.representativeMainDeck?.id?.let { summariesById[it] }
+    }
+    val sortedDirectChildren = remember(hierarchy.directChildDecks, summariesById, sortOrder) {
+        val mapped = hierarchy.directChildDecks.mapNotNull { summariesById[it.id] }
+        AnalyticsEngine.sortDeckSummariesByProgress(mapped, sortOrder)
+    }
+    val sortedTopLevelDecks = remember(hierarchy.topLevelDecks, summariesById, sortOrder) {
+        val mapped = hierarchy.topLevelDecks.mapNotNull { summariesById[it.id] }
+        AnalyticsEngine.sortDeckSummariesByProgress(mapped, sortOrder)
+    }
+    val handleBack = onBackToProgram ?: onDismiss
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true,
+            usePlatformDefaultWidth = false
+        )
+    ) {
+        BackHandler(enabled = true, onBack = handleBack)
         key(course.categoryId) {
             Surface(
                 shape = dialogShape,
@@ -1338,14 +1667,27 @@ private fun CourseTopicsOrganizerDialog(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(
-                            Icons.Rounded.Category,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        if (onBackToProgram != null) {
+                            IconButton(
+                                onClick = onBackToProgram,
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Back to program courses",
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        } else {
+                            Icon(
+                                Icons.Rounded.Category,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = course.categoryName,
@@ -1355,17 +1697,32 @@ private fun CourseTopicsOrganizerDialog(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            val subtitle = when {
+                                representativeMainSummary != null && sortedDirectChildren.isNotEmpty() -> {
+                                    "1 main deck • ${sortedDirectChildren.size} subdeck${if (sortedDirectChildren.size == 1) "" else "s"}"
+                                }
+                                representativeMainSummary != null -> "1 main deck • Tap to open"
+                                sortedTopLevelDecks.isNotEmpty() -> {
+                                    "${sortedTopLevelDecks.size} deck${if (sortedTopLevelDecks.size == 1) "" else "s"} • Tap a deck to open"
+                                }
+                                else -> "No decks assigned"
+                            }
                             Text(
-                                text = if (subordinateTopics.isNotEmpty()) {
-                                    "${subordinateTopics.size} topic${if (subordinateTopics.size == 1) "" else "s"} • Tap a topic to open"
-                                } else {
-                                    "${directCourseDecks.size} deck${if (directCourseDecks.size == 1) "" else "s"} • Tap a deck to open"
-                                },
+                                text = if (parentProgram != null) "${parentProgram.categoryName} • $subtitle" else subtitle,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        IconButton(onClick = onDismiss) {
+                        ProgressSortArrowsToggle(
+                            sortOrder = sortOrder,
+                            onChangeSortOrder = onChangeSortOrder
+                        )
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.size(36.dp)
+                        ) {
                             Icon(
                                 Icons.Rounded.Close,
                                 contentDescription = "Close",
@@ -1390,230 +1747,72 @@ private fun CourseTopicsOrganizerDialog(
 
                     HorizontalDivider(color = dialogBorderColor)
 
-                    if (subordinateTopics.isNotEmpty()) {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(2),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    if (representativeMainSummary != null || sortedTopLevelDecks.isNotEmpty()) {
+                        Column(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f, fill = false)
                                 .heightIn(max = 380.dp)
+                                .verticalScroll(rememberScrollState())
                         ) {
-                            gridItems(
-                                items = subordinateTopics,
-                                key = { it.categoryId ?: it.categoryName }
-                            ) { topic ->
-                                val topicDecks = remember(topic.categoryId, topic.deckIds, course.categoryId, allDecks) {
-                                    matchingDecksForCategory(topic, allDecks, scopedCourse = course)
-                                }
-                                val accentColor = coverageHealthColor(topic.learnedPercent)
-                                val tileShape = RoundedCornerShape(16.dp)
-                                val tileInteraction = remember(topic.categoryId) { MutableInteractionSource() }
-                                val tilePressed by tileInteraction.collectIsPressedAsState()
-                                Surface(
-                                    shape = tileShape,
-                                    color = tileSurfaceColor,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                    border = BorderStroke(
-                                        width = if (tilePressed) 1.5.dp else 1.dp,
-                                        color = if (tilePressed) MaterialTheme.colorScheme.primary else tileBorderColor
-                                    ),
-                                    tonalElevation = 0.dp,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(tileShape)
-                                        .clickable(
-                                            interactionSource = tileInteraction,
-                                            indication = LocalIndication.current,
-                                            onClickLabel = "Open topic decks"
+                            if (representativeMainSummary != null) {
+                                OrganizerDeckTile(
+                                    deckSummary = representativeMainSummary,
+                                    tileSurfaceColor = tileSurfaceColor,
+                                    tileBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                    badgeLabel = "Primary Deck",
+                                    onClick = { onOpenDeck(representativeMainSummary.deck.id) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                if (sortedDirectChildren.isNotEmpty()) {
+                                    Text(
+                                        text = "Subdecks (${sortedDirectChildren.size})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    val childRows = sortedDirectChildren.chunked(2)
+                                    childRows.forEach { rowItems ->
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            if (topicDecks.size == 1) {
-                                                onOpenDeck(topicDecks.first().deck.id)
-                                            } else {
-                                                onOpenTopicDetails(topic)
+                                            rowItems.forEach { childSummary ->
+                                                OrganizerDeckTile(
+                                                    deckSummary = childSummary,
+                                                    tileSurfaceColor = tileSurfaceColor,
+                                                    tileBorderColor = tileBorderColor,
+                                                    badgeLabel = null,
+                                                    onClick = { onOpenDeck(childSummary.deck.id) },
+                                                    modifier = Modifier.weight(1f)
+                                                )
                                             }
-                                        }
-                                ) {
-                                    Column(
-                                        verticalArrangement = Arrangement.spacedBy(7.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(12.dp)
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.Top,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text(
-                                                text = topic.categoryName,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Text(
-                                                text = "${topic.learnedPercent}%",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = accentColor
-                                            )
-                                        }
-
-                                        SegmentedCategoryProgressBar(
-                                            learnedPercent = topic.learnedPercent,
-                                            difficultPercent = topic.difficultPercent,
-                                            needsReviewPercent = topic.needsReviewPercent
-                                        )
-
-                                        Text(
-                                            text = "${topic.studiedCards}/${topic.totalCards} studied",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-
-                                        Text(
-                                            text = "L ${topic.learnedCards} • D ${topic.difficultCards} • R ${topic.needsReviewCards}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text(
-                                                text = "${topicDecks.size} deck${if (topicDecks.size == 1) "" else "s"}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            Text(
-                                                text = if (topicDecks.size == 1) "Open" else "View",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
+                                            if (rowItems.size < 2) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
                                         }
                                     }
                                 }
-                            }
-                        }
-                    } else if (directCourseDecks.isNotEmpty()) {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(2),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f, fill = false)
-                                .heightIn(max = 380.dp)
-                        ) {
-                            gridItems(
-                                items = directCourseDecks,
-                                key = { it.deck.id }
-                            ) { deckSummary ->
-                                val total = deckSummary.cardCount.coerceAtLeast(1)
-                                val learnedPct = deckSummary.learnedPercent.coerceIn(0, 100)
-                                val difficultPct = if (deckSummary.cardCount > 0) {
-                                    ((deckSummary.difficultCount * 100f) / total).toInt().coerceIn(0, 100 - learnedPct)
-                                } else 0
-                                val needsReviewPct = (100 - learnedPct - difficultPct).coerceAtLeast(0)
-                                val accentColor = coverageHealthColor(learnedPct)
-                                val tileShape = RoundedCornerShape(16.dp)
-                                val tileInteraction = remember(deckSummary.deck.id) { MutableInteractionSource() }
-                                val tilePressed by tileInteraction.collectIsPressedAsState()
-                                Surface(
-                                    shape = tileShape,
-                                    color = tileSurfaceColor,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                    border = BorderStroke(
-                                        width = if (tilePressed) 1.5.dp else 1.dp,
-                                        color = if (tilePressed) MaterialTheme.colorScheme.primary else tileBorderColor
-                                    ),
-                                    tonalElevation = 0.dp,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(tileShape)
-                                        .clickable(
-                                            interactionSource = tileInteraction,
-                                            indication = LocalIndication.current,
-                                            onClickLabel = "Open deck"
-                                        ) {
-                                            onOpenDeck(deckSummary.deck.id)
-                                        }
-                                ) {
-                                    Column(
-                                        verticalArrangement = Arrangement.spacedBy(7.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(12.dp)
+                            } else {
+                                val deckRows = sortedTopLevelDecks.chunked(2)
+                                deckRows.forEach { rowItems ->
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.Top,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text(
-                                                text = deckSummary.deck.title,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
+                                        rowItems.forEach { deckSummary ->
+                                            OrganizerDeckTile(
+                                                deckSummary = deckSummary,
+                                                tileSurfaceColor = tileSurfaceColor,
+                                                tileBorderColor = tileBorderColor,
+                                                badgeLabel = null,
+                                                onClick = { onOpenDeck(deckSummary.deck.id) },
                                                 modifier = Modifier.weight(1f)
                                             )
-                                            Text(
-                                                text = "$learnedPct%",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = accentColor
-                                            )
                                         }
-
-                                        SegmentedCategoryProgressBar(
-                                            learnedPercent = learnedPct,
-                                            difficultPercent = difficultPct,
-                                            needsReviewPercent = needsReviewPct
-                                        )
-
-                                        Text(
-                                            text = "${deckSummary.attemptedCards}/${deckSummary.cardCount} studied",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-
-                                        Text(
-                                            text = "L ${deckSummary.learnedCount} • D ${deckSummary.difficultCount} • R ${deckSummary.needsReviewCount}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text(
-                                                text = "${deckSummary.cardCount} card${if (deckSummary.cardCount == 1) "" else "s"}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            Text(
-                                                text = "Open",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
+                                        if (rowItems.size < 2) {
+                                            Spacer(modifier = Modifier.weight(1f))
                                         }
                                     }
                                 }
@@ -1626,7 +1825,7 @@ private fun CourseTopicsOrganizerDialog(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp)
                         ) {
                             Text(
-                                text = "No topics or decks assigned to this course yet.",
+                                text = "No decks assigned to this course yet.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1638,6 +1837,11 @@ private fun CourseTopicsOrganizerDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
+                        if (onBackToProgram != null) {
+                            TextButton(onClick = onBackToProgram) {
+                                Text("Back")
+                            }
+                        }
                         TextButton(onClick = onOpenCourseDetails) {
                             Text("Course Details")
                         }
@@ -1646,6 +1850,122 @@ private fun CourseTopicsOrganizerDialog(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OrganizerDeckTile(
+    deckSummary: DeckAnalyticsSummary,
+    tileSurfaceColor: Color,
+    tileBorderColor: Color,
+    badgeLabel: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val total = deckSummary.cardCount.coerceAtLeast(1)
+    val learnedPct = deckSummary.learnedPercent.coerceIn(0, 100)
+    val difficultPct = if (deckSummary.cardCount > 0) {
+        ((deckSummary.difficultCount * 100f) / total).toInt().coerceIn(0, 100 - learnedPct)
+    } else 0
+    val needsReviewPct = (100 - learnedPct - difficultPct).coerceAtLeast(0)
+    val accentColor = coverageHealthColor(learnedPct)
+    val tileShape = RoundedCornerShape(16.dp)
+    val tileInteraction = remember(deckSummary.deck.id) { MutableInteractionSource() }
+    val tilePressed by tileInteraction.collectIsPressedAsState()
+    Surface(
+        shape = tileShape,
+        color = tileSurfaceColor,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(
+            width = if (tilePressed || badgeLabel != null) 1.5.dp else 1.dp,
+            color = if (tilePressed) MaterialTheme.colorScheme.primary else tileBorderColor
+        ),
+        tonalElevation = 0.dp,
+        modifier = modifier
+            .clip(tileShape)
+            .clickable(
+                interactionSource = tileInteraction,
+                indication = LocalIndication.current,
+                onClickLabel = "Open deck"
+            ) {
+                onClick()
+            }
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
+        ) {
+            if (badgeLabel != null) {
+                Text(
+                    text = badgeLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = deckSummary.deck.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "$learnedPct%",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor
+                )
+            }
+
+            SegmentedCategoryProgressBar(
+                learnedPercent = learnedPct,
+                difficultPercent = difficultPct,
+                needsReviewPercent = needsReviewPct
+            )
+
+            Text(
+                text = "${deckSummary.attemptedCards}/${deckSummary.cardCount} studied",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Text(
+                text = "L ${deckSummary.learnedCount} • D ${deckSummary.difficultCount} • R ${deckSummary.needsReviewCount}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "${deckSummary.cardCount} card${if (deckSummary.cardCount == 1) "" else "s"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Open",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }
