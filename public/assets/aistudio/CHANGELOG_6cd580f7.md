@@ -13,6 +13,14 @@ Use the following structure when recording future updates:
 
 ---
 
+## [2026-12-21] — StudyHeatmap Scroll Jank Fix (Single Canvas)
+- **Summary:** Replaced ~424 nested Compose nodes (53 `Column`s + 371 clipped/clickable `Box` cells + 53 month label boxes) in `StudyHeatmap.kt` with a single `Canvas` + single `pointerInput` tap hit-tester and precomputed `HeatmapGridData`, plus `rememberSaveable` auto-scroll guard so vertical scrolling past the heatmap no longer re-snaps horizontally or stalls on layout/hit-testing. Exact visual appearance, colors, tap selection, and `HomeScreen`/`LearningHistoryScreen` behavior preserved.
+- **Affected Files:** `app/src/main/java/com/rush/flashcards/ui/components/StudyHeatmap.kt`, `CHANGELOG.md`
+- **Database / Migration Impact:** None.
+- **Verification:** Static Kotlin delimiter/import/API check passed for `StudyHeatmap.kt`; all 4 ZIP archives rebuilt and verified (`testzip() == None`).
+
+---
+
 ## [2026-12-21] — Phases 1–5: Crash Safety, Shared Primitives, Responsive Text/Opaque Dialogs, Consolidation & Performance
 - **Summary:**
   1. **Phase 1 — Low-RAM & Crash Safety (`NoteComponents.kt`, `RushSurface.kt`, `RushViewModel.kt`, `RushRepository.kt`):**
