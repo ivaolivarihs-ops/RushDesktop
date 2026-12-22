@@ -61,20 +61,12 @@ import com.rush.flashcards.data.drive.DriveBackupStatus
 import com.rush.flashcards.data.drive.GoogleDriveLinkParser
 import java.text.DateFormat
 import java.util.Date
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
-import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Timer
 import com.rush.flashcards.domain.GuideCatalog
 import com.rush.flashcards.domain.GuideDefinition
 import com.rush.flashcards.domain.GuideTargets
-import com.rush.flashcards.domain.StudyTimerConfig
-import com.rush.flashcards.domain.StudyTimerKind
-import com.rush.flashcards.domain.StudyTimerPreferences
 import com.rush.flashcards.ui.components.RushDialog
-import com.rush.flashcards.ui.components.StudyTimerDurationDialog
 import com.rush.flashcards.ui.guide.guideTarget
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -84,10 +76,6 @@ fun SettingsScreen(
     onSetThemeMode: (String) -> Unit,
     textScale: Float = 1.0f,
     onSetTextScale: (Float) -> Unit = {},
-    timerPreferences: StudyTimerPreferences = StudyTimerPreferences(),
-    onToggleTimer: (StudyTimerKind, Boolean) -> Unit = { _, _ -> },
-    onSelectTimerDuration: (StudyTimerKind, Int) -> Unit = { _, _ -> },
-    onResetTimerDuration: (StudyTimerKind) -> Unit = {},
     driveStatus: DriveBackupStatus,
     onConnectDriveFolder: (String) -> Unit,
     onDisconnectDriveFolder: () -> Unit,
@@ -99,7 +87,8 @@ fun SettingsScreen(
     onConfirmRestoreConflict: (Boolean) -> Unit,
     onCancelRestoreConflict: () -> Unit,
     completedGuideIds: Set<String> = emptySet(),
-    onStartGuide: (String) -> Unit = {}
+    onStartGuide: (String) -> Unit = {},
+    onResetGuideProgress: () -> Unit = {}
 ) {
     val clipboard = LocalClipboardManager.current
     var folderLinkInput by remember(driveStatus.folderUrl) {
@@ -379,162 +368,6 @@ fun SettingsScreen(
                                 labelColor = MaterialTheme.colorScheme.onSurface
                             )
                         )
-                    }
-                }
-            }
-        }
-
-        var editingTimerKind by remember { mutableStateOf<StudyTimerKind?>(null) }
-        editingTimerKind?.let { kind ->
-            val pref = timerPreferences.forKind(kind)
-            StudyTimerDurationDialog(
-                kind = kind,
-                currentDurationSec = pref.durationSec,
-                onDismiss = { editingTimerKind = null },
-                onSave = { sec -> onSelectTimerDuration(kind, sec) },
-                onRestoreDefault = { onResetTimerDuration(kind) }
-            )
-        }
-
-        RushModernCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .guideTarget(GuideTargets.SETTINGS_TIMER_CARD)
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Timer,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "Study Timers",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            "Independent countdown settings for Flashcards and Multiple Choice. Disabling keeps your saved duration.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                StudyTimerKind.entries.forEachIndexed { idx, kind ->
-                    if (idx > 0) HorizontalDivider()
-                    val pref = timerPreferences.forKind(kind)
-                    var menuExpanded by remember(kind) { mutableStateOf(false) }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(
-                                    text = kind.displayName,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = if (pref.enabled) {
-                                        "On • ${StudyTimerConfig.formatDurationLabel(pref.durationSec)} per item"
-                                    } else {
-                                        "Off • Saved: ${StudyTimerConfig.formatDurationLabel(pref.durationSec)}"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Switch(
-                                checked = pref.enabled,
-                                onCheckedChange = { enabled -> onToggleTimer(kind, enabled) }
-                            )
-                        }
-
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Box(modifier = Modifier.align(Alignment.CenterVertically)) {
-                                FilledTonalButton(
-                                    onClick = { menuExpanded = true },
-                                    shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Text(
-                                        text = "Duration: ${StudyTimerConfig.formatDurationLabel(pref.durationSec)}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                                DropdownMenu(
-                                    expanded = menuExpanded,
-                                    onDismissRequest = { menuExpanded = false }
-                                ) {
-                                    kind.presetsSec.forEach { sec ->
-                                        DropdownMenuItem(
-                                            text = { Text(StudyTimerConfig.formatDurationLabel(sec)) },
-                                            trailingIcon = if (sec == pref.durationSec) {
-                                                {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.Check,
-                                                        contentDescription = "Selected",
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
-                                            } else {
-                                                null
-                                            },
-                                            onClick = {
-                                                menuExpanded = false
-                                                onSelectTimerDuration(kind, sec)
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = { editingTimerKind = kind },
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier.align(Alignment.CenterVertically)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Edit,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text("Custom", style = MaterialTheme.typography.labelMedium)
-                            }
-                            TextButton(
-                                onClick = { onResetTimerDuration(kind) },
-                                enabled = pref.durationSec != kind.defaultDurationSec,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                modifier = Modifier.align(Alignment.CenterVertically)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.RestartAlt,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    "Reset (${StudyTimerConfig.formatDurationLabel(kind.defaultDurationSec)})",
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -917,7 +750,8 @@ fun SettingsScreen(
 
         GuidesSectionCard(
             completedGuideIds = completedGuideIds,
-            onStartGuide = onStartGuide
+            onStartGuide = onStartGuide,
+            onResetGuideProgress = onResetGuideProgress
         )
     }
 
@@ -1144,12 +978,14 @@ private fun ThemeVisualPreviewCard(theme: RushAppTheme) {
 @Composable
 private fun GuidesSectionCard(
     completedGuideIds: Set<String>,
-    onStartGuide: (String) -> Unit
+    onStartGuide: (String) -> Unit,
+    onResetGuideProgress: () -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var showResetConfirm by remember { mutableStateOf(false) }
     val grouped = remember { GuideCatalog.groupedByCategory() }
     val totalCount = GuideCatalog.guides.size
-    val completedCount = completedGuideIds.size.coerceAtMost(totalCount)
+    val completedCount = completedGuideIds.count { id -> GuideCatalog.findById(id) != null }
 
     RushModernCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1197,14 +1033,47 @@ private fun GuidesSectionCard(
 
             if (expanded) {
                 HorizontalDivider()
+                if (completedCount > 0) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Tap any guide to start or repeat it anytime.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = { showResetConfirm = true },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text("Reset Progress", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
                 grouped.forEach { (category, items) ->
-                    Text(
-                        text = category.displayName,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
-                    )
+                    val catDone = items.count { it.id in completedGuideIds }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp, bottom = 2.dp)
+                    ) {
+                        Text(
+                            text = category.displayName,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "$catDone / ${items.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items.forEach { guide ->
                             InteractiveGuideRow(
@@ -1217,6 +1086,31 @@ private fun GuidesSectionCard(
                 }
             }
         }
+    }
+
+    if (showResetConfirm) {
+        RushDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title = { Text("Reset Guide Progress?") },
+            text = {
+                Text("This clears all completion checkmarks in Settings → Guidelines. Your decks, cards, and study progress are not affected.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showResetConfirm = false
+                        onResetGuideProgress()
+                    }
+                ) {
+                    Text("Reset")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 

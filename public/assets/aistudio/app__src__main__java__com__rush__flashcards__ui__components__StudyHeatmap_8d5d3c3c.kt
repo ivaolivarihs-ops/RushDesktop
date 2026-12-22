@@ -72,7 +72,8 @@ fun StudyHeatmap(
     dailyCounts: Map<LocalDate, Int>,
     totalCardsInCollection: Int = 0,
     onTitleClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    titleModifier: Modifier = Modifier
 ) {
     val today = remember { LocalDate.now() }
     var selectedYear by rememberSaveable { mutableIntStateOf(today.year) }
@@ -272,14 +273,16 @@ fun StudyHeatmap(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = if (onTitleClick != null) {
-                        Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onTitleClick)
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                    } else {
-                        Modifier
-                    }
+                    modifier = titleModifier.then(
+                        if (onTitleClick != null) {
+                            Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onTitleClick)
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        } else {
+                            Modifier
+                        }
+                    )
                 ) {
                     Text(
                         "Study Activity",

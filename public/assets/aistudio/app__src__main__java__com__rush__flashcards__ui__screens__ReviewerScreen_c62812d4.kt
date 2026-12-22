@@ -773,7 +773,10 @@ fun ReviewerScreen(
                 Button(
                     onClick = { promptStates[prompt.promptKey] = currentPromptState.copy(showAnswer = true) },
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .guideTarget(GuideTargets.REVIEWER_CONTROLS)
                 ) {
                     Text("Show Answer")
                 }

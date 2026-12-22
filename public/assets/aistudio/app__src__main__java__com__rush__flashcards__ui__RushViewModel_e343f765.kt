@@ -2273,13 +2273,23 @@ class RushViewModel(application: Application) : AndroidViewModel(application) {
     fun resetMcqTimerDuration() = resetTimerDuration(StudyTimerKind.MULTIPLE_CHOICE)
 
     fun markGuideCompleted(guideId: String) {
-        val updated = GuideCatalog.markCompleted(completedGuideIds.value, guideId)
-        if (updated == completedGuideIds.value) return
+        if (GuideCatalog.findById(guideId) == null) return
         viewModelScope.launch {
+            val current = GuideCatalog.parseCompletedIds(
+                repo.getSettingValue(GuideCatalog.COMPLETED_GUIDES_SETTING_KEY)
+            )
+            val updated = GuideCatalog.markCompleted(current, guideId)
+            if (updated == current) return@launch
             repo.setSetting(
                 GuideCatalog.COMPLETED_GUIDES_SETTING_KEY,
                 GuideCatalog.encodeCompletedIds(updated)
             )
+        }
+    }
+
+    fun resetGuideProgress() {
+        viewModelScope.launch {
+            repo.setSetting(GuideCatalog.COMPLETED_GUIDES_SETTING_KEY, "")
         }
     }
     fun updateSchedulingSettings(updated: SchedulingSettings) { _schedulingSettings.value = updated }

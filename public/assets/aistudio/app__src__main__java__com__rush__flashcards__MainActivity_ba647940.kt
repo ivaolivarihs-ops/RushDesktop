@@ -151,6 +151,9 @@ fun RushAppShell(vm: RushViewModel) {
                     }
                 }
             },
+            onReturnToOrigin = { origin ->
+                navController.popBackStack(origin, inclusive = false)
+            },
             onGuideCompleted = { completedId ->
                 vm.markGuideCompleted(completedId)
             }
@@ -281,6 +284,7 @@ fun RushAppShell(vm: RushViewModel) {
     Box(modifier = Modifier.fillMaxSize()) {
     ModalNavigationDrawer(
         drawerState = drawerState,
+        gesturesEnabled = !guideController.isActive,
         drawerContent = {
             ModalDrawerSheet(
                 drawerContainerColor = themeTokens.drawerContainer,
@@ -729,17 +733,12 @@ fun RushAppShell(vm: RushViewModel) {
                     )
                 }
                 composable(RushRoutes.SETTINGS) {
-                    val timerPreferences by vm.timerPreferences.collectAsState()
                     val completedGuideIds by vm.completedGuideIds.collectAsState()
                     SettingsScreen(
                         themeMode = themeMode,
                         onSetThemeMode = vm::setThemeMode,
                         textScale = textScale,
                         onSetTextScale = vm::setTextScale,
-                        timerPreferences = timerPreferences,
-                        onToggleTimer = vm::setTimerEnabled,
-                        onSelectTimerDuration = vm::setTimerDurationSec,
-                        onResetTimerDuration = vm::resetTimerDuration,
                         driveStatus = driveStatus,
                         onConnectDriveFolder = vm::connectGoogleDriveFolder,
                         onDisconnectDriveFolder = vm::disconnectGoogleDriveFolder,
@@ -751,7 +750,8 @@ fun RushAppShell(vm: RushViewModel) {
                         onConfirmRestoreConflict = vm::confirmGoogleDriveRestore,
                         onCancelRestoreConflict = vm::cancelGoogleDriveRestore,
                         completedGuideIds = completedGuideIds,
-                        onStartGuide = guideController::startGuide
+                        onStartGuide = guideController::startGuide,
+                        onResetGuideProgress = vm::resetGuideProgress
                     )
                 }
                 composable(RushRoutes.SEARCH) {

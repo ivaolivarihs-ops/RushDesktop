@@ -100,7 +100,7 @@ fun HomeScreen(
                 dailyCounts = heatmapCounts,
                 totalCardsInCollection = totalCardsCount,
                 onTitleClick = onNavigateStats,
-                modifier = Modifier.guideTarget(GuideTargets.HOME_HEATMAP)
+                titleModifier = Modifier.guideTarget(GuideTargets.HOME_HEATMAP)
             )
         }
 

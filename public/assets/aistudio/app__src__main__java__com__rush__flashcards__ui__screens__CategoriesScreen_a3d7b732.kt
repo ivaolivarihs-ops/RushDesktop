@@ -94,8 +94,7 @@ fun CategoriesScreen(
         floatingActionButton = {
             if (!isMoveModeActive) {
                 FloatingActionButton(
-                    onClick = { showCreate = true },
-                    modifier = Modifier.guideTarget(GuideTargets.CATEGORIES_SECTION)
+                    onClick = { showCreate = true }
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = "Add Category")
                 }
@@ -218,7 +217,10 @@ fun CategoriesScreen(
                     }
                 } else {
                     item {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.guideTarget(GuideTargets.CATEGORIES_SECTION)
+                        ) {
                             OutlinedTextField(
                                 value = searchInput,
                                 onValueChange = { searchInput = it },

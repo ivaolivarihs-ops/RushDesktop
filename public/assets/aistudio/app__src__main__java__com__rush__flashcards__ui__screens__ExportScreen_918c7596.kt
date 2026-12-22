@@ -47,7 +47,11 @@ fun ExportScreen(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        RushModernCard(modifier = Modifier.fillMaxWidth()) {
+        RushModernCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .guideTarget(GuideTargets.EXPORT_SECTION)
+        ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     "Format",
@@ -60,7 +64,6 @@ fun ExportScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .guideTarget(GuideTargets.EXPORT_SECTION)
                 ) {
                     val orderedFormats = listOf(ExportFormat.RUSH, ExportFormat.APKG) +
                         ExportFormat.entries.filterNot { it == ExportFormat.RUSH || it == ExportFormat.APKG }

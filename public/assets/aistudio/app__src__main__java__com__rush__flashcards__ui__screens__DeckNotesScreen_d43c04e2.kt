@@ -228,7 +228,10 @@ fun DeckNotesScreen(
                             Button(
                                 onClick = { showCreateNoteDialog = true },
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 44.dp)
+                                    .guideTarget(GuideTargets.NOTES_ADD_BTN)
                             ) {
                                 Icon(Icons.Rounded.NoteAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
