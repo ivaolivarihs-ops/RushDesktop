@@ -48,10 +48,50 @@ class GuideCatalogTest {
     }
 
     @Test
-    fun guidedNavigation_teachesMenuAndDrawerInsteadOfTeleporting() {
+    fun homeFirstGuides_startDirectlyOnHomeUsingRealControls() {
+        val homeFirstIds = listOf(
+            "home_deck_org",
+            "create_decks_cards",
+            "study_modes",
+            "weekly_diagnostic",
+            "stats_progress",
+            "deck_notes",
+            "import_export"
+        )
+        homeFirstIds.forEach { id ->
+            val guide = GuideCatalog.findById(id)!!
+            assertEquals("Guide $id should start on Home", RushRoutes.HOME, guide.startRoute)
+            assertEquals("Step 0 of $id should be on Home", RushRoutes.HOME, guide.steps.first().route)
+        }
+
         val controller = GuideController(onGuideCompleted = {})
-        controller.onRouteChanged(RushRoutes.SETTINGS)
+        controller.onRouteChanged(RushRoutes.HOME)
+
+        controller.startGuide("create_decks_cards")
+        val createPrompt = controller.currentPrompt()!!
+        assertFalse(createPrompt.isNavigationCue)
+        assertEquals(GuideTargets.HOME_CREATE_BTN, createPrompt.targetId)
+
         controller.startGuide("stats_progress")
+        val statsPrompt = controller.currentPrompt()!!
+        assertFalse(statsPrompt.isNavigationCue)
+        assertEquals(GuideTargets.HOME_HEATMAP, statsPrompt.targetId)
+        controller.onRouteChanged(RushRoutes.HISTORY)
+        assertEquals(GuideTargets.STATS_CATEGORY_TABS, controller.currentPrompt()!!.targetId)
+
+        controller.onRouteChanged(RushRoutes.HOME)
+        controller.startGuide("import_export")
+        val importPrompt = controller.currentPrompt()!!
+        assertFalse(importPrompt.isNavigationCue)
+        assertEquals(GuideTargets.HOME_IMPORT_BTN, importPrompt.targetId)
+        assertTrue(GuideCatalog.findById("import_export")!!.steps.any { it.targetId == GuideTargets.HOME_EXPORT_BTN })
+    }
+
+    @Test
+    fun guidedNavigation_teachesMenuAndDrawerForNonHomeFeaturesWithoutTeleporting() {
+        val controller = GuideController(onGuideCompleted = {})
+        controller.onRouteChanged(RushRoutes.HOME)
+        controller.startGuide("categories_move")
 
         val menuPrompt = controller.currentPrompt()!!
         assertTrue(menuPrompt.isNavigationCue)
@@ -61,21 +101,21 @@ class GuideCatalogTest {
         // Tapping Next during a required navigation step never teleports.
         controller.nextStep()
         assertEquals(0, controller.stepIndex)
-        assertEquals(RushRoutes.SETTINGS, controller.currentRoute)
+        assertEquals(RushRoutes.HOME, controller.currentRoute)
 
-        // Opening the drawer shifts the cue to the Stats menu row once settled.
+        // Opening the drawer shifts the cue to the Categories menu row once settled.
         controller.onDrawerStateChanged(targetOpen = true, settledOpen = true)
         val drawerPrompt = controller.currentPrompt()!!
         assertTrue(drawerPrompt.isNavigationCue)
-        assertEquals(GuideTargets.DRAWER_HISTORY, drawerPrompt.targetId)
+        assertEquals(GuideTargets.DRAWER_CATEGORIES, drawerPrompt.targetId)
         assertTrue(drawerPrompt.isWideDrawerTarget)
 
-        // Reaching Stats transitions smoothly into the real feature steps.
+        // Reaching Categories transitions smoothly into the real feature steps.
         controller.onDrawerStateChanged(targetOpen = false, settledOpen = false)
-        controller.onRouteChanged(RushRoutes.HISTORY)
+        controller.onRouteChanged(RushRoutes.CATEGORIES)
         val featurePrompt = controller.currentPrompt()!!
         assertFalse(featurePrompt.isNavigationCue)
-        assertEquals(GuideTargets.STATS_CATEGORY_TABS, featurePrompt.targetId)
+        assertEquals(GuideTargets.CATEGORIES_SECTION, featurePrompt.targetId)
     }
 
     @Test

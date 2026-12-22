@@ -138,27 +138,12 @@ fun SettingsScreen(
                         }
                     }
 
-                    FilledTonalButton(
-                        onClick = { isThemePanelExpanded = !isThemePanelExpanded },
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = if (isThemePanelExpanded) "Hide" else "Show Themes",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Icon(
-                            imageVector = if (isThemePanelExpanded) {
-                                Icons.Rounded.ExpandLess
-                            } else {
-                                Icons.Rounded.ExpandMore
-                            },
-                            contentDescription = if (isThemePanelExpanded) "Hide themes" else "Show themes",
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    SettingsExpandToggleButton(
+                        expanded = isThemePanelExpanded,
+                        collapsedLabel = "Show Themes",
+                        expandedLabel = "Hide",
+                        onClick = { isThemePanelExpanded = !isThemePanelExpanded }
+                    )
                 }
 
                 AnimatedVisibility(
@@ -305,35 +290,54 @@ fun SettingsScreen(
             }
         }
 
-        // Global Text Size Settings
+        // Compact Global Text Size Settings
         RushModernCard(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.FormatSize, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Column {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            Icons.Rounded.FormatSize,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            "Text Size",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
                             Text(
-                                "Text Size",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                "Scale text across flashcards, decks, and menus (${(textScale * 100).roundToInt()}%)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "${(textScale * 100).roundToInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }
                     }
                     TextButton(
                         onClick = { onSetTextScale(1.0f) },
-                        enabled = textScale != 1.0f
+                        enabled = textScale != 1.0f,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.heightIn(min = 32.dp)
                     ) {
-                        Text("Reset")
+                        Text("Reset", style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 Slider(
@@ -343,11 +347,14 @@ fun SettingsScreen(
                         onSetTextScale(snapped.coerceIn(0.85f, 1.35f))
                     },
                     valueRange = 0.85f..1.35f,
-                    steps = 9
+                    steps = 9,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(32.dp)
                 )
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     val presets = listOf(
@@ -361,17 +368,28 @@ fun SettingsScreen(
                         FilterChip(
                             selected = selected,
                             onClick = { onSetTextScale(value) },
-                            label = { Text(label) },
+                            label = {
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            },
+                            shape = RoundedCornerShape(10.dp),
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                 labelColor = MaterialTheme.colorScheme.onSurface
-                            )
+                            ),
+                            modifier = Modifier.heightIn(min = 30.dp)
                         )
                     }
                 }
             }
         }
+
+        // Expandable Google Drive Backup & Sync (matching Theme Customization's presentation)
+        var isDrivePanelExpanded by rememberSaveable { mutableStateOf(false) }
+        var isBackupsListExpanded by rememberSaveable { mutableStateOf(false) }
 
         RushModernCard(
             modifier = Modifier
@@ -381,363 +399,444 @@ fun SettingsScreen(
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val icon = when {
-                        driveStatus.isSyncing || driveStatus.isRestoring -> Icons.Rounded.CloudSync
-                        !driveStatus.isOnline || !driveStatus.isConnected -> Icons.Rounded.CloudOff
-                        else -> Icons.Rounded.CloudDone
-                    }
-                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "Google Drive Backup & Sync",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = driveStatus.statusText,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (driveStatus.lastSyncError != null) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            }
-                        )
-                    }
-                    RushFileIconBadge(size = 30.dp)
-                }
-
-                Text(
-                    "Create a folder in Google Drive, copy its folder link, and paste it below. " +
-                        "RUSH automatically synchronizes decks, flashcards, cloze/MCQ cards, images, notes, FSRS/Cram scheduling, and study history in native .rush format (also restores legacy .apkg backups).",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                OutlinedTextField(
-                    value = folderLinkInput,
-                    onValueChange = { newText ->
-                        folderLinkInput = newText
-                        if (!driveStatus.isConnected &&
-                            !driveStatus.isConnecting &&
-                            newText.contains("drive.google.com", ignoreCase = true) &&
-                            GoogleDriveLinkParser.extractFolderId(newText) != null
-                        ) {
-                            onConnectDriveFolder(newText)
-                        }
-                    },
-                    label = { Text("Google Drive Folder Link") },
-                    placeholder = { Text("https://drive.google.com/drive/folders/...") },
-                    singleLine = true,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = { onConnectDriveFolder(folderLinkInput) },
-                        enabled = folderLinkInput.isNotBlank() && !driveStatus.isConnecting,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        if (driveStatus.isConnecting) {
-                            CircularProgressIndicator(
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(16.dp),
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                            Spacer(Modifier.width(8.dp))
+                        val icon = when {
+                            driveStatus.isSyncing || driveStatus.isRestoring -> Icons.Rounded.CloudSync
+                            !driveStatus.isOnline || !driveStatus.isConnected -> Icons.Rounded.CloudOff
+                            else -> Icons.Rounded.CloudDone
                         }
-                        Text(if (driveStatus.isConnected) "Reconnect Folder" else "Connect Folder")
-                    }
-
-                    if (driveStatus.isConnected) {
-                        OutlinedButton(
-                            onClick = onDisconnectDriveFolder,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
-                        ) {
-                            Text("Disconnect")
-                        }
-                    }
-                }
-
-                if (driveStatus.lastSyncError != null) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = driveStatus.lastSyncError,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(10.dp)
-                        )
-                    }
-                }
-
-                if (driveStatus.needsApiConsoleSetup) {
-                    RushGlassSubSurface(
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(12.dp)
-                        ) {
+                        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
                             Text(
-                                "One-Time Google Cloud Setup",
-                                style = MaterialTheme.typography.titleSmall,
+                                "Google Drive Backup & Sync",
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                "1. Open Google Cloud Console → Enable 'Google Drive API'.\n" +
-                                    "2. Configure OAuth Consent Screen (External → add your email as Test User).\n" +
-                                    "3. Create Credentials → OAuth Client ID → Android.\n" +
-                                    "4. Enter this Package Name and SHA-1:",
+                                text = driveStatus.statusText,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                "Package: ${driveStatus.appPackageName}",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            if (!driveStatus.appSha1.isNullOrBlank()) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        "SHA-1: ${driveStatus.appSha1}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    TextButton(
-                                        onClick = { clipboard.setText(AnnotatedString(driveStatus.appSha1)) }
-                                    ) {
-                                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Copy")
-                                    }
+                                color = if (driveStatus.lastSyncError != null) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.primary
                                 }
-                            }
+                            )
                         }
                     }
+
+                    SettingsExpandToggleButton(
+                        expanded = isDrivePanelExpanded,
+                        collapsedLabel = "Show Drive",
+                        expandedLabel = "Hide",
+                        onClick = { isDrivePanelExpanded = !isDrivePanelExpanded }
+                    )
                 }
 
-                if (driveStatus.isConnected) {
-                    HorizontalDivider()
-
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            "Connected Folder: ${driveStatus.folderName ?: driveStatus.folderId}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        if (driveStatus.syncFolderId != null && driveStatus.backupsFolderId != null) {
+                AnimatedVisibility(
+                    visible = isDrivePanelExpanded,
+                    enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(180)),
+                    exit = shrinkVertically(animationSpec = tween(200)) + fadeOut(animationSpec = tween(140))
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Text(
-                                "Auto-sync: RUSH/Sync • Manual backups: RUSH/Backups",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        if (!driveStatus.accountName.isNullOrBlank()) {
-                            Text(
-                                "Account: ${driveStatus.accountName}",
+                                "Create a folder in Google Drive, copy its folder link, and paste it below. " +
+                                    "RUSH automatically synchronizes decks, flashcards, cloze/MCQ cards, images, notes, FSRS/Cram scheduling, and study history in native .rush format (also restores legacy .apkg backups).",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
                             )
+                            RushFileIconBadge(size = 28.dp)
                         }
-                        Text(
-                            text = "Last auto-sync: ${
-                                driveStatus.lastSyncedAt?.let { formatTimestamp(it) } ?: "Never"
-                            }",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+
+                        OutlinedTextField(
+                            value = folderLinkInput,
+                            onValueChange = { newText ->
+                                folderLinkInput = newText
+                                if (!driveStatus.isConnected &&
+                                    !driveStatus.isConnecting &&
+                                    newText.contains("drive.google.com", ignoreCase = true) &&
+                                    GoogleDriveLinkParser.extractFolderId(newText) != null
+                                ) {
+                                    onConnectDriveFolder(newText)
+                                }
+                            },
+                            label = { Text("Google Drive Folder Link") },
+                            placeholder = { Text("https://drive.google.com/drive/folders/...") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
                         )
-                        Text(
-                            text = "Last manual backup: ${
-                                driveStatus.lastSuccessfulBackupAt?.let { formatTimestamp(it) } ?: "Never"
-                            }",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                "Auto-sync changes",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                "Updates rolling sync file automatically when online (never creates dated snapshots)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = driveStatus.autoSyncEnabled,
-                            onCheckedChange = onToggleAutoSync
-                        )
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(
-                            onClick = onBackupNow,
-                            enabled = !driveStatus.isSyncing && !driveStatus.isRestoring,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (driveStatus.isSyncing) "Backing up..." else "Backup Now")
-                        }
-                        OutlinedButton(
-                            onClick = onRefreshDriveBackups,
-                            enabled = !driveStatus.isSyncing && !driveStatus.isRestoring,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
-                        ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", modifier = Modifier.size(18.dp))
-                        }
-                    }
-
-                    HorizontalDivider()
-
-                    Text(
-                        "Available Backups in Folder (${driveStatus.availableBackups.size})",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    if (driveStatus.availableBackups.isEmpty()) {
-                        Text(
-                            "No backups detected in this folder yet. Tap Backup Now to create one.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        var selectedIds by remember(driveStatus.availableBackups) {
-                            mutableStateOf(
-                                driveStatus.availableBackups
-                                    .filter {
-                                        it.folderRole != DriveFolderRole.BACKUPS &&
-                                            it.folderRole != DriveFolderRole.SYNC &&
-                                            !it.name.contains(" RUSH Backup", ignoreCase = true) &&
-                                            !it.name.endsWith(" RUSH.rush") &&
-                                            !it.name.endsWith(" RUSH.apkg") &&
-                                            !it.name.startsWith("RUSH_Backup_") &&
-                                            !it.name.equals("rush_sync_latest.rush", ignoreCase = true) &&
-                                            !it.name.equals("rush_sync_latest.apkg", ignoreCase = true)
-                                    }
-                                    .map { it.id }
-                                    .toSet()
-                            )
-                        }
-                        val selectedFiles = driveStatus.availableBackups.filter { it.id in selectedIds }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth()
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = { onConnectDriveFolder(folderLinkInput) },
+                                enabled = folderLinkInput.isNotBlank() && !driveStatus.isConnecting,
+                                modifier = Modifier.weight(1f)
                             ) {
+                                if (driveStatus.isConnecting) {
+                                    CircularProgressIndicator(
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(16.dp),
+                                        color = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                Text(if (driveStatus.isConnected) "Reconnect Folder" else "Connect Folder")
+                            }
+
+                            if (driveStatus.isConnected) {
                                 OutlinedButton(
-                                    onClick = {
-                                        val targets = if (selectedFiles.isNotEmpty()) selectedFiles else driveStatus.availableBackups
-                                        onMassImportDriveFiles(targets)
-                                    },
-                                    enabled = !driveStatus.isRestoring && !driveStatus.isSyncing && driveStatus.availableBackups.isNotEmpty(),
+                                    onClick = onDisconnectDriveFolder,
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
                                 ) {
-                                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
+                                    Text("Disconnect")
+                                }
+                            }
+                        }
+
+                        if (driveStatus.lastSyncError != null) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = driveStatus.lastSyncError,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+
+                        if (driveStatus.needsApiConsoleSetup) {
+                            RushGlassSubSurface(
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(12.dp)
+                                ) {
                                     Text(
-                                        if (selectedFiles.isNotEmpty()) {
-                                            "Mass Import (${selectedFiles.size})"
-                                        } else {
-                                            "Mass Import All (${driveStatus.availableBackups.size})"
+                                        "One-Time Google Cloud Setup",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        "1. Open Google Cloud Console → Enable 'Google Drive API'.\n" +
+                                            "2. Configure OAuth Consent Screen (External → add your email as Test User).\n" +
+                                            "3. Create Credentials → OAuth Client ID → Android.\n" +
+                                            "4. Enter this Package Name and SHA-1:",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        "Package: ${driveStatus.appPackageName}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (!driveStatus.appSha1.isNullOrBlank()) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                "SHA-1: ${driveStatus.appSha1}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            TextButton(
+                                                onClick = { clipboard.setText(AnnotatedString(driveStatus.appSha1)) }
+                                            ) {
+                                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Copy")
+                                            }
                                         }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (driveStatus.isConnected) {
+                            HorizontalDivider()
+
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "Connected Folder: ${driveStatus.folderName ?: driveStatus.folderId}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                if (driveStatus.syncFolderId != null && driveStatus.backupsFolderId != null) {
+                                    Text(
+                                        "Auto-sync: RUSH/Sync • Manual backups: RUSH/Backups",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (!driveStatus.accountName.isNullOrBlank()) {
+                                    Text(
+                                        "Account: ${driveStatus.accountName}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    text = "Last auto-sync: ${
+                                        driveStatus.lastSyncedAt?.let { formatTimestamp(it) } ?: "Never"
+                                    }",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "Last manual backup: ${
+                                        driveStatus.lastSuccessfulBackupAt?.let { formatTimestamp(it) } ?: "Never"
+                                    }",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        "Auto-sync changes",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        "Updates rolling sync file automatically when online (never creates dated snapshots)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = driveStatus.autoSyncEnabled,
+                                    onCheckedChange = onToggleAutoSync
+                                )
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Button(
+                                    onClick = onBackupNow,
+                                    enabled = !driveStatus.isSyncing && !driveStatus.isRestoring,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (driveStatus.isSyncing) "Backing up..." else "Backup Now")
+                                }
+                                OutlinedButton(
+                                    onClick = onRefreshDriveBackups,
+                                    enabled = !driveStatus.isSyncing && !driveStatus.isRestoring,
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
+                                ) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", modifier = Modifier.size(18.dp))
+                                }
+                            }
+
+                            HorizontalDivider()
+
+                            // Hoist checkbox selection above AnimatedVisibility so collapsing preserves user choices.
+                            var selectedIds by remember(driveStatus.availableBackups) {
+                                mutableStateOf(
+                                    driveStatus.availableBackups
+                                        .filter {
+                                            it.folderRole != DriveFolderRole.BACKUPS &&
+                                                it.folderRole != DriveFolderRole.SYNC &&
+                                                !it.name.contains(" RUSH Backup", ignoreCase = true) &&
+                                                !it.name.endsWith(" RUSH.rush") &&
+                                                !it.name.endsWith(" RUSH.apkg") &&
+                                                !it.name.startsWith("RUSH_Backup_") &&
+                                                !it.name.equals("rush_sync_latest.rush", ignoreCase = true) &&
+                                                !it.name.equals("rush_sync_latest.apkg", ignoreCase = true)
+                                        }
+                                        .map { it.id }
+                                        .toSet()
+                                )
+                            }
+                            val selectedFiles = driveStatus.availableBackups.filter { it.id in selectedIds }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        "Available Backups (${driveStatus.availableBackups.size})",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (driveStatus.availableBackups.isEmpty()) {
+                                            "No backups detected yet"
+                                        } else if (isBackupsListExpanded) {
+                                            "Select files to mass import or restore individually"
+                                        } else {
+                                            "${driveStatus.availableBackups.size} file(s) available in folder"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                if (driveStatus.availableBackups.isNotEmpty()) {
+                                    SettingsExpandToggleButton(
+                                        expanded = isBackupsListExpanded,
+                                        collapsedLabel = "Show List",
+                                        expandedLabel = "Hide",
+                                        onClick = { isBackupsListExpanded = !isBackupsListExpanded }
                                     )
                                 }
                             }
-                            driveStatus.availableBackups.forEach { file ->
-                                val isChecked = file.id in selectedIds
-                                val isRushFile = file.type == DriveBackupFileType.RUSH ||
-                                    file.name.endsWith(".rush", ignoreCase = true) ||
-                                    file.name.endsWith(".apkj", ignoreCase = true)
-                                RushGlassSubSurface(
-                                    highlighted = isChecked,
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.fillMaxWidth()
+
+                            if (driveStatus.availableBackups.isEmpty()) {
+                                Text(
+                                    "No backups detected in this folder yet. Tap Backup Now to create one.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                AnimatedVisibility(
+                                    visible = isBackupsListExpanded,
+                                    enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(180)),
+                                    exit = shrinkVertically(animationSpec = tween(200)) + fadeOut(animationSpec = tween(140))
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier.padding(6.dp)
-                                    ) {
-                                        Checkbox(
-                                            checked = isChecked,
-                                            onCheckedChange = { checked ->
-                                                selectedIds = if (checked) selectedIds + file.id else selectedIds - file.id
-                                            },
-                                            enabled = !driveStatus.isRestoring && !driveStatus.isSyncing
-                                        )
-                                        if (isRushFile) {
-                                            RushFileIconBadge(size = 34.dp)
-                                        } else {
-                                            RushApkgIconBadge(size = 34.dp)
-                                        }
-                                        Spacer(Modifier.width(8.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                file.name,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Medium,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            val kind = when {
-                                                file.folderRole == DriveFolderRole.BACKUPS ||
-                                                    file.name.contains(" RUSH Backup", ignoreCase = true) ->
-                                                    "Manual backup"
-                                                file.folderRole == DriveFolderRole.SYNC ||
-                                                    file.name.equals("rush_sync_latest.rush", ignoreCase = true) ||
-                                                    file.name.equals("rush_sync_latest.apkg", ignoreCase = true) ->
-                                                    "Auto-sync snapshot"
-                                                file.name.endsWith(" RUSH.rush") ||
-                                                    file.name.endsWith(" RUSH.apkg") ||
-                                                    file.name.startsWith("RUSH_Backup_") ->
-                                                    "Dated snapshot"
-                                                isRushFile -> "RUSH package"
-                                                else -> "APKG package"
-                                            }
-                                            Text(
-                                                "$kind • ${formatSize(file.sizeBytes)} • ${
-                                                    if (file.modifiedAtMs > 0L) formatTimestamp(file.modifiedAtMs) else "Unknown date"
-                                                }",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        TextButton(
-                                            onClick = { onRestoreDriveFile(file) },
-                                            enabled = !driveStatus.isRestoring && !driveStatus.isSyncing
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("Restore")
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val targets = if (selectedFiles.isNotEmpty()) selectedFiles else driveStatus.availableBackups
+                                                    onMassImportDriveFiles(targets)
+                                                },
+                                                enabled = !driveStatus.isRestoring && !driveStatus.isSyncing && driveStatus.availableBackups.isNotEmpty(),
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
+                                            ) {
+                                                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(
+                                                    if (selectedFiles.isNotEmpty()) {
+                                                        "Mass Import (${selectedFiles.size})"
+                                                    } else {
+                                                        "Mass Import All (${driveStatus.availableBackups.size})"
+                                                    }
+                                                )
+                                            }
+                                        }
+
+                                        val listModifier = if (driveStatus.availableBackups.size > 4) {
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(max = 320.dp)
+                                                .verticalScroll(rememberScrollState())
+                                        } else {
+                                            Modifier.fillMaxWidth()
+                                        }
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = listModifier
+                                        ) {
+                                            driveStatus.availableBackups.forEach { file ->
+                                                val isChecked = file.id in selectedIds
+                                                val isRushFile = file.type == DriveBackupFileType.RUSH ||
+                                                    file.name.endsWith(".rush", ignoreCase = true) ||
+                                                    file.name.endsWith(".apkj", ignoreCase = true)
+                                                RushGlassSubSurface(
+                                                    highlighted = isChecked,
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        modifier = Modifier.padding(6.dp)
+                                                    ) {
+                                                        Checkbox(
+                                                            checked = isChecked,
+                                                            onCheckedChange = { checked ->
+                                                                selectedIds = if (checked) selectedIds + file.id else selectedIds - file.id
+                                                            },
+                                                            enabled = !driveStatus.isRestoring && !driveStatus.isSyncing
+                                                        )
+                                                        if (isRushFile) {
+                                                            RushFileIconBadge(size = 34.dp)
+                                                        } else {
+                                                            RushApkgIconBadge(size = 34.dp)
+                                                        }
+                                                        Spacer(Modifier.width(8.dp))
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(
+                                                                file.name,
+                                                                style = MaterialTheme.typography.bodyMedium,
+                                                                fontWeight = FontWeight.Medium,
+                                                                color = MaterialTheme.colorScheme.onSurface
+                                                            )
+                                                            val kind = when {
+                                                                file.folderRole == DriveFolderRole.BACKUPS ||
+                                                                    file.name.contains(" RUSH Backup", ignoreCase = true) ->
+                                                                    "Manual backup"
+                                                                file.folderRole == DriveFolderRole.SYNC ||
+                                                                    file.name.equals("rush_sync_latest.rush", ignoreCase = true) ||
+                                                                    file.name.equals("rush_sync_latest.apkg", ignoreCase = true) ->
+                                                                    "Auto-sync snapshot"
+                                                                file.name.endsWith(" RUSH.rush") ||
+                                                                    file.name.endsWith(" RUSH.apkg") ||
+                                                                    file.name.startsWith("RUSH_Backup_") ->
+                                                                    "Dated snapshot"
+                                                                isRushFile -> "RUSH package"
+                                                                else -> "APKG package"
+                                                            }
+                                                            Text(
+                                                                "$kind • ${formatSize(file.sizeBytes)} • ${
+                                                                    if (file.modifiedAtMs > 0L) formatTimestamp(file.modifiedAtMs) else "Unknown date"
+                                                                }",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                        }
+                                                        TextButton(
+                                                            onClick = { onRestoreDriveFile(file) },
+                                                            enabled = !driveStatus.isRestoring && !driveStatus.isSyncing
+                                                        ) {
+                                                            Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                            Spacer(Modifier.width(4.dp))
+                                                            Text("Restore")
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1207,3 +1306,34 @@ private fun InteractiveGuideRow(
         }
     }
 }
+
+@Composable
+private fun SettingsExpandToggleButton(
+    expanded: Boolean,
+    collapsedLabel: String,
+    expandedLabel: String = "Hide",
+    onClick: () -> Unit
+) {
+    FilledTonalButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = if (expanded) expandedLabel else collapsedLabel,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            imageVector = if (expanded) {
+                Icons.Rounded.ExpandLess
+            } else {
+                Icons.Rounded.ExpandMore
+            },
+            contentDescription = if (expanded) expandedLabel else collapsedLabel,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+

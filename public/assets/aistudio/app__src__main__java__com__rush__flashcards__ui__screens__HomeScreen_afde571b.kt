@@ -180,7 +180,10 @@ fun HomeScreen(
                     Button(
                         onClick = onNavigateImport,
                         shape = actionShape,
-                        modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
+                            .guideTarget(GuideTargets.HOME_IMPORT_BTN)
                     ) {
                         Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
@@ -205,7 +208,10 @@ fun HomeScreen(
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = MaterialTheme.colorScheme.onBackground
                         ),
-                        modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
+                            .guideTarget(GuideTargets.HOME_EXPORT_BTN)
                     ) {
                         Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
@@ -216,7 +222,10 @@ fun HomeScreen(
                     Button(
                         onClick = onNavigateImport,
                         shape = actionShape,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 44.dp)
+                            .guideTarget(GuideTargets.HOME_IMPORT_BTN)
                     ) {
                         Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -241,7 +250,10 @@ fun HomeScreen(
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = MaterialTheme.colorScheme.onBackground
                         ),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 44.dp)
+                            .guideTarget(GuideTargets.HOME_EXPORT_BTN)
                     ) {
                         Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))

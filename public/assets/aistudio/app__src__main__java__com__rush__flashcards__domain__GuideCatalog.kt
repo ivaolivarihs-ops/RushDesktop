@@ -55,7 +55,9 @@ object GuideTargets {
     // Home screen
     const val HOME_HEATMAP = "home_heatmap"
     const val HOME_DIAGNOSTIC_CARD = "home_diagnostic_card"
+    const val HOME_IMPORT_BTN = "home_import_btn"
     const val HOME_CREATE_BTN = "home_create_btn"
+    const val HOME_EXPORT_BTN = "home_export_btn"
     const val HOME_DECKS_GRID = "home_decks_grid"
 
     // Create screen
@@ -203,8 +205,17 @@ object GuideCatalog {
             learns = "Main vs Subdecks, category assignment, highlight-to-cloze, and Swap.",
             intro = "Learn how to create structured decks and rich flashcards.",
             category = GuideCategory.GETTING_STARTED,
-            startRoute = RushRoutes.CREATE,
+            startRoute = RushRoutes.HOME,
             steps = listOf(
+                GuideStep(
+                    id = "create_from_home",
+                    title = "Tap Create on Home",
+                    instruction = "Start right from Home — tap Create to add a new deck or folder.",
+                    route = RushRoutes.HOME,
+                    targetId = GuideTargets.HOME_CREATE_BTN,
+                    allowInteraction = true,
+                    autoAdvanceOnRoutes = setOf(RushRoutes.CREATE)
+                ),
                 GuideStep(
                     id = "create_types",
                     title = "Choose Deck Type & Categories",
@@ -350,8 +361,17 @@ object GuideCatalog {
             learns = "Programs vs Courses tabs, drill-down without double-counting, and sorting.",
             intro = "Learn how to open Statistics and read your categorical progress.",
             category = GuideCategory.ASSESSMENT_INSIGHTS,
-            startRoute = RushRoutes.HISTORY,
+            startRoute = RushRoutes.HOME,
             steps = listOf(
+                GuideStep(
+                    id = "stats_from_home",
+                    title = "Open Study Activity",
+                    instruction = "Tap the Study Activity heading on Home to open Statistics and your learning progress directly.",
+                    route = RushRoutes.HOME,
+                    targetId = GuideTargets.HOME_HEATMAP,
+                    allowInteraction = true,
+                    autoAdvanceOnRoutes = setOf(RushRoutes.HISTORY)
+                ),
                 GuideStep(
                     id = "stats_tabs",
                     title = "Programs & Courses Tabs",
@@ -361,8 +381,8 @@ object GuideCatalog {
                 ),
                 GuideStep(
                     id = "stats_cards",
-                    title = "Sort Progress & Shortcut",
-                    instruction = "Use the sort arrow beside Categorical Learning Progress to surface your lowest- or highest-progress areas first. Tip: you can also tap the Study Activity title on Home anytime.",
+                    title = "Sort Progress",
+                    instruction = "Use the sort arrow beside Categorical Learning Progress to surface your lowest- or highest-progress areas first.",
                     route = RushRoutes.HISTORY,
                     targetId = GuideTargets.STATS_CATEGORICAL_SECTION
                 )
@@ -422,8 +442,17 @@ object GuideCatalog {
             learns = "Import sources, category/duplicate prompts, and full .rush archives.",
             intro = "Bring decks into RUSH or export complete backups with media and progress.",
             category = GuideCategory.DATA_SYNC,
-            startRoute = RushRoutes.IMPORT,
+            startRoute = RushRoutes.HOME,
             steps = listOf(
+                GuideStep(
+                    id = "imp_from_home",
+                    title = "Tap Import on Home",
+                    instruction = "Start right from Home — tap Import to bring decks in from Quizlet, .rush, .apkg, or pasted text.",
+                    route = RushRoutes.HOME,
+                    targetId = GuideTargets.HOME_IMPORT_BTN,
+                    allowInteraction = true,
+                    autoAdvanceOnRoutes = setOf(RushRoutes.IMPORT)
+                ),
                 GuideStep(
                     id = "imp_sources",
                     title = "Choose an Import Source",
@@ -437,6 +466,15 @@ object GuideCatalog {
                     instruction = "When importing an .apkg with categories, RUSH asks whether to include or skip them, and flags duplicate notes safely.",
                     route = RushRoutes.IMPORT,
                     targetId = null
+                ),
+                GuideStep(
+                    id = "exp_from_home",
+                    title = "Tap Export on Home",
+                    instruction = "Back on Home, tap Export whenever you want to save or share decks as archives.",
+                    route = RushRoutes.HOME,
+                    targetId = GuideTargets.HOME_EXPORT_BTN,
+                    allowInteraction = true,
+                    autoAdvanceOnRoutes = setOf(RushRoutes.EXPORT)
                 ),
                 GuideStep(
                     id = "exp_rush",
@@ -459,7 +497,7 @@ object GuideCatalog {
                 GuideStep(
                     id = "drive_connect",
                     title = "Connect Google Drive",
-                    instruction = "Paste your Drive folder link here. RUSH separates rolling auto-sync (RUSH/Sync) from manual backups (RUSH/Backups).",
+                    instruction = "Tap Show Drive to expand this section and paste your Drive folder link. RUSH separates auto-sync (RUSH/Sync) from manual backups (RUSH/Backups).",
                     route = RushRoutes.SETTINGS,
                     targetId = GuideTargets.SETTINGS_DRIVE_CARD,
                     fallbackHint = "Scroll to Google Drive Backup & Sync in Settings to connect your folder."
@@ -475,7 +513,7 @@ object GuideCatalog {
                 GuideStep(
                     id = "drive_restore",
                     title = "Safe Restore & Mass Import",
-                    instruction = "Manual backups never overwrite auto-sync. Choose Merge or Restore & Replace when recovering a snapshot.",
+                    instruction = "Expand Available Backups inside Google Drive to browse snapshots. Manual backups never overwrite auto-sync — choose Merge or Restore & Replace when recovering.",
                     route = RushRoutes.SETTINGS,
                     targetId = GuideTargets.SETTINGS_DRIVE_CARD
                 )

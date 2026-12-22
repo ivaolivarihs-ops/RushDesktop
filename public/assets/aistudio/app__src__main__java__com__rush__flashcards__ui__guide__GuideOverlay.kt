@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.rush.flashcards.ui.theme.LocalRushThemeTokens
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -130,15 +131,47 @@ fun GuideOverlay(
     val scrimColor = Color.Black.copy(alpha = 0.60f)
     val accentColor = MaterialTheme.colorScheme.primary
 
-    // Continuous curved pointer flight state — never snaps across routes.
+    val pointerEdgeGapPx = with(density) { 8.dp.toPx() }
+    val pointerClearancePx = with(density) { 6.dp.toPx() }
+
+    // Compute tooltip vertical placement first so the pointer badge never sits beneath the instruction card.
+    val tooltipEstimatedH = if (tooltipSize.height > 0) {
+        tooltipSize.height.toFloat()
+    } else {
+        with(density) { 210.dp.toPx() }
+    }
+    val tooltipTopY: Float? = remember(spotlightRect, containerSize, tooltipEstimatedH, gapPx, safeTop, safeBottom, isComplete) {
+        if (isComplete || spotlightRect == null || containerSize.height <= 0) {
+            null
+        } else {
+            val spaceBelow = safeBottom - spotlightRect.bottom - gapPx
+            val spaceAbove = spotlightRect.top - safeTop - gapPx
+            val placeBelow = spaceBelow >= tooltipEstimatedH || spaceBelow >= spaceAbove
+            val rawY = if (placeBelow) {
+                spotlightRect.bottom + gapPx
+            } else {
+                spotlightRect.top - tooltipEstimatedH - gapPx
+            }
+            val maxTop = (safeBottom - tooltipEstimatedH).coerceAtLeast(safeTop)
+            rawY.coerceIn(safeTop, maxTop)
+        }
+    }
+    val tooltipPlaceBelow = spotlightRect != null && tooltipTopY != null && tooltipTopY >= spotlightRect.center.y
+
+    val promptKey = remember(guide.id, controller.stepIndex, prompt?.title, prompt?.targetId) {
+        "${guide.id}:${controller.stepIndex}:${prompt?.title.orEmpty()}:${prompt?.targetId.orEmpty()}"
+    }
+
+    // Continuous curved pointer flight state — never snaps across routes or steps.
     val flightProgress = remember { Animatable(1f) }
     var startOffset by remember { mutableStateOf(Offset.Zero) }
     var endOffset by remember { mutableStateOf(Offset.Zero) }
     var arcSign by remember { mutableFloatStateOf(1f) }
     var pointerInitialized by remember(guide.id) { mutableStateOf(false) }
-    var bobDirection by remember { mutableStateOf(Offset(1f, 1f)) }
+    var lastAnimatedPromptKey by remember(guide.id) { mutableStateOf<String?>(null) }
+    var bobDirection by remember { mutableStateOf(Offset(0f, 1f)) }
 
-    // Subtle single expanding ring drawn on pointer arrival or when nudging a required nav step.
+    // Subtle single expanding ring drawn on step arrival or when nudging a required nav step.
     val arrivalRing = remember { Animatable(1f) }
 
     LaunchedEffect(controller.nudgeToken) {
@@ -148,80 +181,94 @@ fun GuideOverlay(
         }
     }
 
-    LaunchedEffect(spotlightRect, prompt?.isWideDrawerTarget, safeLeft, safeTop, safeRight, safeBottom) {
+    LaunchedEffect(
+        spotlightRect,
+        promptKey,
+        tooltipPlaceBelow,
+        safeLeft,
+        safeTop,
+        safeRight,
+        safeBottom
+    ) {
         if (spotlightRect != null && containerSize.width > 0 && containerSize.height > 0) {
-            val isWide = prompt?.isWideDrawerTarget == true ||
-                spotlightRect.width > containerSize.width * 0.62f
+            val isStepTransition = lastAnimatedPromptKey != promptKey
+            val destination = computeCenterAimedPointerOrigin(
+                spotlight = spotlightRect,
+                pointerSizePx = pointerSizePx,
+                edgeGapPx = pointerEdgeGapPx,
+                tooltipPlaceBelow = tooltipPlaceBelow,
+                tooltipTopY = tooltipTopY,
+                tooltipEstimatedH = tooltipEstimatedH,
+                clearancePx = pointerClearancePx,
+                safeLeft = safeLeft,
+                safeTop = safeTop,
+                safeRight = safeRight,
+                safeBottom = safeBottom
+            )
 
-            val targetX: Float
-            val targetY: Float
-            val dirX: Float
-            val dirY: Float
-
-            if (isWide && prompt?.isWideDrawerTarget == true) {
-                // On full-width drawer rows, point cleanly near the label area without leaving the drawer.
-                targetX = (spotlightRect.left + spotlightRect.width * 0.42f)
-                    .coerceIn(safeLeft, (safeRight - pointerSizePx).coerceAtLeast(safeLeft))
-                val spaceBelow = safeBottom - spotlightRect.bottom
-                if (spaceBelow >= pointerSizePx + 6f) {
-                    targetY = (spotlightRect.bottom - pointerSizePx * 0.14f)
-                        .coerceIn(safeTop, (safeBottom - pointerSizePx).coerceAtLeast(safeTop))
-                    dirX = 0.6f
-                    dirY = 1f
-                } else {
-                    targetY = (spotlightRect.top - pointerSizePx * 0.85f)
-                        .coerceIn(safeTop, (safeBottom - pointerSizePx).coerceAtLeast(safeTop))
-                    dirX = 0.6f
-                    dirY = -1f
-                }
+            // Gently pulse outward along the exact target-center axis so the arrow never overlaps element text.
+            val badgeCenter = Offset(
+                destination.x + pointerSizePx * 0.5f,
+                destination.y + pointerSizePx * 0.5f
+            )
+            val outX = badgeCenter.x - spotlightRect.center.x
+            val outY = badgeCenter.y - spotlightRect.center.y
+            val outLen = hypot(outX, outY)
+            bobDirection = if (outLen > 0.5f) {
+                Offset(outX / outLen, outY / outLen)
             } else {
-                val preferBelow = spotlightRect.bottom + pointerSizePx + 6f <= safeBottom
-                val preferRight = spotlightRect.right + pointerSizePx * 0.7f <= safeRight
-                targetX = if (preferRight) {
-                    spotlightRect.right - pointerSizePx * 0.18f
-                } else {
-                    (spotlightRect.left - pointerSizePx * 0.85f).coerceAtLeast(safeLeft)
-                }.coerceIn(safeLeft, (safeRight - pointerSizePx).coerceAtLeast(safeLeft))
-                targetY = if (preferBelow) {
-                    spotlightRect.bottom - pointerSizePx * 0.15f
-                } else {
-                    (spotlightRect.top - pointerSizePx * 0.85f).coerceAtLeast(safeTop)
-                }.coerceIn(safeTop, (safeBottom - pointerSizePx).coerceAtLeast(safeTop))
-                dirX = if (preferRight) 1f else -1f
-                dirY = if (preferBelow) 1f else -1f
+                Offset(0f, 1f)
             }
 
-            bobDirection = Offset(dirX, dirY)
-            val destination = Offset(targetX, targetY)
-
             if (!pointerInitialized) {
-                // Gentle entrance glide from slightly lower-right instead of popping onto the control.
+                val entryDist = with(density) { 52.dp.toPx() }
                 val entryOffset = Offset(
-                    (targetX + with(density) { 48.dp.toPx() }).coerceIn(safeLeft, (safeRight - pointerSizePx).coerceAtLeast(safeLeft)),
-                    (targetY + with(density) { 56.dp.toPx() }).coerceIn(safeTop, (safeBottom - pointerSizePx).coerceAtLeast(safeTop))
+                    (destination.x + bobDirection.x * entryDist)
+                        .coerceIn(safeLeft, (safeRight - pointerSizePx).coerceAtLeast(safeLeft)),
+                    (destination.y + bobDirection.y * entryDist)
+                        .coerceIn(safeTop, (safeBottom - pointerSizePx).coerceAtLeast(safeTop))
                 )
                 startOffset = entryOffset
                 endOffset = destination
                 arcSign = 1f
                 pointerInitialized = true
+                lastAnimatedPromptKey = promptKey
                 flightProgress.snapTo(0f)
                 flightProgress.animateTo(1f, tween(560, easing = NaturalPointerEasing))
             } else {
                 val currentPos = curvedPosition(startOffset, endOffset, flightProgress.value, arcSign)
                 val dist = hypot(destination.x - currentPos.x, destination.y - currentPos.y)
-                if (dist > 2f) {
+                if (dist > 1.5f) {
                     startOffset = currentPos
                     endOffset = destination
-                    arcSign = if (destination.x >= currentPos.x) -1f else 1f
-                    // Distance-aware natural pace (550ms–850ms) so users can follow every movement comfortably.
-                    val durationMs = (550f + dist * 0.28f).roundToInt().coerceIn(550, 850)
+                    arcSign = if (isStepTransition) {
+                        if (destination.x >= currentPos.x) -1f else 1f
+                    } else {
+                        0f // Keep scroll/layout tracking straight and accurate.
+                    }
+                    val durationMs = if (isStepTransition) {
+                        // Distance-aware natural pace (550ms–850ms) between steps.
+                        (550f + dist * 0.28f).roundToInt().coerceIn(550, 850)
+                    } else {
+                        // Responsive smooth tracking when the highlighted element scrolls or resizes.
+                        (180f + dist * 0.35f).roundToInt().coerceIn(180, 380)
+                    }
                     flightProgress.snapTo(0f)
-                    flightProgress.animateTo(1f, tween(durationMs, easing = NaturalPointerEasing))
+                    flightProgress.animateTo(
+                        1f,
+                        tween(
+                            durationMillis = durationMs,
+                            easing = if (isStepTransition) NaturalPointerEasing else FastOutSlowInEasing
+                        )
+                    )
                 }
+                lastAnimatedPromptKey = promptKey
             }
 
-            arrivalRing.snapTo(0f)
-            arrivalRing.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+            if (isStepTransition) {
+                arrivalRing.snapTo(0f)
+                arrivalRing.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+            }
         }
     }
 
@@ -345,6 +392,7 @@ fun GuideOverlay(
                 positionProvider = {
                     curvedPosition(startOffset, endOffset, flightProgress.value, arcSign)
                 },
+                targetCenter = spotlightRect.center,
                 bobDirection = bobDirection,
                 accentColor = accentColor,
                 sizeDp = pointerSizeDp
@@ -352,7 +400,7 @@ fun GuideOverlay(
         }
 
         // Instruction or completion tooltip card constrained inside safeDrawing bounds.
-        val tooltipModifier = if (isComplete || spotlightRect == null || containerSize.height <= 0) {
+        val tooltipModifier = if (isComplete || spotlightRect == null || tooltipTopY == null) {
             Modifier
                 .align(Alignment.Center)
                 .padding(horizontal = 20.dp, vertical = 16.dp)
@@ -360,19 +408,8 @@ fun GuideOverlay(
                 .heightIn(max = safeHeightDp)
                 .fillMaxWidth()
         } else {
-            val spaceBelow = safeBottom - spotlightRect.bottom - gapPx
-            val spaceAbove = spotlightRect.top - safeTop - gapPx
-            val estimatedH = if (tooltipSize.height > 0) tooltipSize.height.toFloat() else with(density) { 210.dp.toPx() }
-            val placeBelow = spaceBelow >= estimatedH || spaceBelow >= spaceAbove
-            val rawY = if (placeBelow) {
-                spotlightRect.bottom + gapPx
-            } else {
-                spotlightRect.top - estimatedH - gapPx
-            }
-            val maxTop = (safeBottom - estimatedH).coerceAtLeast(safeTop)
-            val clampedY = rawY.coerceIn(safeTop, maxTop)
             Modifier
-                .offset { IntOffset(0, clampedY.roundToInt()) }
+                .offset { IntOffset(0, tooltipTopY.roundToInt()) }
                 .padding(horizontal = 16.dp)
                 .widthIn(max = 420.dp)
                 .heightIn(max = safeHeightDp)
@@ -601,6 +638,65 @@ fun GuideOverlay(
     }
 }
 
+private fun computeCenterAimedPointerOrigin(
+    spotlight: Rect,
+    pointerSizePx: Float,
+    edgeGapPx: Float,
+    tooltipPlaceBelow: Boolean,
+    tooltipTopY: Float?,
+    tooltipEstimatedH: Float,
+    clearancePx: Float,
+    safeLeft: Float,
+    safeTop: Float,
+    safeRight: Float,
+    safeBottom: Float
+): Offset {
+    val maxLeft = (safeRight - pointerSizePx).coerceAtLeast(safeLeft)
+    val maxTop = (safeBottom - pointerSizePx).coerceAtLeast(safeTop)
+    val centeredX = (spotlight.center.x - pointerSizePx * 0.5f).coerceIn(safeLeft, maxLeft)
+    val centeredY = (spotlight.center.y - pointerSizePx * 0.5f).coerceIn(safeTop, maxTop)
+
+    val topCandidate = Offset(centeredX, spotlight.top - pointerSizePx - edgeGapPx)
+    val bottomCandidate = Offset(centeredX, spotlight.bottom + edgeGapPx)
+    val rightCandidate = Offset(spotlight.right + edgeGapPx, centeredY)
+    val leftCandidate = Offset(spotlight.left - pointerSizePx - edgeGapPx, centeredY)
+
+    // Prefer placing the pointer directly across from the tooltip so the arrow aims dead-center without covering text.
+    val ordered = if (tooltipPlaceBelow) {
+        listOf(topCandidate, rightCandidate, leftCandidate, bottomCandidate)
+    } else {
+        listOf(bottomCandidate, rightCandidate, leftCandidate, topCandidate)
+    }
+
+    fun insideSafe(origin: Offset): Boolean =
+        origin.x >= safeLeft && origin.x <= maxLeft && origin.y >= safeTop && origin.y <= maxTop
+
+    fun clearsTooltip(origin: Offset): Boolean {
+        val tTop = tooltipTopY ?: return true
+        val tBottom = tTop + tooltipEstimatedH
+        val pTop = origin.y
+        val pBottom = origin.y + pointerSizePx
+        return pBottom + clearancePx <= tTop || pTop - clearancePx >= tBottom
+    }
+
+    // 1. Inside safe viewport AND clear of tooltip card
+    ordered.firstOrNull { insideSafe(it) && clearsTooltip(it) }?.let { return it }
+    // 2. Inside safe viewport (for very tight cards/screens)
+    ordered.firstOrNull { insideSafe(it) }?.let { return it }
+    // 3. Fallback: clamped outside the primary corner facing away from screen edge
+    val cornerX = if (spotlight.right + pointerSizePx * 0.8f <= safeRight) {
+        spotlight.right - pointerSizePx * 0.1f
+    } else {
+        spotlight.left - pointerSizePx * 0.9f
+    }
+    val cornerY = if (tooltipPlaceBelow) {
+        spotlight.top - pointerSizePx * 0.9f
+    } else {
+        spotlight.bottom - pointerSizePx * 0.1f
+    }
+    return Offset(cornerX.coerceIn(safeLeft, maxLeft), cornerY.coerceIn(safeTop, maxTop))
+}
+
 private fun curvedPosition(start: Offset, end: Offset, t: Float, arcSign: Float): Offset {
     val clamped = t.coerceIn(0f, 1f)
     val dx = end.x - start.x
@@ -608,7 +704,7 @@ private fun curvedPosition(start: Offset, end: Offset, t: Float, arcSign: Float)
     val dist = hypot(dx, dy)
     val baseX = start.x + dx * clamped
     val baseY = start.y + dy * clamped
-    if (dist < 1f) return Offset(baseX, baseY)
+    if (dist < 1f || arcSign == 0f) return Offset(baseX, baseY)
     val arcHeight = (dist * 0.14f).coerceAtMost(48f)
     val bump = sin(clamped * PI).toFloat() * arcHeight * arcSign
     val nx = -dy / dist
@@ -619,10 +715,13 @@ private fun curvedPosition(start: Offset, end: Offset, t: Float, arcSign: Float)
 @Composable
 private fun GuidePointerBadge(
     positionProvider: () -> Offset,
+    targetCenter: Offset,
     bobDirection: Offset,
     accentColor: Color,
     sizeDp: Dp
 ) {
+    val density = LocalDensity.current
+    val halfSizePx = with(density) { sizeDp.toPx() * 0.5f }
     val pulseTransition = rememberInfiniteTransition(label = "guide_pointer_pulse")
     val pulseAmount by pulseTransition.animateFloat(
         initialValue = 0f,
@@ -643,7 +742,14 @@ private fun GuidePointerBadge(
                     (base.y + bobDirection.y * pulseAmount).roundToInt()
                 )
             }
-            .graphicsLayer { rotationZ = -90f }
+            .graphicsLayer {
+                // Aim the NearMe arrow (native top-right, -45 deg) directly toward the target box center.
+                val base = positionProvider()
+                val badgeCenterX = base.x + bobDirection.x * pulseAmount + halfSizePx
+                val badgeCenterY = base.y + bobDirection.y * pulseAmount + halfSizePx
+                val angleDeg = (atan2(targetCenter.y - badgeCenterY, targetCenter.x - badgeCenterX) * (180.0 / PI)).toFloat()
+                rotationZ = angleDeg + 45f
+            }
             .size(sizeDp)
             .clip(CircleShape)
             .background(accentColor)
