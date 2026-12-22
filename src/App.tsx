@@ -4,11 +4,13 @@ import {
   BarChart3,
   Clock,
   Cloud,
+  CloudOff,
   Download,
   FolderTree,
   Home,
   LayoutGrid,
   Redo2,
+  RefreshCw,
   Search,
   Settings,
   Star,
@@ -69,6 +71,11 @@ import {
 } from './utils/syncEngine';
 import { DeckDetailView } from './components/DeckDetailView';
 import { DeckNotesView } from './components/DeckNotesView';
+import {
+  collectDescendantDeckIds,
+  DestinationPickerModal,
+  resolveUniqueDeckTitle,
+} from './components/DestinationPickerModal';
 import { DiagnosticView } from './components/DiagnosticView';
 import { ExportView, ImportView } from './components/ExportImportViews';
 import {
@@ -101,7 +108,26 @@ export default function App() {
   const [showCreateDeck, setShowCreateDeck] = useState(false);
   const [newDeckTitle, setNewDeckTitle] = useState('');
   const [newDeckDesc, setNewDeckDesc] = useState('');
-  const [newDeckCatId, setNewDeckCatId] = useState('');
+  const [newDeckProgramId, setNewDeckProgramId] = useState('');
+  const [newDeckCourseId, setNewDeckCourseId] = useState('');
+
+  // Multi-selection, clipboard-based move workflow, and bulk confirmation dialogs
+  const [selectedDeckIds, setSelectedDeckIds] = useState<string[]>([]);
+  const [selectedCardIds, setSelectedCardIds] = useState<string[]>([]);
+  const [clipboard, setClipboard] = useState<{
+    kind: 'decks' | 'cards';
+    ids: string[];
+    sourceDeckId?: string;
+  } | null>(null);
+  const [moveDialog, setMoveDialog] = useState<{
+    kind: 'decks' | 'cards';
+    ids: string[];
+    fromClipboard?: boolean;
+  } | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<{
+    kind: 'decks' | 'cards';
+    ids: string[];
+  } | null>(null);
 
   // Action-based Undo / Redo command history (never reverts unrelated review logs or sync state)
   const historyRef = useRef<ActionHistoryState>(createActionHistoryState());
@@ -131,6 +157,12 @@ export default function App() {
     const t = setTimeout(() => setToast(null), 3200);
     return () => clearTimeout(t);
   }, [toast]);
+
+  // Clear card selection whenever navigating to a different deck or leaving deck detail view
+  const activeDeckRouteId = route.name === 'deck' ? route.deckId : null;
+  useEffect(() => {
+    setSelectedCardIds([]);
+  }, [activeDeckRouteId]);
 
   const updateSyncMeta = useCallback((updater: (prev: PersistedSyncMetadata) => PersistedSyncMetadata) => {
     setSyncMeta((prev) => {
@@ -294,11 +326,27 @@ export default function App() {
       const isEditingText =
         target instanceof HTMLInputElement ||
         target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
         (target instanceof HTMLElement && target.isContentEditable);
 
       const mod = e.ctrlKey || e.metaKey;
-      if (e.key === 'Escape' && showCreateDeck) {
-        setShowCreateDeck(false);
+      if (e.key === 'Escape') {
+        if (moveDialog) {
+          setMoveDialog(null);
+          return;
+        }
+        if (deleteConfirm) {
+          setDeleteConfirm(null);
+          return;
+        }
+        if (showCreateDeck) {
+          setShowCreateDeck(false);
+          return;
+        }
+        if (!isEditingText && (selectedDeckIds.length > 0 || selectedCardIds.length > 0)) {
+          setSelectedDeckIds([]);
+          setSelectedCardIds([]);
+        }
         return;
       }
       if (!mod) return;
@@ -324,11 +372,37 @@ export default function App() {
       } else if ((lower === 'y' || (lower === 'z' && e.shiftKey)) && !isEditingText) {
         e.preventDefault();
         handleRedo();
+      } else if (lower === 'c' && !isEditingText) {
+        const hasTextSelection = Boolean(window.getSelection()?.toString().trim());
+        if (hasTextSelection) return;
+        if ((route.name === 'home' || route.name === 'all_decks') && selectedDeckIds.length > 0) {
+          e.preventDefault();
+          setClipboard({ kind: 'decks', ids: selectedDeckIds });
+          notify(`Copied ${selectedDeckIds.length} deck${selectedDeckIds.length === 1 ? '' : 's'} — press Ctrl+V to move.`);
+        } else if (route.name === 'deck' && selectedCardIds.length > 0) {
+          e.preventDefault();
+          setClipboard({ kind: 'cards', ids: selectedCardIds, sourceDeckId: route.deckId });
+          notify(`Copied ${selectedCardIds.length} card${selectedCardIds.length === 1 ? '' : 's'} — press Ctrl+V to move.`);
+        }
+      } else if (lower === 'v' && !isEditingText && clipboard && clipboard.ids.length > 0) {
+        e.preventDefault();
+        setMoveDialog({ kind: clipboard.kind, ids: clipboard.ids, fromClipboard: true });
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleRedo, handleUndo, showCreateDeck]);
+  }, [
+    clipboard,
+    deleteConfirm,
+    handleRedo,
+    handleUndo,
+    moveDialog,
+    notify,
+    route,
+    selectedCardIds,
+    selectedDeckIds,
+    showCreateDeck,
+  ]);
 
   // Remind user when returning online with pending offline mutations
   useEffect(() => {
@@ -401,7 +475,10 @@ export default function App() {
       id: createUuid(),
       title: newDeckTitle.trim(),
       description: newDeckDesc.trim(),
-      categoryId: newDeckCatId || null,
+      categoryId: newDeckCourseId || newDeckProgramId || null,
+      programCategoryId: newDeckProgramId || null,
+      courseCategoryId: newDeckCourseId || null,
+      topicCategoryId: null,
       parentDeckId: null,
       isMainDeck: true,
       coverIcon: 'style',
@@ -419,7 +496,8 @@ export default function App() {
     executeUndoableAction({ kind: 'deck_add', label: `Create deck "${deck.title}"`, deck });
     setNewDeckTitle('');
     setNewDeckDesc('');
-    setNewDeckCatId('');
+    setNewDeckProgramId('');
+    setNewDeckCourseId('');
     setShowCreateDeck(false);
     setRoute({ name: 'deck', deckId: deck.id });
     notify(`Created "${deck.title}"`);
@@ -623,6 +701,238 @@ export default function App() {
     notify(`Moved card to "${targetDeck.title}"`);
   };
 
+  const handleCopyDecks = useCallback(
+    (ids: string[]) => {
+      if (ids.length === 0) return;
+      setClipboard({ kind: 'decks', ids });
+      notify(`Copied ${ids.length} deck${ids.length === 1 ? '' : 's'} — press Ctrl+V or click Paste Move.`);
+    },
+    [notify],
+  );
+
+  const handleCopyCards = useCallback(
+    (ids: string[], sourceDeckId: string) => {
+      if (ids.length === 0) return;
+      setClipboard({ kind: 'cards', ids, sourceDeckId });
+      notify(`Copied ${ids.length} card${ids.length === 1 ? '' : 's'} — press Ctrl+V or click Paste Move.`);
+    },
+    [notify],
+  );
+
+  const executeBulkMoveDecks = useCallback(
+    (deckIds: string[], targetParentDeckId: string | null, fromClipboard?: boolean) => {
+      const current = collectionRef.current;
+      if (!current) return;
+      const activeDecks = current.decks.filter((d) => d.deletedAt == null);
+      const selectedSet = new Set(deckIds);
+
+      // Block moving any deck into itself or any of its descendants
+      const blocked = new Set<string>();
+      for (const id of selectedSet) {
+        for (const descId of collectDescendantDeckIds(id, activeDecks)) {
+          blocked.add(descId);
+        }
+      }
+      if (targetParentDeckId !== null && blocked.has(targetParentDeckId)) {
+        notify('Cannot move a deck into itself or one of its subdecks.');
+        return;
+      }
+
+      const targetParent = targetParentDeckId
+        ? activeDecks.find((d) => d.id === targetParentDeckId) ?? null
+        : null;
+
+      // Only move top-most selected decks so nested selected subdecks stay intact inside their parent
+      const deckById = new Map(activeDecks.map((d) => [d.id, d]));
+      const rootsToMove = activeDecks.filter((d) => {
+        if (!selectedSet.has(d.id)) return false;
+        let cursor = d.parentDeckId;
+        const visited = new Set<string>([d.id]);
+        while (cursor && !visited.has(cursor)) {
+          visited.add(cursor);
+          if (selectedSet.has(cursor)) return false;
+          cursor = deckById.get(cursor)?.parentDeckId ?? null;
+        }
+        return true;
+      });
+
+      if (rootsToMove.length === 0) return;
+
+      const siblingTitlesLower = new Set(
+        activeDecks
+          .filter(
+            (d) =>
+              (d.parentDeckId ?? null) === (targetParentDeckId ?? null) &&
+              !selectedSet.has(d.id),
+          )
+          .map((d) => d.title.trim().toLowerCase()),
+      );
+
+      const now = Date.now();
+      const changes = rootsToMove
+        .filter((d) => (d.parentDeckId ?? null) !== (targetParentDeckId ?? null))
+        .map((d) => {
+          const nextTitle = resolveUniqueDeckTitle(d.title, targetParentDeckId, siblingTitlesLower);
+          siblingTitlesLower.add(nextTitle.toLowerCase());
+          return {
+            id: d.id,
+            beforeParentDeckId: d.parentDeckId ?? null,
+            afterParentDeckId: targetParentDeckId,
+            beforeIsMainDeck: d.isMainDeck,
+            afterIsMainDeck: targetParentDeckId === null,
+            beforeTitle: d.title,
+            afterTitle: nextTitle,
+            beforeProgramCategoryId: d.programCategoryId ?? null,
+            afterProgramCategoryId: d.programCategoryId ?? targetParent?.programCategoryId ?? null,
+            beforeCourseCategoryId: d.courseCategoryId ?? null,
+            afterCourseCategoryId: d.courseCategoryId ?? targetParent?.courseCategoryId ?? null,
+            beforeCategoryId: d.categoryId ?? null,
+            afterCategoryId: d.categoryId ?? targetParent?.categoryId ?? null,
+            beforeUpdatedAt: d.updatedAt,
+            afterUpdatedAt: now,
+          };
+        });
+
+      if (changes.length === 0) {
+        notify('Selected decks are already in that destination.');
+        setMoveDialog(null);
+        return;
+      }
+
+      const destLabel = targetParent ? `"${targetParent.title}"` : 'Top Level';
+      executeUndoableAction({
+        kind: 'deck_bulk_move',
+        label: `Move ${changes.length} deck${changes.length === 1 ? '' : 's'} to ${destLabel}`,
+        changes,
+      });
+
+      if (fromClipboard) setClipboard(null);
+      setSelectedDeckIds([]);
+      setMoveDialog(null);
+      notify(`Moved ${changes.length} deck${changes.length === 1 ? '' : 's'} to ${destLabel}.`);
+    },
+    [executeUndoableAction, notify],
+  );
+
+  const executeBulkMoveCards = useCallback(
+    (cardIds: string[], targetDeckId: string, fromClipboard?: boolean) => {
+      const current = collectionRef.current;
+      if (!current) return;
+      const targetDeck = current.decks.find((d) => d.deletedAt == null && d.id === targetDeckId);
+      if (!targetDeck) return;
+      const idSet = new Set(cardIds);
+      const now = Date.now();
+      const changes = current.cards
+        .filter((c) => c.deletedAt == null && idSet.has(c.id) && c.deckId !== targetDeckId)
+        .map((c) => ({
+          id: c.id,
+          fromDeckId: c.deckId,
+          toDeckId: targetDeckId,
+          beforeUpdatedAt: c.updatedAt,
+          afterUpdatedAt: now,
+        }));
+
+      if (changes.length === 0) {
+        notify('Selected cards are already in that deck.');
+        setMoveDialog(null);
+        return;
+      }
+
+      executeUndoableAction({
+        kind: 'card_bulk_move',
+        label: `Move ${changes.length} card${changes.length === 1 ? '' : 's'} to "${targetDeck.title}"`,
+        changes,
+      });
+
+      if (fromClipboard) setClipboard(null);
+      setSelectedCardIds([]);
+      setMoveDialog(null);
+      notify(`Moved ${changes.length} card${changes.length === 1 ? '' : 's'} to "${targetDeck.title}".`);
+    },
+    [executeUndoableAction, notify],
+  );
+
+  const executeBulkDeleteDecks = useCallback(
+    (deckIds: string[]) => {
+      const current = collectionRef.current;
+      if (!current) return;
+      const activeDecks = current.decks.filter((d) => d.deletedAt == null);
+      const allAffectedIds = new Set<string>();
+      for (const id of deckIds) {
+        for (const descId of collectDescendantDeckIds(id, activeDecks)) {
+          allAffectedIds.add(descId);
+        }
+      }
+      const now = Date.now();
+      const changes = activeDecks
+        .filter((d) => allAffectedIds.has(d.id))
+        .map((d) => ({
+          id: d.id,
+          beforeDeletedAt: d.deletedAt ?? null,
+          afterDeletedAt: now,
+          beforeUpdatedAt: d.updatedAt,
+          afterUpdatedAt: now,
+        }));
+
+      if (changes.length === 0) {
+        setDeleteConfirm(null);
+        return;
+      }
+
+      executeUndoableAction({
+        kind: 'deck_bulk_soft_delete',
+        label: `Delete ${changes.length} deck${changes.length === 1 ? '' : 's'}`,
+        changes,
+      });
+
+      setSelectedDeckIds([]);
+      setClipboard((prev) =>
+        prev?.kind === 'decks' ? null : prev,
+      );
+      setDeleteConfirm(null);
+      if (route.name === 'deck' && allAffectedIds.has(route.deckId)) {
+        setRoute({ name: 'home' });
+      }
+      notify(`Moved ${changes.length} deck${changes.length === 1 ? '' : 's'} to Trash.`);
+    },
+    [executeUndoableAction, notify, route],
+  );
+
+  const executeBulkDeleteCards = useCallback(
+    (cardIds: string[]) => {
+      const current = collectionRef.current;
+      if (!current) return;
+      const idSet = new Set(cardIds);
+      const now = Date.now();
+      const changes = current.cards
+        .filter((c) => c.deletedAt == null && idSet.has(c.id))
+        .map((c) => ({
+          id: c.id,
+          beforeDeletedAt: c.deletedAt ?? null,
+          afterDeletedAt: now,
+          beforeUpdatedAt: c.updatedAt,
+          afterUpdatedAt: now,
+        }));
+
+      if (changes.length === 0) {
+        setDeleteConfirm(null);
+        return;
+      }
+
+      executeUndoableAction({
+        kind: 'card_bulk_soft_delete',
+        label: `Delete ${changes.length} card${changes.length === 1 ? '' : 's'}`,
+        changes,
+      });
+
+      setSelectedCardIds([]);
+      setClipboard((prev) => (prev?.kind === 'cards' ? null : prev));
+      setDeleteConfirm(null);
+      notify(`Moved ${changes.length} card${changes.length === 1 ? '' : 's'} to Trash.`);
+    },
+    [executeUndoableAction, notify],
+  );
+
   const finalizeConflictResolution = async (choices: Record<string, SyncResolutionChoice>) => {
     if (!pendingConflict) return;
     const { result, onAfterResolve } = pendingConflict;
@@ -716,13 +1026,27 @@ export default function App() {
       return (
         <AllDecksView
           collection={collection}
+          selectedDeckIds={selectedDeckIds}
+          onSelectDeckIds={setSelectedDeckIds}
+          clipboardDeckCount={clipboard?.kind === 'decks' ? clipboard.ids.length : 0}
+          onCopyDecks={handleCopyDecks}
+          onRequestPasteDecks={() => {
+            if (clipboard?.kind === 'decks' && clipboard.ids.length > 0) {
+              setMoveDialog({ kind: 'decks', ids: clipboard.ids, fromClipboard: true });
+            }
+          }}
+          onRequestMoveDecks={(ids) => setMoveDialog({ kind: 'decks', ids })}
+          onRequestDeleteDecks={(ids) => setDeleteConfirm({ kind: 'decks', ids })}
           onOpenDeck={(id) => setRoute({ name: 'deck', deckId: id })}
           onOpenDeckNotes={(id) => setRoute({ name: 'notes', deckId: id })}
+          onStartStudy={(deckId, mode, filter, cramFilter) =>
+            setRoute({ name: 'review', deckId, mode, filter, cramFilter })
+          }
           onCreateDeck={() => setShowCreateDeck(true)}
           onTogglePin={handleTogglePinDeck}
           onToggleFavorite={handleToggleFavoriteDeck}
           onToggleArchive={handleToggleArchiveDeck}
-          onDeleteDeck={handleDeleteDeckToTrash}
+          onDeleteDeck={(id) => setDeleteConfirm({ kind: 'decks', ids: [id] })}
         />
       );
     }
@@ -826,6 +1150,30 @@ export default function App() {
             });
             notify('Note restored');
           }}
+          onRestoreItems={(items) => {
+            if (items.length === 0) return;
+            const deckIds = new Set(items.filter((i) => i.kind === 'deck').map((i) => i.id));
+            const cardIds = new Set(items.filter((i) => i.kind === 'card').map((i) => i.id));
+            const noteIds = new Set(items.filter((i) => i.kind === 'note').map((i) => i.id));
+            const catIds = new Set(items.filter((i) => i.kind === 'category').map((i) => i.id));
+            const ts = Date.now();
+            commit((prev) => ({
+              ...prev,
+              decks: prev.decks.map((d) =>
+                deckIds.has(d.id) ? { ...d, deletedAt: null, updatedAt: ts } : d,
+              ),
+              cards: prev.cards.map((c) =>
+                cardIds.has(c.id) ? { ...c, deletedAt: null, updatedAt: ts } : c,
+              ),
+              deckNotes: prev.deckNotes.map((n) =>
+                noteIds.has(n.id) ? { ...n, deletedAt: null, updatedAt: ts } : n,
+              ),
+              categories: prev.categories.map((cat) =>
+                catIds.has(cat.id) ? { ...cat, deletedAt: null, updatedAt: ts } : cat,
+              ),
+            }));
+            notify(`Recovered ${items.length} item${items.length === 1 ? '' : 's'}`);
+          }}
           onPurgeDeck={(id) => {
             commit((prev) => ({
               ...prev,
@@ -856,6 +1204,21 @@ export default function App() {
             }));
             notify('Note permanently deleted');
           }}
+          onPurgeItems={(items) => {
+            if (items.length === 0) return;
+            const deckIds = new Set(items.filter((i) => i.kind === 'deck').map((i) => i.id));
+            const cardIds = new Set(items.filter((i) => i.kind === 'card').map((i) => i.id));
+            const noteIds = new Set(items.filter((i) => i.kind === 'note').map((i) => i.id));
+            const catIds = new Set(items.filter((i) => i.kind === 'category').map((i) => i.id));
+            commit((prev) => ({
+              ...prev,
+              decks: prev.decks.filter((d) => !deckIds.has(d.id)),
+              cards: prev.cards.filter((c) => !cardIds.has(c.id) && !deckIds.has(c.deckId)),
+              deckNotes: prev.deckNotes.filter((n) => !noteIds.has(n.id) && !deckIds.has(n.deckId)),
+              categories: prev.categories.filter((cat) => !catIds.has(cat.id)),
+            }));
+            notify(`Permanently deleted ${items.length} item${items.length === 1 ? '' : 's'}`);
+          }}
           onEmptyTrash={() => {
             commit((prev) => ({
               ...prev,
@@ -876,23 +1239,67 @@ export default function App() {
         return (
           <HomeView
             collection={collection}
-            syncState={syncState}
-            lastSyncedAt={syncMeta.lastSyncedAt}
+            selectedDeckIds={selectedDeckIds}
+            onSelectDeckIds={setSelectedDeckIds}
+            clipboardDeckCount={clipboard?.kind === 'decks' ? clipboard.ids.length : 0}
+            onCopyDecks={handleCopyDecks}
+            onRequestPasteDecks={() => {
+              if (clipboard?.kind === 'decks' && clipboard.ids.length > 0) {
+                setMoveDialog({ kind: 'decks', ids: clipboard.ids, fromClipboard: true });
+              }
+            }}
+            onRequestMoveDecks={(ids) => setMoveDialog({ kind: 'decks', ids })}
+            onRequestDeleteDecks={(ids) => setDeleteConfirm({ kind: 'decks', ids })}
+            onToggleFavoriteDeck={handleToggleFavoriteDeck}
+            onTogglePinDeck={handleTogglePinDeck}
+            onToggleArchiveDeck={handleToggleArchiveDeck}
             onOpenDeck={(id) => setRoute({ name: 'deck', deckId: id })}
             onOpenDeckNotes={(id) => setRoute({ name: 'notes', deckId: id })}
+            onStartStudy={(deckId, mode, filter, cramFilter) =>
+              setRoute({ name: 'review', deckId, mode, filter, cramFilter })
+            }
             onCreateDeck={() => setShowCreateDeck(true)}
             onNavigate={(dest) => setRoute({ name: dest } as Route)}
           />
         );
       }
+      const noteCountsByDeck = new Map<string, number>();
+      for (const n of collection.deckNotes) {
+        if (n.deletedAt) continue;
+        noteCountsByDeck.set(n.deckId, (noteCountsByDeck.get(n.deckId) ?? 0) + 1);
+      }
       return (
         <DeckDetailView
           deck={deck}
           allDecks={collection.decks}
+          allCards={collection.cards}
+          allNoteCountsByDeck={noteCountsByDeck}
           cards={collection.cards.filter((c) => !c.deletedAt && c.deckId === deck.id)}
-          noteCount={collection.deckNotes.filter((n) => !n.deletedAt && n.deckId === deck.id).length}
+          noteCount={noteCountsByDeck.get(deck.id) ?? 0}
           categories={collection.categories}
-          onBack={() => setRoute({ name: 'home' })}
+          selectedCardIds={selectedCardIds}
+          onSelectCardIds={setSelectedCardIds}
+          clipboardCardCount={clipboard?.kind === 'cards' ? clipboard.ids.length : 0}
+          onCopyCards={(ids) => handleCopyCards(ids, deck.id)}
+          onRequestPasteCards={() => {
+            if (clipboard?.kind === 'cards' && clipboard.ids.length > 0) {
+              setMoveDialog({ kind: 'cards', ids: clipboard.ids, fromClipboard: true });
+            }
+          }}
+          onRequestMoveCards={(ids) => setMoveDialog({ kind: 'cards', ids })}
+          onRequestDeleteCards={(ids) => setDeleteConfirm({ kind: 'cards', ids })}
+          onOpenSubdeck={(subId) => setRoute({ name: 'deck', deckId: subId })}
+          onOpenSubdeckNotes={(subId) => setRoute({ name: 'notes', deckId: subId })}
+          onStartSubdeckStudy={(subId, mode, filter, cramFilter) =>
+            setRoute({ name: 'review', deckId: subId, mode, filter, cramFilter })
+          }
+          onToggleFavoriteSubdeck={handleToggleFavoriteDeck}
+          onTogglePinSubdeck={handleTogglePinDeck}
+          onToggleArchiveSubdeck={handleToggleArchiveDeck}
+          onCopySubdeck={(subId) => handleCopyDecks([subId])}
+          onRequestMoveSubdeck={(subId) => setMoveDialog({ kind: 'decks', ids: [subId] })}
+          onRequestDeleteSubdeck={(subId) => setDeleteConfirm({ kind: 'decks', ids: [subId] })}
+          onBack={() => setRoute(deck.parentDeckId ? { name: 'deck', deckId: deck.parentDeckId } : { name: 'home' })}
           onOpenNotes={() => setRoute({ name: 'notes', deckId: deck.id })}
           onExportDeck={() => setRoute({ name: 'export', preselectedDeckId: deck.id })}
           onStartStudy={(mode, filter, cramFilter) =>
@@ -1130,10 +1537,25 @@ export default function App() {
     return (
       <HomeView
         collection={collection}
-        syncState={syncState}
-        lastSyncedAt={syncMeta.lastSyncedAt}
+        selectedDeckIds={selectedDeckIds}
+        onSelectDeckIds={setSelectedDeckIds}
+        clipboardDeckCount={clipboard?.kind === 'decks' ? clipboard.ids.length : 0}
+        onCopyDecks={handleCopyDecks}
+        onRequestPasteDecks={() => {
+          if (clipboard?.kind === 'decks' && clipboard.ids.length > 0) {
+            setMoveDialog({ kind: 'decks', ids: clipboard.ids, fromClipboard: true });
+          }
+        }}
+        onRequestMoveDecks={(ids) => setMoveDialog({ kind: 'decks', ids })}
+        onRequestDeleteDecks={(ids) => setDeleteConfirm({ kind: 'decks', ids })}
+        onToggleFavoriteDeck={handleToggleFavoriteDeck}
+        onTogglePinDeck={handleTogglePinDeck}
+        onToggleArchiveDeck={handleToggleArchiveDeck}
         onOpenDeck={(id) => setRoute({ name: 'deck', deckId: id })}
         onOpenDeckNotes={(id) => setRoute({ name: 'notes', deckId: id })}
+        onStartStudy={(deckId, mode, filter, cramFilter) =>
+          setRoute({ name: 'review', deckId, mode, filter, cramFilter })
+        }
         onCreateDeck={() => setShowCreateDeck(true)}
         onNavigate={(dest) => setRoute({ name: dest } as Route)}
       />
@@ -1257,39 +1679,93 @@ export default function App() {
       {/* Main content */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Upper editing toolbar with Undo/Redo controls on library/editing routes */}
-        {route.name !== 'review' && (
-          <header
-            className="h-11 border-b px-4 sm:px-6 flex items-center justify-end gap-2 sticky top-0 z-20 rush-sidebar"
-            style={{ borderColor: 'var(--rush-border)' }}
-          >
-            <div className="inline-flex items-center gap-1">
-              <button
-                type="button"
-                disabled={historyMeta.pastCount === 0}
-                onClick={handleUndo}
-                title={historyMeta.nextUndoLabel ? `Undo: ${historyMeta.nextUndoLabel} (Ctrl+Z)` : 'Undo (Ctrl+Z)'}
-                aria-label="Undo last action"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium disabled:opacity-35 hover:opacity-85 transition-opacity"
-                style={{ backgroundColor: 'var(--rush-surface-2)' }}
-              >
-                <Undo2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Undo</span>
-              </button>
-              <button
-                type="button"
-                disabled={historyMeta.futureCount === 0}
-                onClick={handleRedo}
-                title={historyMeta.nextRedoLabel ? `Redo: ${historyMeta.nextRedoLabel} (Ctrl+Y)` : 'Redo (Ctrl+Y)'}
-                aria-label="Redo last undone action"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium disabled:opacity-35 hover:opacity-85 transition-opacity"
-                style={{ backgroundColor: 'var(--rush-surface-2)' }}
-              >
-                <Redo2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Redo</span>
-              </button>
-            </div>
-          </header>
-        )}
+        {route.name !== 'review' && (() => {
+          const lastSyncLabel = syncMeta.lastSyncedAt
+            ? ` · Last synced ${new Date(syncMeta.lastSyncedAt).toLocaleString()}`
+            : '';
+          const syncTooltip =
+            syncState === 'SYNCING'
+              ? 'Syncing with Google Drive...'
+              : syncState === 'ERROR'
+                ? `Sync error — click to open Sync & Backup${lastSyncLabel}`
+                : syncState === 'CONFLICT'
+                  ? `Sync conflict — click to resolve${lastSyncLabel}`
+                  : syncState === 'PENDING'
+                    ? `Pending local changes — click to sync${lastSyncLabel}`
+                    : syncState === 'SYNCED'
+                      ? `Synced${lastSyncLabel}`
+                      : 'Saved locally — click to open Sync & Backup';
+
+          return (
+            <header
+              className="h-11 border-b px-4 sm:px-6 flex items-center justify-end gap-2 sticky top-0 z-20 rush-sidebar"
+              style={{ borderColor: 'var(--rush-border)' }}
+            >
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={historyMeta.pastCount === 0}
+                  onClick={handleUndo}
+                  title={historyMeta.nextUndoLabel ? `Undo: ${historyMeta.nextUndoLabel} (Ctrl+Z)` : 'Undo (Ctrl+Z)'}
+                  aria-label="Undo last action"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium disabled:opacity-35 hover:opacity-85 transition-opacity"
+                  style={{ backgroundColor: 'var(--rush-surface-2)' }}
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Undo</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={historyMeta.futureCount === 0}
+                  onClick={handleRedo}
+                  title={historyMeta.nextRedoLabel ? `Redo: ${historyMeta.nextRedoLabel} (Ctrl+Y)` : 'Redo (Ctrl+Y)'}
+                  aria-label="Redo last undone action"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium disabled:opacity-35 hover:opacity-85 transition-opacity"
+                  style={{ backgroundColor: 'var(--rush-surface-2)' }}
+                >
+                  <Redo2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Redo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRoute({ name: 'sync' })}
+                  title={syncTooltip}
+                  aria-label={syncTooltip}
+                  data-testid="header-sync-button"
+                  className="relative p-1.5 hover:opacity-75 transition-opacity inline-flex items-center justify-center"
+                >
+                  {syncState === 'SYNCING' ? (
+                    <RefreshCw className="w-4 h-4 animate-spin" style={{ color: 'var(--rush-primary)' }} />
+                  ) : syncState === 'ERROR' ? (
+                    <CloudOff className="w-4 h-4 text-red-500" />
+                  ) : (
+                    <Cloud
+                      className="w-4 h-4"
+                      style={{
+                        color:
+                          syncState === 'CONFLICT'
+                            ? '#f59e0b'
+                            : syncState === 'SYNCED'
+                              ? '#16a34a'
+                              : 'var(--rush-on-surface)',
+                      }}
+                    />
+                  )}
+                  {(syncState === 'PENDING' || syncState === 'CONFLICT' || syncState === 'SYNCED') && (
+                    <span
+                      aria-hidden="true"
+                      className="w-1.5 h-1.5 rounded-full absolute top-1 right-1"
+                      style={{
+                        backgroundColor:
+                          syncState === 'SYNCED' ? '#16a34a' : '#f59e0b',
+                      }}
+                    />
+                  )}
+                </button>
+              </div>
+            </header>
+          );
+        })()}
         <main className="flex-1 min-w-0">{renderMain()}</main>
 
         {/* Mobile bottom nav */}
@@ -1316,80 +1792,254 @@ export default function App() {
       </div>
 
       {/* Create Deck modal */}
-      {showCreateDeck && (
-        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
-          <form onSubmit={handleCreateDeckSubmit} className="w-full max-w-md rounded-2xl p-6 space-y-4 rush-card">
-            <h2 className="text-lg font-bold">Create Deck</h2>
-            <div>
-              <label htmlFor="deck-title-input" className="block text-xs font-medium mb-1" style={{ color: 'var(--rush-on-muted)' }}>
-                Title
-              </label>
-              <input
-                id="deck-title-input"
-                type="text"
-                required
-                value={newDeckTitle}
-                onChange={(e) => setNewDeckTitle(e.target.value)}
-                placeholder="e.g., Pharmacology"
-                autoFocus
-                className="w-full px-3.5 py-2.5 rounded-xl border bg-transparent text-sm outline-none"
-                style={{ borderColor: 'var(--rush-border)' }}
-              />
+      {showCreateDeck && (() => {
+        const activeCats = collection.categories.filter((c) => !c.deletedAt);
+        const programs = activeCats.filter((c) => c.level === 'PROGRAM');
+        const programIds = new Set(programs.map((p) => p.id));
+        const allCourses = activeCats.filter((c) => c.level === 'COURSE');
+        const visibleCourses = newDeckProgramId
+          ? allCourses.filter((c) => !c.parentCategoryId || c.parentCategoryId === newDeckProgramId)
+          : allCourses;
+
+        return (
+          <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setShowCreateDeck(false)}>
+            <form
+              onClick={(e) => e.stopPropagation()}
+              onSubmit={handleCreateDeckSubmit}
+              className="w-full max-w-md rounded-2xl p-6 space-y-4 rush-card"
+            >
+              <h2 className="text-lg font-bold">Create Deck</h2>
+              <div>
+                <label htmlFor="deck-title-input" className="block text-xs font-medium mb-1" style={{ color: 'var(--rush-on-muted)' }}>
+                  Title
+                </label>
+                <input
+                  id="deck-title-input"
+                  type="text"
+                  required
+                  value={newDeckTitle}
+                  onChange={(e) => setNewDeckTitle(e.target.value)}
+                  placeholder="e.g., Pharmacology"
+                  autoFocus
+                  className="w-full px-3.5 py-2.5 rounded-xl border bg-transparent text-sm outline-none"
+                  style={{ borderColor: 'var(--rush-border)' }}
+                />
+              </div>
+              <div>
+                <label htmlFor="deck-desc-input" className="block text-xs font-medium mb-1" style={{ color: 'var(--rush-on-muted)' }}>
+                  Description (optional)
+                </label>
+                <input
+                  id="deck-desc-input"
+                  type="text"
+                  value={newDeckDesc}
+                  onChange={(e) => setNewDeckDesc(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border bg-transparent text-sm outline-none"
+                  style={{ borderColor: 'var(--rush-border)' }}
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="deck-program-select" className="block text-xs font-medium mb-1" style={{ color: 'var(--rush-on-muted)' }}>
+                    Program
+                  </label>
+                  <select
+                    id="deck-program-select"
+                    value={newDeckProgramId}
+                    onChange={(e) => {
+                      const nextProg = e.target.value;
+                      setNewDeckProgramId(nextProg);
+                      if (nextProg && newDeckCourseId) {
+                        const chosen = allCourses.find((c) => c.id === newDeckCourseId);
+                        if (chosen?.parentCategoryId && chosen.parentCategoryId !== nextProg) {
+                          setNewDeckCourseId('');
+                        }
+                      }
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl border text-sm outline-none"
+                    style={{ borderColor: 'var(--rush-border)' }}
+                  >
+                    <option value="">None</option>
+                    {programs.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="deck-course-select" className="block text-xs font-medium mb-1" style={{ color: 'var(--rush-on-muted)' }}>
+                    Course
+                  </label>
+                  <select
+                    id="deck-course-select"
+                    value={newDeckCourseId}
+                    onChange={(e) => {
+                      const nextCourse = e.target.value;
+                      setNewDeckCourseId(nextCourse);
+                      if (nextCourse) {
+                        const chosen = allCourses.find((c) => c.id === nextCourse);
+                        if (chosen?.parentCategoryId && programIds.has(chosen.parentCategoryId)) {
+                          setNewDeckProgramId(chosen.parentCategoryId);
+                        }
+                      }
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl border text-sm outline-none"
+                    style={{ borderColor: 'var(--rush-border)' }}
+                  >
+                    <option value="">None</option>
+                    {visibleCourses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateDeck(false)}
+                  className="px-4 py-2 rounded-xl text-sm font-medium"
+                  style={{ backgroundColor: 'var(--rush-surface-2)' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl text-sm font-semibold"
+                  style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
+                >
+                  Create
+                </button>
+              </div>
+            </form>
+          </div>
+        );
+      })()}
+
+      {/* Searchable Destination Picker for moving/pasting decks or cards */}
+      {moveDialog && (() => {
+        const activeDecks = collection.decks.filter((d) => d.deletedAt == null);
+        const blockedIds = new Set<string>();
+        if (moveDialog.kind === 'decks') {
+          for (const id of moveDialog.ids) {
+            for (const descId of collectDescendantDeckIds(id, activeDecks)) {
+              blockedIds.add(descId);
+            }
+          }
+        }
+        const count = moveDialog.ids.length;
+        const labelWord = moveDialog.kind === 'decks'
+          ? `deck${count === 1 ? '' : 's'}`
+          : `card${count === 1 ? '' : 's'}`;
+
+        return (
+          <DestinationPickerModal
+            mode={moveDialog.kind}
+            title={`${moveDialog.fromClipboard ? 'Paste Move' : 'Move'} ${count} ${labelWord}`}
+            subtitle={
+              moveDialog.kind === 'decks'
+                ? 'Choose a parent deck or Top Level. Cards, subdecks, history, and metadata are preserved.'
+                : 'Choose the destination deck. Scheduling and review history are preserved.'
+            }
+            confirmLabel={moveDialog.fromClipboard ? 'Move Here' : 'Move'}
+            decks={activeDecks}
+            categories={collection.categories}
+            blockedDeckIds={blockedIds}
+            allowRoot={moveDialog.kind === 'decks'}
+            onConfirm={(destId) => {
+              if (moveDialog.kind === 'decks') {
+                executeBulkMoveDecks(moveDialog.ids, destId, moveDialog.fromClipboard);
+              } else if (destId) {
+                executeBulkMoveCards(moveDialog.ids, destId, moveDialog.fromClipboard);
+              }
+            }}
+            onClose={() => setMoveDialog(null)}
+          />
+        );
+      })()}
+
+      {/* Bulk / single delete confirmation modal */}
+      {deleteConfirm && (() => {
+        const isDecks = deleteConfirm.kind === 'decks';
+        const activeDecks = collection.decks.filter((d) => d.deletedAt == null);
+        let affectedSubdeckCount = 0;
+        let affectedCardCount = 0;
+        let affectedNoteCount = 0;
+        let totalDeckCount = deleteConfirm.ids.length;
+
+        if (isDecks) {
+          const idSet = new Set(deleteConfirm.ids);
+          const allAffected = new Set<string>();
+          for (const id of deleteConfirm.ids) {
+            for (const descId of collectDescendantDeckIds(id, activeDecks)) {
+              allAffected.add(descId);
+            }
+          }
+          totalDeckCount = allAffected.size;
+          affectedSubdeckCount = Array.from(allAffected).filter((id) => !idSet.has(id)).length;
+          affectedCardCount = collection.cards.filter((c) => c.deletedAt == null && allAffected.has(c.deckId)).length;
+          affectedNoteCount = collection.deckNotes.filter((n) => n.deletedAt == null && allAffected.has(n.deckId)).length;
+        } else {
+          affectedCardCount = deleteConfirm.ids.length;
+        }
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setDeleteConfirm(null)}
+          >
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              aria-label="Confirm deletion"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-2xl p-6 rush-card space-y-4"
+            >
+              <div className="space-y-1.5">
+                <h2 className="text-lg font-bold">
+                  Move {isDecks ? `${totalDeckCount} deck${totalDeckCount === 1 ? '' : 's'}` : `${affectedCardCount} card${affectedCardCount === 1 ? '' : 's'}`} to Trash?
+                </h2>
+                {isDecks ? (
+                  <p className="text-sm leading-relaxed" style={{ color: 'var(--rush-on-muted)' }}>
+                    {affectedSubdeckCount > 0
+                      ? `This includes ${affectedSubdeckCount} nested subdeck${affectedSubdeckCount === 1 ? '' : 's'}. `
+                      : ''}
+                    {affectedCardCount > 0 || affectedNoteCount > 0
+                      ? `Their ${affectedCardCount} card${affectedCardCount === 1 ? '' : 's'} and ${affectedNoteCount} note${affectedNoteCount === 1 ? '' : 's'} will be kept intact with full review history inside Trash until restored or permanently deleted.`
+                      : 'You can restore deleted decks anytime from Trash or press Ctrl+Z to undo.'}
+                  </p>
+                ) : (
+                  <p className="text-sm leading-relaxed" style={{ color: 'var(--rush-on-muted)' }}>
+                    Selected cards will be moved to Trash with their review history preserved. You can restore them anytime from Trash or press Ctrl+Z to undo.
+                  </p>
+                )}
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setDeleteConfirm(null)}
+                  className="px-4 py-2 rounded-xl text-sm font-medium"
+                  style={{ backgroundColor: 'var(--rush-surface-2)' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isDecks) executeBulkDeleteDecks(deleteConfirm.ids);
+                    else executeBulkDeleteCards(deleteConfirm.ids);
+                  }}
+                  className="px-4 py-2 rounded-xl text-sm font-semibold bg-red-600 text-white hover:bg-red-700"
+                >
+                  Move to Trash
+                </button>
+              </div>
             </div>
-            <div>
-              <label htmlFor="deck-desc-input" className="block text-xs font-medium mb-1" style={{ color: 'var(--rush-on-muted)' }}>
-                Description (optional)
-              </label>
-              <input
-                id="deck-desc-input"
-                type="text"
-                value={newDeckDesc}
-                onChange={(e) => setNewDeckDesc(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border bg-transparent text-sm outline-none"
-                style={{ borderColor: 'var(--rush-border)' }}
-              />
-            </div>
-            <div>
-              <label htmlFor="deck-cat-select" className="block text-xs font-medium mb-1" style={{ color: 'var(--rush-on-muted)' }}>
-                Category
-              </label>
-              <select
-                id="deck-cat-select"
-                value={newDeckCatId}
-                onChange={(e) => setNewDeckCatId(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none"
-                style={{ borderColor: 'var(--rush-border)' }}
-              >
-                <option value="">None</option>
-                {collection.categories
-                  .filter((c) => !c.deletedAt)
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-              </select>
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowCreateDeck(false)}
-                className="px-4 py-2 rounded-xl text-sm font-medium"
-                style={{ backgroundColor: 'var(--rush-surface-2)' }}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl text-sm font-semibold"
-                style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
-              >
-                Create
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
       {/* Cross-device conflict resolution dialog */}
       {pendingConflict && (

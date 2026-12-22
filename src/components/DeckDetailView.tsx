@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   BookOpen,
   Check,
+  ClipboardPaste,
   Copy,
   FolderInput,
   Layers,
@@ -14,6 +15,7 @@ import {
   Plus,
   Search,
   Settings2,
+  Sparkles,
   Star,
   Trash2,
   Upload,
@@ -29,15 +31,48 @@ import type {
   StudyCardFilter,
 } from '../types/rush';
 import { buildDeckCategorizationLabel } from '../utils/analyticsEngine';
-import { resolveEffectiveCardType } from '../utils/noteCodec';
+import { parsePastedMcq, resolveEffectiveCardType } from '../utils/noteCodec';
 import { createUuid } from '../utils/sha256';
+import { AndroidDeckCard, MainDeckCard, type FormatCardStats } from './AndroidDeckCard';
+import { collectDescendantDeckIds } from './DestinationPickerModal';
+
+function computeFormatStats(cards: CardEntity[], now: number): FormatCardStats {
+  return {
+    total: cards.length,
+    newCount: cards.filter((c) => c.status === 'NEW').length,
+    learningCount: cards.filter((c) => c.status === 'LEARNING' || c.status === 'RELEARNING').length,
+    reviewCount: cards.filter((c) => c.status === 'REVIEW').length,
+    dueCount: cards.filter((c) => !c.dueAt || c.dueAt <= now).length,
+    easyCount: cards.filter((c) => c.cramDifficulty === 'EASY').length,
+    moderateCount: cards.filter((c) => c.cramDifficulty === 'MODERATE').length,
+    difficultCount: cards.filter((c) => c.cramDifficulty === 'DIFFICULT').length,
+  };
+}
 
 interface DeckDetailViewProps {
   deck: DeckEntity;
   allDecks?: DeckEntity[];
+  allCards?: CardEntity[];
+  allNoteCountsByDeck?: Map<string, number>;
   cards: CardEntity[];
   noteCount: number;
   categories: CategoryEntity[];
+  selectedCardIds?: string[];
+  onSelectCardIds?: (ids: string[]) => void;
+  clipboardCardCount?: number;
+  onCopyCards?: (ids: string[]) => void;
+  onRequestPasteCards?: () => void;
+  onRequestMoveCards?: (ids: string[]) => void;
+  onRequestDeleteCards?: (ids: string[]) => void;
+  onOpenSubdeck?: (deckId: string) => void;
+  onOpenSubdeckNotes?: (deckId: string) => void;
+  onStartSubdeckStudy?: (deckId: string, mode: 'RECALL' | 'CRAM', filter: StudyCardFilter, cramFilter?: CramDifficulty | 'ALL') => void;
+  onToggleFavoriteSubdeck?: (deckId: string) => void;
+  onTogglePinSubdeck?: (deckId: string) => void;
+  onToggleArchiveSubdeck?: (deckId: string) => void;
+  onCopySubdeck?: (deckId: string) => void;
+  onRequestMoveSubdeck?: (deckId: string) => void;
+  onRequestDeleteSubdeck?: (deckId: string) => void;
   onBack: () => void;
   onOpenNotes: () => void;
   onExportDeck: () => void;
@@ -57,9 +92,27 @@ interface DeckDetailViewProps {
 export function DeckDetailView({
   deck,
   allDecks = [],
+  allCards = [],
+  allNoteCountsByDeck,
   cards,
   noteCount,
   categories,
+  selectedCardIds = [],
+  onSelectCardIds,
+  clipboardCardCount = 0,
+  onCopyCards,
+  onRequestPasteCards,
+  onRequestMoveCards,
+  onRequestDeleteCards,
+  onOpenSubdeck,
+  onOpenSubdeckNotes,
+  onStartSubdeckStudy,
+  onToggleFavoriteSubdeck,
+  onTogglePinSubdeck,
+  onToggleArchiveSubdeck,
+  onCopySubdeck,
+  onRequestMoveSubdeck,
+  onRequestDeleteSubdeck,
   onBack,
   onOpenNotes,
   onExportDeck,
@@ -84,9 +137,19 @@ export function DeckDetailView({
   const [moveTargetDeckId, setMoveTargetDeckId] = useState('');
   const [showCardModal, setShowCardModal] = useState(false);
   const [showEditDeck, setShowEditDeck] = useState(false);
+  const [anchorCardId, setAnchorCardId] = useState<string | null>(null);
+  const selectedCardSet = useMemo(() => new Set(selectedCardIds), [selectedCardIds]);
 
   const otherDecks = useMemo(
     () => allDecks.filter((d) => !d.deletedAt && d.id !== deck.id),
+    [allDecks, deck.id],
+  );
+
+  const childSubdecks = useMemo(
+    () =>
+      allDecks
+        .filter((d) => !d.deletedAt && d.parentDeckId === deck.id)
+        .sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || a.title.localeCompare(b.title)),
     [allDecks, deck.id],
   );
 
@@ -154,259 +217,139 @@ export function DeckDetailView({
     });
   };
 
+  const handleCardSelectClick = (cardId: string, e: React.MouseEvent) => {
+    if (!onSelectCardIds) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (e.shiftKey && anchorCardId) {
+      const ids = filteredCards.map((c) => c.id);
+      const start = ids.indexOf(anchorCardId);
+      const end = ids.indexOf(cardId);
+      if (start !== -1 && end !== -1) {
+        const [lo, hi] = start <= end ? [start, end] : [end, start];
+        const range = ids.slice(lo, hi + 1);
+        const merged = mod ? Array.from(new Set([...selectedCardIds, ...range])) : range;
+        onSelectCardIds(merged);
+        return;
+      }
+    }
+    if (mod) {
+      if (selectedCardSet.has(cardId)) {
+        onSelectCardIds(selectedCardIds.filter((id) => id !== cardId));
+      } else {
+        onSelectCardIds([...selectedCardIds, cardId]);
+      }
+      setAnchorCardId(cardId);
+      return;
+    }
+    if (selectedCardIds.length > 0) {
+      onSelectCardIds([]);
+    }
+  };
+
   return (
     <div className="px-4 sm:px-6 lg:px-8 py-6 max-w-5xl mx-auto space-y-5 pb-24">
-      {/* Deck Header */}
-      <div className="rounded-2xl p-5 rush-card space-y-4">
-        <div className="flex items-start gap-3">
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label="Back to decks"
-            className="min-h-[42px] min-w-[42px] rounded-xl flex items-center justify-center hover:opacity-80 shrink-0"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="text-xs" style={{ color: 'var(--rush-on-muted)' }}>
-              {categoryLabel}
-              {deck.isPinned ? ' · Pinned' : ''}
-              {deck.isArchived ? ' · Archived' : ''}
-            </div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">{deck.title}</h1>
-            {deck.description && (
-              <p className="text-sm leading-relaxed" style={{ color: 'var(--rush-on-muted)' }}>
-                {deck.description}
-              </p>
-            )}
-            <p className="text-xs tabular-nums pt-0.5" style={{ color: 'var(--rush-on-muted)' }}>
-              {stats.total} cards · {stats.newCount} New · {stats.learningCount} Learning · {stats.reviewCount} Review · {stats.dueCount} Due · {noteCount} notes
-            </p>
-          </div>
-
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={onTogglePinDeck}
-              aria-label={deck.isPinned ? 'Unpin deck' : 'Pin deck'}
-              className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center hover:opacity-80"
-            >
-              <Pin
-                className="w-4 h-4"
-                style={{ color: deck.isPinned ? 'var(--rush-primary)' : 'var(--rush-on-muted)' }}
-              />
-            </button>
-            <button
-              type="button"
-              onClick={onToggleFavoriteDeck}
-              aria-label={deck.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-              className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center hover:opacity-80"
-            >
-              <Star
-                className="w-4 h-4"
-                fill={deck.isFavorite ? 'currentColor' : 'none'}
-                style={{ color: deck.isFavorite ? '#d97706' : 'var(--rush-on-muted)' }}
-              />
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowEditDeck(true)}
-              aria-label="Edit deck details"
-              className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center hover:opacity-80"
-            >
-              <Settings2 className="w-4 h-4" style={{ color: 'var(--rush-on-muted)' }} />
-            </button>
-          </div>
-        </div>
-
-        {/* Quick actions row */}
-        <div className="flex flex-wrap items-center gap-2 pt-3 border-t" style={{ borderColor: 'var(--rush-border)' }}>
-          <button
-            type="button"
-            onClick={onOpenNotes}
-            data-testid="open-deck-notes-button"
-            className="min-h-[38px] inline-flex items-center gap-2 px-3.5 rounded-xl text-sm font-medium whitespace-nowrap"
-            style={{ backgroundColor: 'var(--rush-surface-2)' }}
-          >
-            <BookOpen className="w-4 h-4" style={{ color: 'var(--rush-primary)' }} />
-            <span>Deck Notes ({noteCount})</span>
-          </button>
-          <button
-            type="button"
-            onClick={onExportDeck}
-            className="min-h-[38px] inline-flex items-center gap-2 px-3.5 rounded-xl text-sm font-medium whitespace-nowrap"
-            style={{ backgroundColor: 'var(--rush-surface-2)' }}
-          >
-            <Upload className="w-4 h-4" style={{ color: 'var(--rush-primary)' }} />
-            <span>Export</span>
-          </button>
-          <button
-            type="button"
-            onClick={onToggleArchiveDeck}
-            className="min-h-[38px] inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-medium whitespace-nowrap"
-            style={{ backgroundColor: 'var(--rush-surface-2)', color: 'var(--rush-on-muted)' }}
-          >
-            <Archive className="w-3.5 h-3.5" />
-            <span>{deck.isArchived ? 'Unarchive' : 'Archive'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onDeleteDeck}
-            className="min-h-[38px] inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-medium whitespace-nowrap text-red-500 hover:bg-red-500/10 ml-auto"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>Move to Trash</span>
-          </button>
-        </div>
+      {/* Minimal back navigation */}
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-2 text-sm font-medium hover:opacity-75 transition-opacity"
+          style={{ color: 'var(--rush-on-muted)' }}
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>{deck.parentDeckId ? 'Back to parent deck' : 'Back to decks'}</span>
+        </button>
       </div>
 
-      {/* Two-Step Study Format Selector */}
-      <section className="rounded-2xl p-5 rush-card space-y-4">
-        <div className="grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={() => setFormat('FLASHCARDS')}
-            className="p-3.5 rounded-xl border text-left transition-colors"
-            style={{
-              backgroundColor: format === 'FLASHCARDS' ? 'var(--rush-primary-container)' : 'var(--rush-surface)',
-              color: format === 'FLASHCARDS' ? 'var(--rush-on-primary-container)' : 'var(--rush-on-surface)',
-              borderColor: format === 'FLASHCARDS' ? 'var(--rush-primary)' : 'var(--rush-border)',
-            }}
-          >
-            <div className="flex items-center gap-2 text-sm font-semibold">
-              <Layers className="w-4 h-4" />
-              <span>Flashcards</span>
-            </div>
-            <p className="text-xs tabular-nums mt-1 opacity-80">
-              {stats.flashcardCount} cards · {stats.flashcardDue} due
-            </p>
-          </button>
+      {/* Opened Deck Card (matches the exact 3-state reference format) */}
+      {(() => {
+        const now = Date.now();
+        const activeAllDecks = allDecks.filter((d) => !d.deletedAt);
+        const subtreeIds = collectDescendantDeckIds(deck.id, activeAllDecks);
+        const effectiveCards =
+          allCards.length > 0
+            ? allCards.filter((c) => !c.deletedAt && subtreeIds.has(c.deckId))
+            : cards;
+        const flashcardList = effectiveCards.filter((c) => resolveEffectiveCardType(c) !== 'MULTIPLE_CHOICE');
+        const mcqList = effectiveCards.filter((c) => resolveEffectiveCardType(c) === 'MULTIPLE_CHOICE');
+        let totalNotes = noteCount;
+        if (allNoteCountsByDeck) {
+          totalNotes = 0;
+          for (const id of subtreeIds) totalNotes += allNoteCountsByDeck.get(id) ?? 0;
+        }
 
-          <button
-            type="button"
-            onClick={() => setFormat('MCQ')}
-            className="p-3.5 rounded-xl border text-left transition-colors"
-            style={{
-              backgroundColor: format === 'MCQ' ? 'var(--rush-primary-container)' : 'var(--rush-surface)',
-              color: format === 'MCQ' ? 'var(--rush-on-primary-container)' : 'var(--rush-on-surface)',
-              borderColor: format === 'MCQ' ? 'var(--rush-primary)' : 'var(--rush-border)',
-            }}
-          >
-            <div className="flex items-center gap-2 text-sm font-semibold">
-              <ListChecks className="w-4 h-4" />
-              <span>Multiple Choice</span>
-            </div>
-            <p className="text-xs tabular-nums mt-1 opacity-80">
-              {stats.mcqCount} cards · {stats.mcqDue} due
-            </p>
-          </button>
-        </div>
+        return (
+          <AndroidDeckCard
+            deck={deck}
+            subdeckCount={Math.max(0, subtreeIds.size - 1)}
+            noteCount={totalNotes}
+            categoryPath={categoryLabel}
+            flashcards={computeFormatStats(flashcardList, now)}
+            mcqs={computeFormatStats(mcqList, now)}
+            isSelected={false}
+            hideSelectionBadge
+            onSelect={() => undefined}
+            onOpen={() => undefined}
+            onOpenNotes={onOpenNotes}
+            onStartStudy={onStartStudy}
+            onToggleFavorite={onToggleFavoriteDeck}
+            onTogglePin={onTogglePinDeck}
+            onToggleArchive={onToggleArchiveDeck}
+            onExport={onExportDeck}
+            onEdit={() => setShowEditDeck(true)}
+            onCopyForMove={onCopySubdeck ? () => onCopySubdeck(deck.id) : undefined}
+            onMove={onRequestMoveSubdeck ? () => onRequestMoveSubdeck(deck.id) : undefined}
+            onDelete={onDeleteDeck}
+          />
+        );
+      })()}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span style={{ color: 'var(--rush-on-muted)' }}>Cram filter:</span>
-          <div className="inline-flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                {
-                  lvl: 'ALL' as const,
-                  label: 'All',
-                  activeBg: 'var(--rush-primary)',
-                  activeFg: 'var(--rush-on-primary)',
-                  activeBorder: 'var(--rush-primary)',
-                  idleBg: 'var(--rush-surface-2)',
-                  idleFg: 'var(--rush-on-muted)',
-                  idleBorder: 'var(--rush-border)',
-                  dot: null,
-                },
-                {
-                  lvl: 'EASY' as const,
-                  label: 'Easy',
-                  activeBg: '#16834B',
-                  activeFg: '#FFFFFF',
-                  activeBorder: '#16834B',
-                  idleBg: 'rgba(22, 131, 75, 0.14)',
-                  idleFg: 'var(--rush-cram-easy-fg)',
-                  idleBorder: 'rgba(22, 131, 75, 0.45)',
-                  dot: '#16a34a',
-                },
-                {
-                  lvl: 'MODERATE' as const,
-                  label: 'Moderate',
-                  activeBg: '#D99B16',
-                  activeFg: '#1A1200',
-                  activeBorder: '#D99B16',
-                  idleBg: 'rgba(201, 154, 25, 0.14)',
-                  idleFg: 'var(--rush-cram-moderate-fg)',
-                  idleBorder: 'rgba(201, 154, 25, 0.48)',
-                  dot: '#d97706',
-                },
-                {
-                  lvl: 'DIFFICULT' as const,
-                  label: 'Difficult',
-                  activeBg: '#C43E43',
-                  activeFg: '#FFFFFF',
-                  activeBorder: '#C43E43',
-                  idleBg: 'rgba(196, 62, 67, 0.14)',
-                  idleFg: 'var(--rush-cram-difficult-fg)',
-                  idleBorder: 'rgba(196, 62, 67, 0.45)',
-                  dot: '#dc2626',
-                },
-              ]
-            ).map((item) => {
-              const selected = cramFilter === item.lvl;
+      {/* Subdecks (compact MainDeckCard until clicked) */}
+      {childSubdecks.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="text-base font-bold tabular-nums">
+            Subdecks ({childSubdecks.length})
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
+            {childSubdecks.map((sub) => {
+              const activeAllDecks = allDecks.filter((d) => !d.deletedAt);
+              const subtreeIds = collectDescendantDeckIds(sub.id, activeAllDecks);
+              const subCards = allCards.filter((c) => !c.deletedAt && subtreeIds.has(c.deckId));
+              const knownCount = subCards.filter((c) => c.reviewCount > 0 && c.status === 'REVIEW').length;
+              const newCount = subCards.filter((c) => c.status === 'NEW').length;
+              const learningCount = subCards.filter((c) => c.status === 'LEARNING' || c.status === 'RELEARNING').length;
+              const reviewCount = subCards.filter((c) => c.status === 'REVIEW').length;
+              let subNoteCount = 0;
+              if (allNoteCountsByDeck) {
+                for (const id of subtreeIds) subNoteCount += allNoteCountsByDeck.get(id) ?? 0;
+              }
               return (
-                <button
-                  key={item.lvl}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => setCramFilter(item.lvl)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold border whitespace-nowrap transition-colors"
-                  style={{
-                    backgroundColor: selected ? item.activeBg : item.idleBg,
-                    color: selected ? item.activeFg : item.idleFg,
-                    borderColor: selected ? item.activeBorder : item.idleBorder,
-                  }}
-                >
-                  {selected && item.dot ? (
-                    <Check className="w-3.5 h-3.5 shrink-0" />
-                  ) : item.dot ? (
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: item.dot }}
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                  <span>{item.label}</span>
-                </button>
+                <MainDeckCard
+                  key={sub.id}
+                  deck={sub}
+                  subdeckCount={Math.max(0, subtreeIds.size - 1)}
+                  totalCards={subCards.length}
+                  knownCards={knownCount}
+                  newCards={newCount}
+                  learningCards={learningCount}
+                  reviewCards={reviewCount}
+                  noteCount={subNoteCount}
+                  isSelected={false}
+                  onSelect={() => onOpenSubdeck?.(sub.id)}
+                  onOpen={() => onOpenSubdeck?.(sub.id)}
+                  onOpenNotes={() => onOpenSubdeckNotes?.(sub.id)}
+                  onToggleFavorite={() => onToggleFavoriteSubdeck?.(sub.id)}
+                  onTogglePin={onTogglePinSubdeck ? () => onTogglePinSubdeck(sub.id) : undefined}
+                  onToggleArchive={onToggleArchiveSubdeck ? () => onToggleArchiveSubdeck(sub.id) : undefined}
+                  onCopyForMove={onCopySubdeck ? () => onCopySubdeck(sub.id) : undefined}
+                  onMove={onRequestMoveSubdeck ? () => onRequestMoveSubdeck(sub.id) : undefined}
+                  onDelete={() => onRequestDeleteSubdeck?.(sub.id)}
+                />
               );
             })}
           </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            disabled={activeCount === 0}
-            onClick={() => onStartStudy('RECALL', format, 'ALL')}
-            className="min-h-[46px] inline-flex items-center justify-center gap-2 px-4 rounded-xl text-sm font-semibold disabled:opacity-45"
-            style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
-          >
-            <Play className="w-4 h-4" />
-            <span>Recall</span>
-          </button>
-          <button
-            type="button"
-            disabled={activeCount === 0}
-            onClick={() => onStartStudy('CRAM', format, cramFilter)}
-            className="min-h-[46px] inline-flex items-center justify-center gap-2 px-4 rounded-xl text-sm font-semibold disabled:opacity-45 border"
-            style={{ backgroundColor: 'var(--rush-surface-2)', borderColor: 'var(--rush-border)', color: 'var(--rush-on-surface)' }}
-          >
-            <Zap className="w-4 h-4" />
-            <span>Cram</span>
-          </button>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* Cards list */}
       <section className="space-y-3">
@@ -450,11 +393,132 @@ export function DeckDetailView({
           </div>
         </div>
 
+        {(selectedCardIds.length > 0 || clipboardCardCount > 0) && (
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-xs"
+            style={{
+              backgroundColor: 'var(--rush-surface-2)',
+              borderColor: selectedCardIds.length > 0 ? 'var(--rush-primary)' : 'var(--rush-border)',
+            }}
+          >
+            <div className="flex items-center gap-2 font-medium tabular-nums">
+              {selectedCardIds.length > 0 ? (
+                <span>
+                  {selectedCardIds.length} card{selectedCardIds.length === 1 ? '' : 's'} selected
+                </span>
+              ) : (
+                <span style={{ color: 'var(--rush-on-muted)' }}>
+                  {clipboardCardCount} card{clipboardCardCount === 1 ? '' : 's'} ready to paste
+                </span>
+              )}
+              <span className="hidden sm:inline opacity-65">
+                · Ctrl+Click to select · Shift+Click range · Double-click edit
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {selectedCardIds.length > 0 && onCopyCards && (
+                <button
+                  type="button"
+                  onClick={() => onCopyCards(selectedCardIds)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-medium border hover:opacity-85"
+                  style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface)' }}
+                  title="Copy selected cards for moving (Ctrl+C)"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copy</span>
+                </button>
+              )}
+              {clipboardCardCount > 0 && onRequestPasteCards && (
+                <button
+                  type="button"
+                  onClick={onRequestPasteCards}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-semibold hover:opacity-90"
+                  style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
+                  title="Paste move copied cards (Ctrl+V)"
+                >
+                  <ClipboardPaste className="w-3.5 h-3.5" />
+                  <span>Paste Move ({clipboardCardCount})</span>
+                </button>
+              )}
+              {selectedCardIds.length > 0 && onRequestMoveCards && otherDecks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onRequestMoveCards(selectedCardIds)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-medium border hover:opacity-85"
+                  style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface)' }}
+                >
+                  <FolderInput className="w-3.5 h-3.5" />
+                  <span>Move</span>
+                </button>
+              )}
+              {selectedCardIds.length > 0 && onRequestDeleteCards && (
+                <button
+                  type="button"
+                  onClick={() => onRequestDeleteCards(selectedCardIds)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-medium text-red-500 border border-red-500/30 hover:bg-red-500/10"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete</span>
+                </button>
+              )}
+              {selectedCardIds.length > 0 && onSelectCardIds && (
+                <button
+                  type="button"
+                  onClick={() => onSelectCardIds([])}
+                  aria-label="Clear card selection"
+                  className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg hover:opacity-75"
+                  style={{ color: 'var(--rush-on-muted)' }}
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Clear</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         <div className="space-y-2.5">
           {filteredCards.map((card) => {
             const effType = resolveEffectiveCardType(card);
+            const isSelected = selectedCardSet.has(card.id);
             return (
-              <div key={card.id} className="rounded-2xl p-4 rush-card flex items-start gap-3">
+              <div
+                key={card.id}
+                onClick={(e) => handleCardSelectClick(card.id, e)}
+                onDoubleClick={() => {
+                  setEditingCard(card);
+                  setShowCardModal(true);
+                }}
+                aria-selected={isSelected}
+                className="rounded-2xl p-4 rush-card flex items-start gap-3 transition-colors select-none cursor-pointer border-2"
+                style={{
+                  borderColor: isSelected ? 'var(--rush-primary)' : 'transparent',
+                  backgroundColor: isSelected ? 'color-mix(in srgb, var(--rush-primary) 10%, var(--rush-surface))' : undefined,
+                }}
+              >
+                {onSelectCardIds && (
+                  <button
+                    type="button"
+                    aria-label={isSelected ? 'Deselect card' : 'Select card'}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (isSelected) {
+                        onSelectCardIds(selectedCardIds.filter((id) => id !== card.id));
+                      } else {
+                        onSelectCardIds([...selectedCardIds, card.id]);
+                      }
+                      setAnchorCardId(card.id);
+                    }}
+                    className="mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors"
+                    style={{
+                      borderColor: isSelected ? 'var(--rush-primary)' : 'var(--rush-border)',
+                      backgroundColor: isSelected ? 'var(--rush-primary)' : 'transparent',
+                      color: isSelected ? 'var(--rush-on-primary)' : 'transparent',
+                    }}
+                  >
+                    {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                  </button>
+                )}
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="text-xs font-medium tabular-nums" style={{ color: 'var(--rush-primary)' }}>
                     {effType === 'MULTIPLE_CHOICE'
@@ -472,7 +536,7 @@ export function DeckDetailView({
                     {card.back}
                   </div>
                 </div>
-                <div className="flex items-center gap-0.5 shrink-0">
+                <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
                     onClick={() => onToggleFavoriteCard(card.id)}
@@ -497,8 +561,12 @@ export function DeckDetailView({
                     <button
                       type="button"
                       onClick={() => {
-                        setMovingCard(card);
-                        setMoveTargetDeckId(otherDecks[0].id);
+                        if (onRequestMoveCards) {
+                          onRequestMoveCards([card.id]);
+                        } else {
+                          setMovingCard(card);
+                          setMoveTargetDeckId(otherDecks[0].id);
+                        }
                       }}
                       aria-label="Move card to another deck"
                       title="Move to deck"
@@ -520,7 +588,13 @@ export function DeckDetailView({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onDeleteCard(card.id)}
+                    onClick={() => {
+                      if (onRequestDeleteCards) {
+                        onRequestDeleteCards([card.id]);
+                      } else {
+                        onDeleteCard(card.id);
+                      }
+                    }}
                     aria-label="Delete card"
                     className="p-2 rounded-lg text-red-500 hover:bg-red-500/10"
                   >
@@ -643,15 +717,72 @@ function EditDeckModal({
 }) {
   const [title, setTitle] = useState(deck.title);
   const [description, setDescription] = useState(deck.description);
-  const [programId, setProgramId] = useState(deck.programCategoryId ?? '');
-  const [courseId, setCourseId] = useState(deck.courseCategoryId ?? '');
-  const [topicId, setTopicId] = useState(deck.topicCategoryId ?? '');
-  const [generalId, setGeneralId] = useState(deck.categoryId ?? '');
 
-  const programs = categories.filter((c) => c.level === 'PROGRAM');
-  const courses = categories.filter((c) => c.level === 'COURSE' && (!programId || !c.parentCategoryId || c.parentCategoryId === programId));
-  const topics = categories.filter((c) => c.level === 'TOPIC' && (!courseId || !c.parentCategoryId || c.parentCategoryId === courseId));
-  const generalCats = categories.filter((c) => !c.level || c.level === 'GENERAL');
+  const programs = useMemo(
+    () => categories.filter((c) => !c.deletedAt && c.level === 'PROGRAM'),
+    [categories],
+  );
+  const programIds = useMemo(() => new Set(programs.map((p) => p.id)), [programs]);
+
+  const allCourses = useMemo(
+    () => categories.filter((c) => !c.deletedAt && c.level === 'COURSE'),
+    [categories],
+  );
+
+  // Resolve initial Program & Course cleanly from existing deck metadata
+  const initialCourseId = useMemo(() => {
+    if (deck.courseCategoryId && allCourses.some((c) => c.id === deck.courseCategoryId)) {
+      return deck.courseCategoryId;
+    }
+    if (deck.categoryId && allCourses.some((c) => c.id === deck.categoryId)) {
+      return deck.categoryId;
+    }
+    return '';
+  }, [allCourses, deck.categoryId, deck.courseCategoryId]);
+
+  const initialProgramId = useMemo(() => {
+    if (deck.programCategoryId && programIds.has(deck.programCategoryId)) {
+      return deck.programCategoryId;
+    }
+    if (initialCourseId) {
+      const course = allCourses.find((c) => c.id === initialCourseId);
+      if (course?.parentCategoryId && programIds.has(course.parentCategoryId)) {
+        return course.parentCategoryId;
+      }
+    }
+    if (deck.categoryId && programIds.has(deck.categoryId)) {
+      return deck.categoryId;
+    }
+    return '';
+  }, [allCourses, deck.categoryId, deck.programCategoryId, initialCourseId, programIds]);
+
+  const [programId, setProgramId] = useState(initialProgramId);
+  const [courseId, setCourseId] = useState(initialCourseId);
+
+  const visibleCourses = useMemo(() => {
+    if (!programId) return allCourses;
+    return allCourses.filter((c) => !c.parentCategoryId || c.parentCategoryId === programId);
+  }, [allCourses, programId]);
+
+  const handleProgramChange = (nextProgramId: string) => {
+    setProgramId(nextProgramId);
+    if (nextProgramId && courseId) {
+      const currentCourse = allCourses.find((c) => c.id === courseId);
+      if (currentCourse?.parentCategoryId && currentCourse.parentCategoryId !== nextProgramId) {
+        setCourseId('');
+      }
+    }
+  };
+
+  const handleCourseChange = (nextCourseId: string) => {
+    setCourseId(nextCourseId);
+    if (nextCourseId) {
+      const chosenCourse = allCourses.find((c) => c.id === nextCourseId);
+      if (chosenCourse?.parentCategoryId && programIds.has(chosenCourse.parentCategoryId)) {
+        setProgramId(chosenCourse.parentCategoryId);
+      }
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -662,15 +793,20 @@ function EditDeckModal({
       description: description.trim(),
       programCategoryId: programId || null,
       courseCategoryId: courseId || null,
-      topicCategoryId: topicId || null,
-      categoryId: topicId || courseId || programId || generalId || null,
+      // Preserve existing synced topicCategoryId untouched if already present
+      topicCategoryId: deck.topicCategoryId ?? null,
+      categoryId: courseId || programId || null,
       updatedAt: Date.now(),
     });
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <form onSubmit={handleSubmit} className="w-full max-w-lg rounded-2xl p-6 rush-card space-y-4">
+    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4" onClick={onClose}>
+      <form
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={handleSubmit}
+        className="w-full max-w-lg rounded-2xl p-6 rush-card space-y-4"
+      >
         <h2 className="text-lg font-bold">Edit Deck &amp; Classification</h2>
 
         <div>
@@ -700,78 +836,46 @@ function EditDeckModal({
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--rush-on-muted)' }}>
-              Program
-            </label>
-            <select
-              value={programId}
-              onChange={(e) => {
-                setProgramId(e.target.value);
-                setCourseId('');
-                setTopicId('');
-              }}
-              className="w-full px-3 py-2 rounded-xl border text-xs outline-none"
-              style={{ borderColor: 'var(--rush-border)' }}
-            >
-              <option value="">None</option>
-              {programs.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
+        <div className="space-y-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="edit-deck-program" className="block text-xs font-medium mb-1" style={{ color: 'var(--rush-on-muted)' }}>
+                Program
+              </label>
+              <select
+                id="edit-deck-program"
+                value={programId}
+                onChange={(e) => handleProgramChange(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border text-xs outline-none"
+                style={{ borderColor: 'var(--rush-border)' }}
+              >
+                <option value="">None</option>
+                {programs.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="edit-deck-course" className="block text-xs font-medium mb-1" style={{ color: 'var(--rush-on-muted)' }}>
+                Course
+              </label>
+              <select
+                id="edit-deck-course"
+                value={courseId}
+                onChange={(e) => handleCourseChange(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border text-xs outline-none"
+                style={{ borderColor: 'var(--rush-border)' }}
+              >
+                <option value="">None</option>
+                {visibleCourses.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </div>
           </div>
-          <div>
-            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--rush-on-muted)' }}>
-              Course
-            </label>
-            <select
-              value={courseId}
-              onChange={(e) => {
-                setCourseId(e.target.value);
-                setTopicId('');
-              }}
-              className="w-full px-3 py-2 rounded-xl border text-xs outline-none"
-              style={{ borderColor: 'var(--rush-border)' }}
-            >
-              <option value="">None</option>
-              {courses.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--rush-on-muted)' }}>
-              Topic
-            </label>
-            <select
-              value={topicId}
-              onChange={(e) => setTopicId(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border text-xs outline-none"
-              style={{ borderColor: 'var(--rush-border)' }}
-            >
-              <option value="">None</option>
-              {topics.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--rush-on-muted)' }}>
-              General Category
-            </label>
-            <select
-              value={generalId}
-              onChange={(e) => setGeneralId(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border text-xs outline-none"
-              style={{ borderColor: 'var(--rush-border)' }}
-            >
-              <option value="">None</option>
-              {generalCats.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
-          </div>
+          <p className="text-[11px]" style={{ color: 'var(--rush-on-muted)' }}>
+            Hierarchy: Program &rarr; Course &rarr; Decks &amp; Subdecks. Selecting a course automatically assigns its parent program.
+          </p>
         </div>
 
         <div className="flex justify-end gap-2 pt-1">
@@ -796,6 +900,8 @@ function EditDeckModal({
   );
 }
 
+const MCQ_LABELS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const;
+
 function CardEditorModal({
   deckId,
   categoryId,
@@ -810,14 +916,42 @@ function CardEditorModal({
   onSave: (card: CardEntity) => void;
 }) {
   const [cardType, setCardType] = useState<CardType>(initialCard?.cardType ?? 'BASIC');
-  const [front, setFront] = useState(initialCard?.front ?? '');
-  const [back, setBack] = useState(initialCard?.back ?? '');
+  const [front, setFront] = useState(() => {
+    if (initialCard?.cardType === 'MULTIPLE_CHOICE' && initialCard?.typeMetadataJson) {
+      try {
+        const parsed = JSON.parse(initialCard.typeMetadataJson);
+        if (parsed?.mcq?.question) return String(parsed.mcq.question);
+      } catch {
+        // ignore
+      }
+    }
+    return initialCard?.front ?? '';
+  });
+  const [back, setBack] = useState(() => {
+    if (initialCard?.cardType === 'MULTIPLE_CHOICE' && initialCard?.typeMetadataJson) {
+      try {
+        const parsed = JSON.parse(initialCard.typeMetadataJson);
+        if (typeof parsed?.mcq?.rationale === 'string' && parsed.mcq.rationale.length > 0) {
+          return parsed.mcq.rationale;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return initialCard?.back ?? '';
+  });
   const [notes, setNotes] = useState(initialCard?.notes ?? '');
+  const [pasteBox, setPasteBox] = useState('');
+  const [autoDetectedRaw, setAutoDetectedRaw] = useState<string | null>(null);
+  const [pasteFeedback, setPasteFeedback] = useState<string | null>(null);
+  const [suppressedAutoMcq, setSuppressedAutoMcq] = useState(false);
+
   const [choices, setChoices] = useState<string[]>(() => {
     try {
       const parsed = initialCard?.typeMetadataJson ? JSON.parse(initialCard.typeMetadataJson) : null;
-      if (parsed?.mcq?.choices?.length) {
-        return parsed.mcq.choices.map((c: { text: string }) => c.text);
+      if (Array.isArray(parsed?.mcq?.choices) && parsed.mcq.choices.length >= 2) {
+        const mapped = parsed.mcq.choices.map((c: { text?: string }) => String(c?.text ?? ''));
+        return mapped.slice(0, 8);
       }
     } catch {
       // ignore
@@ -827,22 +961,109 @@ function CardEditorModal({
   const [correctIdx, setCorrectIdx] = useState(() => {
     try {
       const parsed = initialCard?.typeMetadataJson ? JSON.parse(initialCard.typeMetadataJson) : null;
-      const lbl = parsed?.mcq?.correctLabel as string | undefined;
-      if (lbl) return Math.max(0, lbl.charCodeAt(0) - 65);
+      const lbl = (parsed?.mcq?.correctLabel || parsed?.mcq?.correctAnswer) as string | undefined;
+      if (lbl) {
+        const hit = String(lbl).trim().match(/^([A-H])/i);
+        if (hit) return Math.min(7, Math.max(0, hit[1].toUpperCase().charCodeAt(0) - 65));
+      }
     } catch {
       // ignore
     }
     return 0;
   });
 
+  const applyParsedMcq = (raw: string, source: 'auto' | 'paste-box') => {
+    const parsed = parsePastedMcq(raw);
+    if (!parsed) {
+      if (source === 'paste-box') {
+        setPasteFeedback('Paste a question followed by consecutive options A., B., C. (up to H.).');
+      }
+      return false;
+    }
+
+    const nextChoices = parsed.choices.slice(0, 8).map((c) => c.text);
+    while (nextChoices.length < 3) nextChoices.push('');
+
+    setCardType('MULTIPLE_CHOICE');
+    setFront(parsed.question);
+    setChoices(nextChoices);
+    if (parsed.correctLabel) {
+      const idx = parsed.correctLabel.charCodeAt(0) - 65;
+      if (idx >= 0 && idx < nextChoices.length) {
+        setCorrectIdx(idx);
+      }
+    } else if (correctIdx >= nextChoices.length) {
+      setCorrectIdx(0);
+    }
+    if (parsed.rationale) {
+      setBack(parsed.rationale);
+    }
+
+    if (source === 'auto') {
+      setAutoDetectedRaw(raw);
+      setPasteFeedback(null);
+    } else {
+      setPasteFeedback(
+        `Parsed ${nextChoices.length} option${nextChoices.length === 1 ? '' : 's'}${parsed.correctLabel ? ` · Answer: ${parsed.correctLabel}` : ''}${parsed.rationale ? ' · Rationale added' : ''}.`,
+      );
+      setPasteBox('');
+    }
+    return true;
+  };
+
+  const handleFrontChange = (val: string) => {
+    setFront(val);
+    if (cardType === 'BASIC' && !suppressedAutoMcq) {
+      applyParsedMcq(val, 'auto');
+    }
+  };
+
+  const handleFrontPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (cardType !== 'BASIC' || suppressedAutoMcq) return;
+    const pasted = e.clipboardData.getData('text');
+    if (!pasted) return;
+    const el = e.currentTarget;
+    const start = el.selectionStart ?? front.length;
+    const end = el.selectionEnd ?? front.length;
+    const combined = `${front.slice(0, start)}${pasted}${front.slice(end)}`;
+    if (parsePastedMcq(combined)) {
+      e.preventDefault();
+      applyParsedMcq(combined, 'auto');
+    }
+  };
+
+  const handleRevertToBasic = () => {
+    if (autoDetectedRaw !== null) {
+      setFront(autoDetectedRaw);
+    }
+    setCardType('BASIC');
+    setAutoDetectedRaw(null);
+    setSuppressedAutoMcq(true);
+  };
+
+  const handleAddOption = () => {
+    if (choices.length >= MCQ_LABELS.length) return;
+    setChoices([...choices, '']);
+  };
+
+  const handleRemoveOption = (idx: number) => {
+    if (choices.length <= 3) return;
+    const next = choices.filter((_, i) => i !== idx);
+    setChoices(next);
+    if (correctIdx === idx) setCorrectIdx(0);
+    else if (correctIdx > idx) setCorrectIdx(correctIdx - 1);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!front.trim()) return;
     const now = Date.now();
-    const labels = ['A', 'B', 'C', 'D'];
     const mcqChoices = choices
-      .map((text, idx) => ({ label: labels[idx], text: text.trim() }))
+      .map((text, idx) => ({ label: MCQ_LABELS[idx], text: text.trim() }))
       .filter((c) => c.text.length > 0);
+
+    const safeCorrectIdx = Math.min(correctIdx, Math.max(0, choices.length - 1));
+    const resolvedCorrectLabel = MCQ_LABELS[safeCorrectIdx] || 'A';
 
     const typeMetadataJson =
       cardType === 'MULTIPLE_CHOICE'
@@ -851,7 +1072,7 @@ function CardEditorModal({
             mcq: {
               question: front.trim(),
               choices: mcqChoices,
-              correctLabel: labels[correctIdx] || 'A',
+              correctLabel: resolvedCorrectLabel,
               rationale: back.trim(),
             },
           })
@@ -859,7 +1080,7 @@ function CardEditorModal({
 
     const finalBack =
       cardType === 'MULTIPLE_CHOICE' && !back.trim()
-        ? `${labels[correctIdx]}. ${choices[correctIdx] || ''}`
+        ? `${resolvedCorrectLabel}. ${choices[safeCorrectIdx] || ''}`
         : back.trim();
 
     onSave({
@@ -894,16 +1115,33 @@ function CardEditorModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
-      <form onSubmit={handleSubmit} className="w-full max-w-lg rounded-2xl p-6 space-y-4 rush-card max-h-[90vh] overflow-y-auto">
-        <h2 className="text-lg font-bold">{initialCard ? 'Edit Card' : 'New Card'}</h2>
+    <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4" onClick={onClose}>
+      <form
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={handleSubmit}
+        className="w-full max-w-xl rounded-2xl p-6 space-y-4 rush-card max-h-[90vh] overflow-y-auto"
+      >
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold">{initialCard ? 'Edit Card' : 'New Card'}</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close card editor"
+            className="p-1.5 rounded-lg hover:opacity-75"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
 
         <div className="flex gap-2">
           {(['BASIC', 'CLOZE', 'MULTIPLE_CHOICE'] as CardType[]).map((t) => (
             <button
               key={t}
               type="button"
-              onClick={() => setCardType(t)}
+              onClick={() => {
+                setCardType(t);
+                if (t !== 'MULTIPLE_CHOICE') setAutoDetectedRaw(null);
+              }}
               className="px-3 py-1.5 rounded-xl text-xs font-medium border"
               style={{
                 backgroundColor: cardType === t ? 'var(--rush-primary-container)' : 'transparent',
@@ -916,14 +1154,87 @@ function CardEditorModal({
           ))}
         </div>
 
+        {autoDetectedRaw !== null && cardType === 'MULTIPLE_CHOICE' && (
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-xs"
+            style={{
+              backgroundColor: 'var(--rush-primary-container)',
+              color: 'var(--rush-on-primary-container)',
+              borderColor: 'var(--rush-primary)',
+            }}
+          >
+            <div className="flex items-center gap-2 font-medium">
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span>MCQ detected — switched to Multiple Choice automatically.</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleRevertToBasic}
+              className="px-2.5 py-1 rounded-lg font-semibold border hover:opacity-85"
+              style={{ borderColor: 'currentColor', backgroundColor: 'transparent' }}
+            >
+              Keep as Basic
+            </button>
+          </div>
+        )}
+
+        {cardType === 'MULTIPLE_CHOICE' && (
+          <div
+            className="p-3.5 rounded-xl border space-y-2"
+            style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="mcq-paste-box" className="text-xs font-semibold flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--rush-primary)' }} />
+                <span>Paste Full Question &amp; Options</span>
+              </label>
+              <button
+                type="button"
+                disabled={!pasteBox.trim()}
+                onClick={() => applyParsedMcq(pasteBox, 'paste-box')}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold disabled:opacity-40"
+                style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
+              >
+                Parse
+              </button>
+            </div>
+            <textarea
+              id="mcq-paste-box"
+              rows={3}
+              value={pasteBox}
+              onChange={(e) => setPasteBox(e.target.value)}
+              onPaste={(e) => {
+                const pasted = e.clipboardData.getData('text');
+                if (pasted && parsePastedMcq(pasted)) {
+                  e.preventDefault();
+                  applyParsedMcq(pasted, 'paste-box');
+                }
+              }}
+              placeholder={'Question: Which nerve innervates...\nA. Option 1\nB. Option 2\nC. Option 3\nD. Option 4\nAnswer: B\nRationale: ...'}
+              className="w-full px-3 py-2 rounded-lg border text-xs outline-none"
+              style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface)' }}
+            />
+            {pasteFeedback && (
+              <p className="text-[11px]" style={{ color: 'var(--rush-on-muted)' }}>
+                {pasteFeedback}
+              </p>
+            )}
+          </div>
+        )}
+
         <div>
           <label className="block text-xs font-medium mb-1" style={{ color: 'var(--rush-on-muted)' }}>
-            {cardType === 'CLOZE' ? 'Front (use {{c1::answer::hint}})' : 'Front / Question'}
+            {cardType === 'CLOZE'
+              ? 'Front (use {{c1::answer::hint}})'
+              : cardType === 'MULTIPLE_CHOICE'
+                ? 'Question Stem'
+                : 'Front / Question (paste a structured MCQ to auto-convert)'}
           </label>
           <textarea
             value={front}
-            onChange={(e) => setFront(e.target.value)}
-            rows={2}
+            onChange={(e) => handleFrontChange(e.target.value)}
+            onPaste={handleFrontPaste}
+            rows={cardType === 'BASIC' ? 3 : 2}
             required
             className="w-full px-3.5 py-2.5 rounded-xl border bg-transparent text-sm outline-none"
             style={{ borderColor: 'var(--rush-border)' }}
@@ -932,8 +1243,21 @@ function CardEditorModal({
 
         {cardType === 'MULTIPLE_CHOICE' && (
           <div className="space-y-2">
-            <div className="text-xs font-medium" style={{ color: 'var(--rush-on-muted)' }}>
-              Choices (select correct answer)
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium" style={{ color: 'var(--rush-on-muted)' }}>
+                Choices (select correct answer)
+              </span>
+              {choices.length < MCQ_LABELS.length && (
+                <button
+                  type="button"
+                  onClick={handleAddOption}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold hover:opacity-80"
+                  style={{ color: 'var(--rush-primary)' }}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Option {MCQ_LABELS[choices.length]}</span>
+                </button>
+              )}
             </div>
             {choices.map((val, idx) => (
               <div key={idx} className="flex items-center gap-2">
@@ -942,9 +1266,9 @@ function CardEditorModal({
                   name="correctChoice"
                   checked={correctIdx === idx}
                   onChange={() => setCorrectIdx(idx)}
-                  aria-label={`Mark choice ${String.fromCharCode(65 + idx)} correct`}
+                  aria-label={`Mark choice ${MCQ_LABELS[idx]} correct`}
                 />
-                <span className="text-xs font-semibold w-4">{String.fromCharCode(65 + idx)}</span>
+                <span className="text-xs font-semibold w-4">{MCQ_LABELS[idx]}</span>
                 <input
                   type="text"
                   value={val}
@@ -953,10 +1277,21 @@ function CardEditorModal({
                     next[idx] = e.target.value;
                     setChoices(next);
                   }}
-                  placeholder={`Option ${String.fromCharCode(65 + idx)}`}
+                  placeholder={`Option ${MCQ_LABELS[idx]}`}
                   className="flex-1 px-3 py-1.5 rounded-lg border bg-transparent text-sm outline-none"
                   style={{ borderColor: 'var(--rush-border)' }}
                 />
+                {choices.length > 3 && (
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveOption(idx)}
+                    aria-label={`Remove option ${MCQ_LABELS[idx]}`}
+                    className="p-1.5 rounded-lg hover:opacity-75"
+                    style={{ color: 'var(--rush-on-muted)' }}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             ))}
           </div>

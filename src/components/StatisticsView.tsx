@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  ChevronDown,
   ChevronRight,
   FolderOpen,
   Layers,
@@ -77,6 +78,9 @@ export function StatisticsView({
   const [sortOrder, setSortOrder] = useState<CategoryProgressSortOrder>('HIGHEST_FIRST');
   const [selectedProgramId, setSelectedProgramId] = useState<string | null>(null);
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
+  const [categoriesExpanded, setCategoriesExpanded] = useState(false);
+  const [leastReviewedExpanded, setLeastReviewedExpanded] = useState(false);
+  const [mostRepeatedExpanded, setMostRepeatedExpanded] = useState(false);
 
   const streaks = useMemo(() => buildStreakStats(collection), [collection]);
   const overview = useMemo(() => buildCollectionLearningOverview(collection), [collection]);
@@ -347,127 +351,235 @@ export function StatisticsView({
             No {activeTier === 'PROGRAM' ? 'Programs' : 'Courses'} yet. Organize decks from the Categories view.
           </p>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {visibleCategories.map((item) => {
-              const subtitle =
-                activeTier === 'PROGRAM'
-                  ? `${buildProgramCourseProgressItems(collection, item.category.id).length} course(s) · ${item.deckCount} deck${item.deckCount === 1 ? '' : 's'}`
-                  : `${item.deckCount} deck${item.deckCount === 1 ? '' : 's'}`;
-              return (
-                <button
-                  key={item.category.id}
-                  type="button"
-                  onClick={() => {
-                    if (activeTier === 'PROGRAM') {
-                      setSelectedProgramId(item.category.id);
-                      setSelectedCourseId(null);
-                    } else {
-                      setSelectedProgramId(null);
-                      setSelectedCourseId(item.category.id);
-                    }
-                  }}
-                  className="text-left p-4 rounded-2xl border space-y-2.5 transition-transform hover:-translate-y-[1px]"
-                  style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold truncate">{item.category.name}</div>
-                      <div className="text-[11px] tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
-                        {subtitle}
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {(categoriesExpanded ? visibleCategories : visibleCategories.slice(0, 1)).map((item) => {
+                const subtitle =
+                  activeTier === 'PROGRAM'
+                    ? `${buildProgramCourseProgressItems(collection, item.category.id).length} course(s) · ${item.deckCount} deck${item.deckCount === 1 ? '' : 's'}`
+                    : `${item.deckCount} deck${item.deckCount === 1 ? '' : 's'}`;
+                return (
+                  <button
+                    key={item.category.id}
+                    type="button"
+                    onClick={() => {
+                      if (activeTier === 'PROGRAM') {
+                        setSelectedProgramId(item.category.id);
+                        setSelectedCourseId(null);
+                      } else {
+                        setSelectedProgramId(null);
+                        setSelectedCourseId(item.category.id);
+                      }
+                    }}
+                    className="text-left p-4 rounded-2xl border space-y-2.5 transition-transform hover:-translate-y-[1px]"
+                    style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold truncate">{item.category.name}</div>
+                        <div className="text-[11px] tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
+                          {subtitle}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span className="text-sm font-bold tabular-nums">{item.progressPercent}%</span>
+                        <ChevronRight className="w-3.5 h-3.5 opacity-60" />
                       </div>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <span className="text-sm font-bold tabular-nums">{item.progressPercent}%</span>
-                      <ChevronRight className="w-3.5 h-3.5 opacity-60" />
+                    <SegmentedProgressBar
+                      learnedPercent={item.learnedPercent}
+                      needsReviewPercent={item.needsReviewPercent}
+                      difficultPercent={item.difficultPercent}
+                      ariaValue={item.progressPercent}
+                    />
+                    <div className="text-[11px] tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
+                      {item.learnedCards}/{item.totalCards} learned · {item.needsReviewCards} review · {item.difficultCards} difficult
                     </div>
-                  </div>
-                  <SegmentedProgressBar
-                    learnedPercent={item.learnedPercent}
-                    needsReviewPercent={item.needsReviewPercent}
-                    difficultPercent={item.difficultPercent}
-                    ariaValue={item.progressPercent}
-                  />
-                  <div className="text-[11px] tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
-                    {item.learnedCards}/{item.totalCards} learned · {item.needsReviewCards} review · {item.difficultCards} difficult
-                  </div>
-                </button>
-              );
-            })}
+                  </button>
+                );
+              })}
+            </div>
+            {visibleCategories.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setCategoriesExpanded((prev) => !prev)}
+                aria-expanded={categoriesExpanded}
+                className="w-full py-2 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-85 transition-opacity"
+                style={{
+                  borderColor: 'var(--rush-border)',
+                  backgroundColor: 'var(--rush-surface-2)',
+                  color: 'var(--rush-on-muted)',
+                }}
+              >
+                <span>
+                  {categoriesExpanded
+                    ? 'Show less'
+                    : `Show all ${visibleCategories.length} ${activeTier === 'PROGRAM' ? 'Programs' : 'Courses'}`}
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform duration-200 ${categoriesExpanded ? 'rotate-180' : ''}`}
+                />
+              </button>
+            )}
           </div>
         )}
       </section>
 
       {/* Coverage & Frequency Battery-Health Grids */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         <section className="rounded-[18px] p-5 rush-card space-y-3">
-          <h2 className="text-base font-semibold">Least Reviewed Decks</h2>
-          <p className="text-xs" style={{ color: 'var(--rush-on-muted)' }}>
-            Ordered by study coverage so unstudied decks surface first.
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {leastReviewed.map((m) => (
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold">Least Reviewed Decks</h2>
+              <p className="text-xs" style={{ color: 'var(--rush-on-muted)' }}>
+                Ordered by study coverage so unstudied decks surface first.
+              </p>
+            </div>
+            {leastReviewed.length > 1 && (
               <button
-                key={m.deck.id}
                 type="button"
-                onClick={() => onOpenDeck(m.deck.id)}
-                className="text-left p-3.5 rounded-xl border space-y-2 hover:opacity-90"
-                style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
+                onClick={() => setLeastReviewedExpanded((prev) => !prev)}
+                aria-expanded={leastReviewedExpanded}
+                aria-label={leastReviewedExpanded ? 'Collapse least reviewed decks' : 'Expand least reviewed decks'}
+                className="p-1 rounded-lg hover:opacity-75 transition-opacity shrink-0"
+                style={{ color: 'var(--rush-on-muted)' }}
               >
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-xs font-semibold truncate">{m.deck.title}</span>
-                  <span className="text-xs font-bold tabular-nums">{m.coveragePercent}%</span>
-                </div>
-                <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--rush-surface-3)' }}>
-                  <div
-                    className="h-full rounded-full"
-                    style={{
-                      width: `${m.coveragePercent}%`,
-                      backgroundColor: m.coveragePercent >= 70 ? '#16a34a' : m.coveragePercent >= 30 ? '#d97706' : '#dc2626',
-                    }}
-                  />
-                </div>
-                <div className="text-[11px] tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
-                  {m.attemptedCards}/{m.totalCards} cards attempted
-                </div>
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform duration-200 ${leastReviewedExpanded ? 'rotate-180' : ''}`}
+                />
               </button>
-            ))}
+            )}
           </div>
+          {leastReviewed.length === 0 ? (
+            <p className="text-xs py-6 text-center" style={{ color: 'var(--rush-on-muted)' }}>
+              No active decks yet.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {(leastReviewedExpanded ? leastReviewed : leastReviewed.slice(0, 1)).map((m) => (
+                  <button
+                    key={m.deck.id}
+                    type="button"
+                    onClick={() => onOpenDeck(m.deck.id)}
+                    className={`text-left p-3.5 rounded-xl border space-y-2 hover:opacity-90 ${
+                      !leastReviewedExpanded ? 'sm:col-span-2' : ''
+                    }`}
+                    style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-xs font-semibold truncate">{m.deck.title}</span>
+                      <span className="text-xs font-bold tabular-nums">{m.coveragePercent}%</span>
+                    </div>
+                    <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--rush-surface-3)' }}>
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${m.coveragePercent}%`,
+                          backgroundColor: m.coveragePercent >= 70 ? '#16a34a' : m.coveragePercent >= 30 ? '#d97706' : '#dc2626',
+                        }}
+                      />
+                    </div>
+                    <div className="text-[11px] tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
+                      {m.attemptedCards}/{m.totalCards} cards attempted
+                    </div>
+                  </button>
+                ))}
+              </div>
+              {leastReviewed.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setLeastReviewedExpanded((prev) => !prev)}
+                  className="w-full py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1 hover:opacity-85 transition-opacity"
+                  style={{
+                    borderColor: 'var(--rush-border)',
+                    backgroundColor: 'var(--rush-surface-2)',
+                    color: 'var(--rush-on-muted)',
+                  }}
+                >
+                  <span>{leastReviewedExpanded ? 'Show less' : `Show all ${leastReviewed.length}`}</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform duration-200 ${leastReviewedExpanded ? 'rotate-180' : ''}`}
+                  />
+                </button>
+              )}
+            </div>
+          )}
         </section>
 
         <section className="rounded-[18px] p-5 rush-card space-y-3">
-          <h2 className="text-base font-semibold">Most Repeated Decks</h2>
-          <p className="text-xs" style={{ color: 'var(--rush-on-muted)' }}>
-            Normalized study frequency across Recall and Cram sessions.
-          </p>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold">Most Repeated Decks</h2>
+              <p className="text-xs" style={{ color: 'var(--rush-on-muted)' }}>
+                Normalized study frequency across Recall and Cram sessions.
+              </p>
+            </div>
+            {mostRepeated.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setMostRepeatedExpanded((prev) => !prev)}
+                aria-expanded={mostRepeatedExpanded}
+                aria-label={mostRepeatedExpanded ? 'Collapse most repeated decks' : 'Expand most repeated decks'}
+                className="p-1 rounded-lg hover:opacity-75 transition-opacity shrink-0"
+                style={{ color: 'var(--rush-on-muted)' }}
+              >
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform duration-200 ${mostRepeatedExpanded ? 'rotate-180' : ''}`}
+                />
+              </button>
+            )}
+          </div>
           {mostRepeated.length === 0 ? (
             <p className="text-xs py-6 text-center" style={{ color: 'var(--rush-on-muted)' }}>
               Complete a review session to populate frequency rankings.
             </p>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {mostRepeated.map((m) => (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {(mostRepeatedExpanded ? mostRepeated : mostRepeated.slice(0, 1)).map((m) => (
+                  <button
+                    key={m.deck.id}
+                    type="button"
+                    onClick={() => onOpenDeck(m.deck.id)}
+                    className={`text-left p-3.5 rounded-xl border space-y-2 hover:opacity-90 ${
+                      !mostRepeatedExpanded ? 'sm:col-span-2' : ''
+                    }`}
+                    style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-xs font-semibold truncate">{m.deck.title}</span>
+                      <span className="text-xs font-bold tabular-nums">{m.totalActivity}</span>
+                    </div>
+                    <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--rush-surface-3)' }}>
+                      <div
+                        className="h-full rounded-full"
+                        style={{ width: `${m.activityPercent}%`, backgroundColor: 'var(--rush-primary)' }}
+                      />
+                    </div>
+                    <div className="text-[11px] tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
+                      {m.recallAttempts} Recall · {m.totalActivity - m.recallAttempts} Cram
+                    </div>
+                  </button>
+                ))}
+              </div>
+              {mostRepeated.length > 1 && (
                 <button
-                  key={m.deck.id}
                   type="button"
-                  onClick={() => onOpenDeck(m.deck.id)}
-                  className="text-left p-3.5 rounded-xl border space-y-2 hover:opacity-90"
-                  style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
+                  onClick={() => setMostRepeatedExpanded((prev) => !prev)}
+                  className="w-full py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1 hover:opacity-85 transition-opacity"
+                  style={{
+                    borderColor: 'var(--rush-border)',
+                    backgroundColor: 'var(--rush-surface-2)',
+                    color: 'var(--rush-on-muted)',
+                  }}
                 >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-xs font-semibold truncate">{m.deck.title}</span>
-                    <span className="text-xs font-bold tabular-nums">{m.totalActivity}</span>
-                  </div>
-                  <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--rush-surface-3)' }}>
-                    <div
-                      className="h-full rounded-full"
-                      style={{ width: `${m.activityPercent}%`, backgroundColor: 'var(--rush-primary)' }}
-                    />
-                  </div>
-                  <div className="text-[11px] tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
-                    {m.recallAttempts} Recall · {m.totalActivity - m.recallAttempts} Cram
-                  </div>
+                  <span>{mostRepeatedExpanded ? 'Show less' : `Show all ${mostRepeated.length}`}</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform duration-200 ${mostRepeatedExpanded ? 'rotate-180' : ''}`}
+                  />
                 </button>
-              ))}
+              )}
             </div>
           )}
         </section>

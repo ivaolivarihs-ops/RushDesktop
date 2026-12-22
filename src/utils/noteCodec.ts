@@ -712,7 +712,216 @@ export function parseCardTypeMetadata(rawJson: string | null | undefined): CardT
   }
 }
 
+const MCQ_ALLOWED_LABELS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const;
+
+export function hasConsecutiveMcqLabelsFromA(labels: string[]): boolean {
+  const normalized = labels.map((l) => l.trim().toUpperCase());
+  if (normalized.length < 3 || normalized.length > MCQ_ALLOWED_LABELS.length) return false;
+  for (let i = 0; i < normalized.length; i++) {
+    if (normalized[i] !== MCQ_ALLOWED_LABELS[i]) return false;
+  }
+  return true;
+}
+
+export interface ParsedPastedMcq {
+  question: string;
+  choices: McqChoice[];
+  correctLabel: string | null;
+  rationale: string;
+}
+
+/**
+ * Android `CardTypeDetector`-compatible MCQ parser for pasted text.
+ * - Requires at least 3 consecutive uppercase option labels starting at A (A–H).
+ * - Supports line-based (`A. ...`, `A) ...`) and inline (`A. ... B. ... C. ...`) formats.
+ * - Strips optional leading `Question:` / `Q:` prefix.
+ * - Extracts optional trailing `Answer:` / `Correct Answer:` and `Rationale:` / `Explanation:` blocks.
+ * - Never triggers on numbered lists (`1. 2. 3.`) or ordinary prose.
+ */
+export function parsePastedMcq(rawText: string): ParsedPastedMcq | null {
+  const text = rawText.trim();
+  if (!text) return null;
+
+  const lines = text.split(/\r?\n/);
+  const optionLineRe = /^\s*([A-H])[.)]\s+(.+?)\s*$/;
+  const answerHeaderRe = /^\s*(?:correct\s*answer|answer|correct|key)\s*[:\-–]\s*(.+)$/i;
+  const rationaleHeaderRe = /^\s*(?:rationale|explanation|explain|note|notes)\s*[:\-–]\s*(.*)$/i;
+
+  let question = '';
+  let choices: McqChoice[] = [];
+  let correctLabel: string | null = null;
+  let rationale = '';
+
+  // Pass 1: Line-based consecutive A, B, C... options
+  const firstOptionLine = lines.findIndex((l) => /^\s*A[.)]\s+.+/.test(l));
+  if (firstOptionLine !== -1) {
+    const lineChoices: McqChoice[] = [];
+    let expectedIdx = 0;
+    let lastOptionLine = firstOptionLine;
+    let stoppedByMeta = false;
+
+    for (let i = firstOptionLine; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line.trim()) continue;
+      if (answerHeaderRe.test(line) || rationaleHeaderRe.test(line)) {
+        lastOptionLine = i - 1;
+        stoppedByMeta = true;
+        break;
+      }
+      const m = line.match(optionLineRe);
+      if (m) {
+        const label = m[1].toUpperCase();
+        const optText = m[2].trim();
+        if (expectedIdx < MCQ_ALLOWED_LABELS.length && label === MCQ_ALLOWED_LABELS[expectedIdx] && optText.length > 0) {
+          lineChoices.push({ label, text: optText });
+          expectedIdx++;
+          lastOptionLine = i;
+        } else if (lineChoices.length >= 3) {
+          break;
+        } else if (label === 'A' && optText.length > 0) {
+          lineChoices.length = 0;
+          lineChoices.push({ label: 'A', text: optText });
+          expectedIdx = 1;
+          lastOptionLine = i;
+        } else {
+          break;
+        }
+      } else if (lineChoices.length >= 3) {
+        break;
+      } else if (lineChoices.length > 0) {
+        // Multi-line continuation of the current choice text
+        lineChoices[lineChoices.length - 1].text = `${lineChoices[lineChoices.length - 1].text} ${line.trim()}`.trim();
+        lastOptionLine = i;
+      }
+    }
+
+    if (lineChoices.length >= 3 && hasConsecutiveMcqLabelsFromA(lineChoices.map((c) => c.label))) {
+      choices = lineChoices;
+      question = lines
+        .slice(0, firstOptionLine)
+        .join('\n')
+        .replace(/^\s*(?:question|q)\s*[:\-–]\s*/i, '')
+        .trim();
+
+      // Parse trailing answer / rationale lines after the options
+      const trailingStart = stoppedByMeta ? lastOptionLine + 1 : lastOptionLine + 1;
+      const rationaleLines: string[] = [];
+      let inRationale = false;
+
+      for (let i = trailingStart; i < lines.length; i++) {
+        const line = lines[i];
+        if (!inRationale) {
+          const ansMatch = line.match(answerHeaderRe);
+          if (ansMatch) {
+            const rawAns = ansMatch[1].trim();
+            const labelHit = rawAns.match(/^([A-H])(?:\b|[.)\s])/i);
+            if (labelHit && choices.some((c) => c.label === labelHit[1].toUpperCase())) {
+              correctLabel = labelHit[1].toUpperCase();
+            } else {
+              const textHit = choices.find(
+                (c) => c.text.toLowerCase() === rawAns.toLowerCase() || rawAns.toLowerCase().includes(c.text.toLowerCase()),
+              );
+              if (textHit) correctLabel = textHit.label;
+            }
+            continue;
+          }
+          const ratMatch = line.match(rationaleHeaderRe);
+          if (ratMatch) {
+            inRationale = true;
+            if (ratMatch[1].trim()) rationaleLines.push(ratMatch[1].trim());
+            continue;
+          }
+          if (line.trim()) {
+            rationaleLines.push(line.trim());
+          }
+        } else {
+          rationaleLines.push(line.trimEnd());
+        }
+      }
+      rationale = rationaleLines.join('\n').trim();
+    }
+  }
+
+  // Pass 2: Inline options (`Stem? A. foo B. bar C. baz D. qux`)
+  if (choices.length < 3) {
+    const inlineRe = /(?:^|[\s\n])([A-H])[.)]\s+/g;
+    const matches: { label: string; start: number; textStart: number }[] = [];
+    let match: RegExpExecArray | null;
+    while ((match = inlineRe.exec(text)) !== null) {
+      const labelOffset = match[0].indexOf(match[1]);
+      matches.push({
+        label: match[1].toUpperCase(),
+        start: match.index + labelOffset,
+        textStart: match.index + match[0].length,
+      });
+    }
+
+    if (matches.length >= 3) {
+      const inlineChoices: McqChoice[] = [];
+      let nextExpected = 0;
+      let firstInlineStart = -1;
+      for (let i = 0; i < matches.length; i++) {
+        const current = matches[i];
+        if (nextExpected >= MCQ_ALLOWED_LABELS.length || current.label !== MCQ_ALLOWED_LABELS[nextExpected]) {
+          if (inlineChoices.length >= 3) break;
+          continue;
+        }
+        if (firstInlineStart === -1) firstInlineStart = current.start;
+        const nextMatch = matches[i + 1];
+        let rawSlice = text.slice(current.textStart, nextMatch ? nextMatch.start : text.length);
+
+        // Trim any trailing Answer:/Rationale: attached to the last inline option
+        if (!nextMatch || (nextExpected + 1 < MCQ_ALLOWED_LABELS.length && nextMatch.label !== MCQ_ALLOWED_LABELS[nextExpected + 1])) {
+          const tailSplit = rawSlice.search(/\n?\s*(?:correct\s*answer|answer|correct|key|rationale|explanation|explain|note|notes)\s*[:\-–]/i);
+          if (tailSplit !== -1) {
+            const tail = rawSlice.slice(tailSplit);
+            rawSlice = rawSlice.slice(0, tailSplit);
+            const ansMatch = tail.match(/(?:correct\s*answer|answer|correct|key)\s*[:\-–]\s*([^\n]+)/i);
+            if (ansMatch) {
+              const labelHit = ansMatch[1].trim().match(/^([A-H])(?:\b|[.)\s])/i);
+              if (labelHit) correctLabel = labelHit[1].toUpperCase();
+            }
+            const ratMatch = tail.match(/(?:rationale|explanation|explain|note|notes)\s*[:\-–]\s*([\s\S]+)$/i);
+            if (ratMatch) rationale = ratMatch[1].trim();
+          }
+        }
+
+        const slice = rawSlice.trim().replace(/[,;\s]+$/, '');
+        if (!slice) break;
+        inlineChoices.push({ label: current.label, text: slice });
+        nextExpected++;
+      }
+
+      if (inlineChoices.length >= 3 && hasConsecutiveMcqLabelsFromA(inlineChoices.map((c) => c.label))) {
+        choices = inlineChoices;
+        question = text
+          .slice(0, firstInlineStart)
+          .replace(/^\s*(?:question|q)\s*[:\-–]\s*/i, '')
+          .trim();
+        if (correctLabel && !choices.some((c) => c.label === correctLabel)) {
+          correctLabel = null;
+        }
+      }
+    }
+  }
+
+  if (choices.length < 3 || !hasConsecutiveMcqLabelsFromA(choices.map((c) => c.label))) {
+    return null;
+  }
+
+  return {
+    question: question || text,
+    choices,
+    correctLabel,
+    rationale,
+  };
+}
+
 export function detectMcqChoicesFromFront(front: string): { question: string; choices: McqChoice[] } | null {
+  const parsed = parsePastedMcq(front);
+  if (parsed) {
+    return { question: parsed.question, choices: parsed.choices };
+  }
   const lines = front.split(/\r?\n/);
   const choiceStart = lines.findIndex((l) => /^\s*A[.)]\s+.+/i.test(l));
   if (choiceStart === -1) return null;
@@ -739,7 +948,7 @@ export function resolveEffectiveCardType(card: Pick<CardEntity, 'front' | 'cardT
   if (card.cardType === 'CLOZE' || hasClozeSyntax(card.front)) {
     return 'CLOZE';
   }
-  if (detectMcqChoicesFromFront(card.front)) {
+  if (parsePastedMcq(card.front)) {
     return 'MULTIPLE_CHOICE';
   }
   return 'BASIC';
@@ -756,11 +965,27 @@ export function resolveMcqMetadata(card: CardEntity): {
 
   const meta = parseCardTypeMetadata(card.typeMetadataJson);
   if (meta?.mcq && meta.mcq.choices.length >= 2) {
+    const rawCorrect =
+      meta.mcq.correctLabel ||
+      (meta.mcq as { correctAnswer?: string }).correctAnswer ||
+      'A';
+    const labelHit = String(rawCorrect).trim().match(/^([A-H])(?:\b|[.)\s])/i);
     return {
       question: meta.mcq.question || card.front,
       choices: meta.mcq.choices,
-      correctLabel: meta.mcq.correctLabel.toUpperCase(),
+      correctLabel: (labelHit ? labelHit[1] : String(rawCorrect)).toUpperCase(),
       rationale: meta.mcq.rationale || '',
+    };
+  }
+
+  const parsed = parsePastedMcq(card.front);
+  if (parsed) {
+    const backLabelMatch = card.back.trim().match(/^([A-H])(?:\b|[.)])/i);
+    return {
+      question: parsed.question,
+      choices: parsed.choices,
+      correctLabel: parsed.correctLabel || (backLabelMatch ? backLabelMatch[1].toUpperCase() : 'A'),
+      rationale: parsed.rationale || card.back.trim(),
     };
   }
 

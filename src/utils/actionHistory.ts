@@ -35,7 +35,61 @@ export type UndoAction =
   | { kind: 'note_add'; label: string; note: DeckNoteEntity }
   | { kind: 'note_update'; label: string; before: DeckNoteEntity; after: DeckNoteEntity }
   | { kind: 'note_soft_delete'; label: string; noteId: string; beforeDeletedAt: number | null; afterDeletedAt: number; beforeUpdatedAt: number; afterUpdatedAt: number }
-  | { kind: 'note_restore'; label: string; noteId: string; beforeDeletedAt: number | null; afterDeletedAt: null; beforeUpdatedAt: number; afterUpdatedAt: number };
+  | { kind: 'note_restore'; label: string; noteId: string; beforeDeletedAt: number | null; afterDeletedAt: null; beforeUpdatedAt: number; afterUpdatedAt: number }
+  | {
+      kind: 'deck_bulk_move';
+      label: string;
+      changes: {
+        id: string;
+        beforeParentDeckId: string | null;
+        afterParentDeckId: string | null;
+        beforeIsMainDeck: boolean;
+        afterIsMainDeck: boolean;
+        beforeTitle: string;
+        afterTitle: string;
+        beforeProgramCategoryId: string | null;
+        afterProgramCategoryId: string | null;
+        beforeCourseCategoryId: string | null;
+        afterCourseCategoryId: string | null;
+        beforeCategoryId: string | null;
+        afterCategoryId: string | null;
+        beforeUpdatedAt: number;
+        afterUpdatedAt: number;
+      }[];
+    }
+  | {
+      kind: 'deck_bulk_soft_delete';
+      label: string;
+      changes: {
+        id: string;
+        beforeDeletedAt: number | null;
+        afterDeletedAt: number;
+        beforeUpdatedAt: number;
+        afterUpdatedAt: number;
+      }[];
+    }
+  | {
+      kind: 'card_bulk_move';
+      label: string;
+      changes: {
+        id: string;
+        fromDeckId: string;
+        toDeckId: string;
+        beforeUpdatedAt: number;
+        afterUpdatedAt: number;
+      }[];
+    }
+  | {
+      kind: 'card_bulk_soft_delete';
+      label: string;
+      changes: {
+        id: string;
+        beforeDeletedAt: number | null;
+        afterDeletedAt: number;
+        beforeUpdatedAt: number;
+        afterUpdatedAt: number;
+      }[];
+    };
 
 /**
  * Applies a single reversible command in either `redo` or `undo` direction.
@@ -310,6 +364,75 @@ export function applyUndoAction(
         deckNotes: collection.deckNotes.map((n) =>
           n.id === action.noteId ? { ...n, deletedAt, updatedAt } : n,
         ),
+      };
+    }
+
+    case 'deck_bulk_move': {
+      const byId = new Map(action.changes.map((ch) => [ch.id, ch]));
+      return {
+        ...collection,
+        decks: collection.decks.map((d) => {
+          const ch = byId.get(d.id);
+          if (!ch) return d;
+          return {
+            ...d,
+            parentDeckId: isUndo ? ch.beforeParentDeckId : ch.afterParentDeckId,
+            isMainDeck: isUndo ? ch.beforeIsMainDeck : ch.afterIsMainDeck,
+            title: isUndo ? ch.beforeTitle : ch.afterTitle,
+            programCategoryId: isUndo ? ch.beforeProgramCategoryId : ch.afterProgramCategoryId,
+            courseCategoryId: isUndo ? ch.beforeCourseCategoryId : ch.afterCourseCategoryId,
+            categoryId: isUndo ? ch.beforeCategoryId : ch.afterCategoryId,
+            updatedAt: isUndo ? ch.beforeUpdatedAt : ch.afterUpdatedAt,
+          };
+        }),
+      };
+    }
+
+    case 'deck_bulk_soft_delete': {
+      const byId = new Map(action.changes.map((ch) => [ch.id, ch]));
+      return {
+        ...collection,
+        decks: collection.decks.map((d) => {
+          const ch = byId.get(d.id);
+          if (!ch) return d;
+          return {
+            ...d,
+            deletedAt: isUndo ? ch.beforeDeletedAt : ch.afterDeletedAt,
+            updatedAt: isUndo ? ch.beforeUpdatedAt : ch.afterUpdatedAt,
+          };
+        }),
+      };
+    }
+
+    case 'card_bulk_move': {
+      const byId = new Map(action.changes.map((ch) => [ch.id, ch]));
+      return {
+        ...collection,
+        cards: collection.cards.map((c) => {
+          const ch = byId.get(c.id);
+          if (!ch) return c;
+          return {
+            ...c,
+            deckId: isUndo ? ch.fromDeckId : ch.toDeckId,
+            updatedAt: isUndo ? ch.beforeUpdatedAt : ch.afterUpdatedAt,
+          };
+        }),
+      };
+    }
+
+    case 'card_bulk_soft_delete': {
+      const byId = new Map(action.changes.map((ch) => [ch.id, ch]));
+      return {
+        ...collection,
+        cards: collection.cards.map((c) => {
+          const ch = byId.get(c.id);
+          if (!ch) return c;
+          return {
+            ...c,
+            deletedAt: isUndo ? ch.beforeDeletedAt : ch.afterDeletedAt,
+            updatedAt: isUndo ? ch.beforeUpdatedAt : ch.afterUpdatedAt,
+          };
+        }),
       };
     }
   }

@@ -12,12 +12,14 @@ import {
   RUSHFILE_CURRENT_VERSION,
   RushFileError,
   applyImportPayloadToCollection,
+  applyMetadataToCollection,
   buildApkgArchive,
   buildRushFileArchive,
   buildStandardRushFilename,
   buildTextExport,
   detectRushPackageType,
   inspectApkgArchive,
+  inspectMetadataJsonFile,
   inspectRushFileArchive,
   type ApkgInspectResult,
   type DuplicateStrategy,
@@ -453,6 +455,7 @@ export function ImportView({
   const [error, setError] = useState<{ title: string; detail: string } | null>(null);
   const [pendingRush, setPendingRush] = useState<RushFileInspectResult | null>(null);
   const [pendingApkg, setPendingApkg] = useState<ApkgInspectResult | null>(null);
+  const [metadataBanner, setMetadataBanner] = useState<string | null>(null);
   const [strategy, setStrategy] = useState<DuplicateStrategy>('SKIP');
   const [includeCategorization, setIncludeCategorization] = useState(true);
   const [isWorking, setIsWorking] = useState(false);
@@ -461,12 +464,36 @@ export function ImportView({
   const inspectUploadedFile = async (file: File) => {
     setError(null);
     setSummary(null);
+    setMetadataBanner(null);
     setPendingRush(null);
     setPendingApkg(null);
     setIsWorking(true);
 
     try {
       const lower = file.name.toLowerCase();
+
+      if (lower.endsWith('.json')) {
+        const text = await file.text();
+        const meta = inspectMetadataJsonFile(text);
+        const applied = applyMetadataToCollection(collection, meta);
+        onApplyImport(applied.nextCollection, {
+          decksAdded: 0,
+          decksSkipped: 0,
+          decksMerged: applied.decksCategorized,
+          cardsAdded: 0,
+          cardsSkipped: 0,
+          categoriesAdded: applied.categoriesAdded,
+          notesAdded: 0,
+          notesSkipped: 0,
+          attachmentsRestored: 0,
+          historyRestored: 0,
+        });
+        const msg = `Read ${meta.categories.length} categor${meta.categories.length === 1 ? 'y' : 'ies'} and instantly categorized ${applied.decksCategorized} deck(s) and ${applied.cardsCategorized} card(s).`;
+        setMetadataBanner(msg);
+        onNotify(`Categorized ${applied.decksCategorized} deck(s) from ${file.name}`);
+        return;
+      }
+
       const buffer = await file.arrayBuffer();
 
       const isRushExt = lower.endsWith('.rush') || lower.endsWith('.rushfile') || lower.endsWith('.apkj');
@@ -582,9 +609,9 @@ export function ImportView({
           </div>
         </div>
         <div className="space-y-1">
-          <h2 className="text-base font-semibold">Select a .rush or .apkg archive</h2>
+          <h2 className="text-base font-semibold">Select a .rush, .apkg, or metadata .json file</h2>
           <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--rush-on-muted)' }}>
-            RUSH validates format version, manifest structure, payload checksum, and every embedded PDF, DOC, DOCX, or image attachment before restoring.
+            RUSH validates archives and attachments before restoring. Uploading a category metadata JSON file instantly reads and categorizes matching decks.
           </p>
         </div>
         <button
@@ -603,7 +630,7 @@ export function ImportView({
         <input
           ref={fileInputRef}
           type="file"
-          accept=".rush,.apkg,.rushfile,.apkj"
+          accept=".rush,.apkg,.rushfile,.apkj,.json"
           data-testid="import-file-input"
           onChange={(e) => {
             const file = e.target.files?.[0];
@@ -613,6 +640,23 @@ export function ImportView({
           className="hidden"
         />
       </div>
+
+      {metadataBanner && (
+        <div
+          role="status"
+          className="rounded-2xl p-4 flex items-start gap-3 bg-emerald-500/10 border border-emerald-500/30"
+        >
+          <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
+          <div className="space-y-0.5">
+            <h3 className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+              Categories Applied
+            </h3>
+            <p className="text-xs" style={{ color: 'var(--rush-on-surface)' }}>
+              {metadataBanner}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Validation error */}
       {error && (
