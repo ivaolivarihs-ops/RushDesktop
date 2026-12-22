@@ -15,6 +15,7 @@ files:
       - "main.cjs"
       - "preload.cjs"
       - "icon.png"
+      - "icon.ico"
   - package.json
 extraMetadata:
   main: electron/main.cjs
@@ -29,7 +30,7 @@ fileAssociations:
     description: Anki / RUSH Flashcard Package
     role: Editor
 win:
-  icon: icon.png
+  icon: icon.ico
   target:
     - target: nsis
       arch:

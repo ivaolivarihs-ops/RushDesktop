@@ -23,10 +23,13 @@ RUSH Desktop extends the existing RUSH Android application into a native Windows
    - **Review Differences** (per-record field diff & choice toggles)
 5. **Resumable Checkpointing:** Interrupted uploads record checkpoint stages so users can safely resume without losing local state.
 
+- **App Icon:** Uses the exact monochrome silver/chrome Black Glossy Android XML vector (`public/assets/rush-icons/dark_glassy_gloss.svg` / `ic_rush_icon_dark_glassy_gloss_96bc26bd.xml`) rasterized to multi-size `electron/icon.ico` (16–256px) and `electron/icon.png` (512px) for the Windows installer, Start Menu, desktop shortcut, taskbar, and application window.
+- **Full Android Feature Parity:** Includes Home (Study Heatmap + Weekly Diagnostic due card), All Decks (search/filter/sort/grid-list), Favorites, Recently Studied, 3-tier Categories (`Program → Course → Topic`), Statistics & Progress (Two-Column Course Topic Organizer), Smart Weekly Diagnostic Assessment (adaptive 45/30/25 mix, isolated 60s timer), Trash & Restore, independent Study Timers (`Flashcards` 15s / `MCQ` 40s) with bundled pop sound and red expiry border, reversible Previous Card snapshots, MCQ Cram white selection outline + manual `WRONG`/`RIGHT` grading + Cram Results screen, FSRS-6 settings, Undo/Redo (`Ctrl+Z` / `Ctrl+Y`), Deck Notes, and `.rush`/`.apkg`/Google Drive sync.
+
 ## Keyboard Shortcuts
 
-- **Global:** `Ctrl+K` Search · `Ctrl+N` New Deck · `Ctrl+E` Export · `Ctrl+I` Import · `Ctrl+Shift+S` Sync & Backup · `Esc` Close Dialog
-- **Reviewer:** `Space` / `Enter` Reveal · `A`–`H` Multiple Choice · `1`–`4` Recall Rate (or `1`–`3` Cram Tag) · `Esc` Exit
+- **Global:** `Ctrl+K` Search · `Ctrl+N` New Deck · `Ctrl+E` Export · `Ctrl+I` Import · `Ctrl+Shift+S` Sync & Backup · `Ctrl+Z` / `Ctrl+Y` Undo/Redo · `Esc` Close Dialog
+- **Reviewer:** `Space` / `Enter` Reveal · `A`–`H` Multiple Choice · `←` Previous Card · `1`–`4` Recall Rate (or `1`/`2`/`S` Cram MCQ) · `Esc` Exit
 
 ## Building the Windows `.exe`
 
@@ -42,7 +45,7 @@ Both include `.rush` and `.apkg` file associations and SHA-256 verification chec
 
 ```bash
 npm install
-npx tsx --test src/utils/rushfileEngine.test.ts src/utils/documentSearch.test.ts src/utils/fsrsScheduler.test.ts src/utils/syncEngine.test.ts
+npx tsx --test src/utils/*.test.ts
 npm run lint
 npm run build
 npm --prefix desktop install

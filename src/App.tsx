@@ -1,16 +1,25 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
+  BarChart3,
+  Clock,
   Cloud,
   Download,
   FolderTree,
   Home,
+  LayoutGrid,
+  Redo2,
   Search,
   Settings,
+  Star,
+  Trash2,
+  Undo2,
   Upload,
 } from 'lucide-react';
 import { createSeedData } from './data/seedData';
 import { applyThemeToDocument, getThemeByKey } from './data/themes';
 import {
+  type AppSettings,
   type CategoryEntity,
   type CramDifficulty,
   type DeckEntity,
@@ -21,6 +30,7 @@ import {
   type RushCollection,
   type RushThemeKey,
 } from './types/rush';
+import { isWeeklyDiagnosticDue, type DiagnosticReport } from './utils/diagnosticEngine';
 import {
   getActiveFsrsParameterSet,
   scheduleCardFsrs6,
@@ -32,6 +42,11 @@ import {
   saveAttachment,
   saveCollectionToStorage,
 } from './utils/storage';
+import {
+  resolveSchedulingSettings,
+  resolveStudyTimerPreferences,
+  upsertTimerAndroidSettings,
+} from './utils/studyTimer';
 import {
   applyConflictResolutions,
   createBaseSnapshot,
@@ -45,7 +60,14 @@ import {
 } from './utils/syncEngine';
 import { DeckDetailView } from './components/DeckDetailView';
 import { DeckNotesView } from './components/DeckNotesView';
+import { DiagnosticView } from './components/DiagnosticView';
 import { ExportView, ImportView } from './components/ExportImportViews';
+import {
+  AllDecksView,
+  FavoritesView,
+  RecentlyStudiedView,
+  TrashView,
+} from './components/LibraryViews';
 import { ReviewerView } from './components/ReviewerView';
 import { RushBrandIcon } from './components/RushSurface';
 import {
@@ -54,6 +76,7 @@ import {
   SearchView,
   SettingsView,
 } from './components/SecondaryViews';
+import { StatisticsView } from './components/StatisticsView';
 import { SyncCenterView } from './components/SyncCenterView';
 import { SyncConflictDialog } from './components/SyncConflictDialog';
 
@@ -61,6 +84,8 @@ interface PendingConflictState {
   result: SyncMergeResult;
   onAfterResolve?: (merged: RushCollection) => Promise<void>;
 }
+
+const MAX_UNDO_SNAPSHOTS = 25;
 
 export default function App() {
   const [collection, setCollection] = useState<RushCollection | null>(null);
@@ -70,6 +95,11 @@ export default function App() {
   const [newDeckTitle, setNewDeckTitle] = useState('');
   const [newDeckDesc, setNewDeckDesc] = useState('');
   const [newDeckCatId, setNewDeckCatId] = useState('');
+
+  // Undo / Redo snapshot stacks for library mutations
+  const pastRef = useRef<RushCollection[]>([]);
+  const futureRef = useRef<RushCollection[]>([]);
+  const [historyCounts, setHistoryCounts] = useState({ past: 0, future: 0 });
 
   // Cross-device sync state (persisted metadata, access token kept in memory only)
   const [syncMeta, setSyncMeta] = useState<PersistedSyncMetadata>(() => loadSyncMetadata());
@@ -98,6 +128,62 @@ export default function App() {
       return next;
     });
   }, []);
+
+  const syncHistoryCounts = useCallback(() => {
+    setHistoryCounts({ past: pastRef.current.length, future: futureRef.current.length });
+  }, []);
+
+  const commit = useCallback(
+    (
+      updater: (prev: RushCollection) => RushCollection,
+      options?: { markPendingSync?: boolean; recordUndo?: boolean },
+    ) => {
+      const markPendingSync = options?.markPendingSync ?? true;
+      const recordUndo = options?.recordUndo ?? true;
+
+      setCollection((prev) => {
+        if (!prev) return prev;
+        const next = updater(prev);
+        if (next === prev) return prev;
+        if (recordUndo) {
+          pastRef.current = [...pastRef.current.slice(-(MAX_UNDO_SNAPSHOTS - 1)), prev];
+          futureRef.current = [];
+          setHistoryCounts({ past: pastRef.current.length, future: 0 });
+        }
+        saveCollectionToStorage(next);
+        return next;
+      });
+      if (markPendingSync) {
+        setSyncState((prev) => (prev === 'CONFLICT' ? 'CONFLICT' : 'PENDING'));
+        updateSyncMeta((prev) => ({ ...prev, pendingChanges: true }));
+      }
+    },
+    [updateSyncMeta],
+  );
+
+  const handleUndo = useCallback(() => {
+    const current = collectionRef.current;
+    if (!current || pastRef.current.length === 0) return;
+    const previous = pastRef.current[pastRef.current.length - 1];
+    pastRef.current = pastRef.current.slice(0, -1);
+    futureRef.current = [current, ...futureRef.current.slice(0, MAX_UNDO_SNAPSHOTS - 1)];
+    setCollection(previous);
+    saveCollectionToStorage(previous);
+    syncHistoryCounts();
+    notify('Undid last change');
+  }, [notify, syncHistoryCounts]);
+
+  const handleRedo = useCallback(() => {
+    const current = collectionRef.current;
+    if (!current || futureRef.current.length === 0) return;
+    const restored = futureRef.current[0];
+    futureRef.current = futureRef.current.slice(1);
+    pastRef.current = [...pastRef.current.slice(-(MAX_UNDO_SNAPSHOTS - 1)), current];
+    setCollection(restored);
+    saveCollectionToStorage(restored);
+    syncHistoryCounts();
+    notify('Redid change');
+  }, [notify, syncHistoryCounts]);
 
   // Bootstrap collection from Windows desktop filesystem (Electron) or localStorage + IndexedDB
   useEffect(() => {
@@ -182,6 +268,12 @@ export default function App() {
   // Global desktop keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target;
+      const isEditingText =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        (target instanceof HTMLElement && target.isContentEditable);
+
       const mod = e.ctrlKey || e.metaKey;
       if (e.key === 'Escape' && showCreateDeck) {
         setShowCreateDeck(false);
@@ -204,11 +296,17 @@ export default function App() {
       } else if (lower === 's' && e.shiftKey) {
         e.preventDefault();
         setRoute({ name: 'sync' });
+      } else if (lower === 'z' && !e.shiftKey && !isEditingText) {
+        e.preventDefault();
+        handleUndo();
+      } else if ((lower === 'y' || (lower === 'z' && e.shiftKey)) && !isEditingText) {
+        e.preventDefault();
+        handleRedo();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showCreateDeck]);
+  }, [handleRedo, handleUndo, showCreateDeck]);
 
   // Remind user when returning online with pending offline mutations
   useEffect(() => {
@@ -222,22 +320,6 @@ export default function App() {
     return () => window.removeEventListener('online', onOnline);
   }, [notify, syncMeta.autoSyncEnabled, syncMeta.pendingChanges, syncMeta.syncFolderId]);
 
-  const commit = useCallback(
-    (updater: (prev: RushCollection) => RushCollection, markPendingSync = true) => {
-      setCollection((prev) => {
-        if (!prev) return prev;
-        const next = updater(prev);
-        saveCollectionToStorage(next);
-        return next;
-      });
-      if (markPendingSync) {
-        setSyncState((prev) => (prev === 'CONFLICT' ? 'CONFLICT' : 'PENDING'));
-        updateSyncMeta((prev) => ({ ...prev, pendingChanges: true }));
-      }
-    },
-    [updateSyncMeta],
-  );
-
   const handleSelectTheme = (key: RushThemeKey) => {
     applyThemeToDocument(getThemeByKey(key));
     commit(
@@ -245,7 +327,23 @@ export default function App() {
         ...prev,
         settings: { ...prev.settings, themeKey: key },
       }),
-      false,
+      { markPendingSync: false, recordUndo: false },
+    );
+  };
+
+  const handleUpdateSettings = (patch: Partial<AppSettings>) => {
+    commit(
+      (prev) => {
+        const nextSettings: AppSettings = { ...prev.settings, ...patch };
+        const timerPrefs = resolveStudyTimerPreferences(nextSettings, prev.androidSettings);
+        const nextAndroidSettings = upsertTimerAndroidSettings(prev.androidSettings, timerPrefs);
+        return {
+          ...prev,
+          settings: nextSettings,
+          androidSettings: nextAndroidSettings,
+        };
+      },
+      { markPendingSync: true, recordUndo: false },
     );
   };
 
@@ -284,56 +382,147 @@ export default function App() {
   // Exact FSRS-6 scheduling matching Android FsrsScheduler.kt
   const handleRateCard = (cardId: string, rating: ReviewRating, reviewType: ReviewType = 'SCHEDULED') => {
     const now = Date.now();
-    commit((prev) => {
-      const target = prev.cards.find((c) => c.id === cardId);
-      if (!target) return prev;
-      const activeFsrs = getActiveFsrsParameterSet(prev.fsrsParameterSets);
-      const outcome = scheduleCardFsrs6(target, rating, undefined, now, activeFsrs.weights);
-      const nextCard = outcome.updatedCard;
-      return {
-        ...prev,
-        cards: prev.cards.map((c) => (c.id === cardId ? nextCard : c)),
-        decks: prev.decks.map((d) => (d.id === target.deckId ? { ...d, lastStudiedAt: now, updatedAt: now } : d)),
-        reviewHistory: [
-          ...prev.reviewHistory,
-          {
-            id: createUuid(),
-            cardId,
-            deckId: target.deckId,
-            rating,
-            previousIntervalDays: target.intervalDays,
-            newIntervalDays: outcome.intervalDays,
-            dueAt: outcome.nextDueAt,
-            difficultyAfter: nextCard.difficulty,
-            stabilityAfter: nextCard.stability,
-            reviewedAt: now,
-            sessionId: 'desktop-session',
-            durationMs: 2500,
-            deletedAt: null,
-            reviewType,
-            schedulerVersion: activeFsrs.schedulerVersion,
-            parameterSetId: activeFsrs.parameterSetId,
-          },
-        ],
-      };
-    });
+    commit(
+      (prev) => {
+        const target = prev.cards.find((c) => c.id === cardId);
+        if (!target) return prev;
+        const activeFsrs = getActiveFsrsParameterSet(prev.fsrsParameterSets);
+        const scheduling = resolveSchedulingSettings(prev.settings);
+        const outcome = scheduleCardFsrs6(target, rating, scheduling, now, activeFsrs.weights);
+        const nextCard = outcome.updatedCard;
+        return {
+          ...prev,
+          cards: prev.cards.map((c) => (c.id === cardId ? nextCard : c)),
+          decks: prev.decks.map((d) => (d.id === target.deckId ? { ...d, lastStudiedAt: now, updatedAt: now } : d)),
+          reviewHistory: [
+            ...prev.reviewHistory,
+            {
+              id: createUuid(),
+              cardId,
+              deckId: target.deckId,
+              rating,
+              previousIntervalDays: target.intervalDays,
+              newIntervalDays: outcome.intervalDays,
+              dueAt: outcome.nextDueAt,
+              difficultyAfter: nextCard.difficulty,
+              stabilityAfter: nextCard.stability,
+              reviewedAt: now,
+              sessionId: 'desktop-session',
+              durationMs: 2500,
+              deletedAt: null,
+              reviewType,
+              schedulerVersion: activeFsrs.schedulerVersion,
+              parameterSetId: activeFsrs.parameterSetId,
+            },
+          ],
+        };
+      },
+      { markPendingSync: true, recordUndo: false },
+    );
   };
 
   const handleTagCram = (cardId: string, difficulty: CramDifficulty) => {
     const now = Date.now();
+    commit(
+      (prev) => ({
+        ...prev,
+        cards: prev.cards.map((c) =>
+          c.id === cardId
+            ? {
+                ...c,
+                cramDifficulty: difficulty,
+                cramReviewCount: c.cramReviewCount + 1,
+                lastCramStudiedAt: now,
+                updatedAt: now,
+              }
+            : c,
+        ),
+        decks: prev.decks.map((d) =>
+          d.id === prev.cards.find((c) => c.id === cardId)?.deckId
+            ? { ...d, lastStudiedAt: now, updatedAt: now }
+            : d,
+        ),
+      }),
+      { markPendingSync: true, recordUndo: false },
+    );
+  };
+
+  const handleCompleteDiagnostic = (report: DiagnosticReport) => {
+    commit(
+      (prev) => {
+        const assessmentRecord: Record<string, unknown> = {
+          id: report.assessmentId,
+          completedAt: report.completedAt,
+          totalQuestions: report.totalQuestions,
+          correctCount: report.correctCount,
+          wrongCount: report.wrongCount,
+          unansweredCount: report.unansweredCount,
+          accuracyPercent: report.accuracyPercent,
+          createdAt: report.completedAt,
+          updatedAt: report.completedAt,
+        };
+        const resultRecords: Record<string, unknown>[] = report.results.map((r) => ({
+          id: r.id,
+          assessmentId: report.assessmentId,
+          cardId: r.cardId,
+          deckId: r.deckId,
+          categoryId: r.categoryId,
+          selectedLabel: r.selectedLabel,
+          correctLabel: r.correctLabel,
+          isCorrect: r.isCorrect,
+          unanswered: r.unanswered,
+          answeredAt: r.answeredAt,
+        }));
+        return {
+          ...prev,
+          settings: { ...prev.settings, lastDiagnosticAt: report.completedAt },
+          diagnosticAssessments: [...(prev.diagnosticAssessments ?? []), assessmentRecord],
+          diagnosticQuestionResults: [...(prev.diagnosticQuestionResults ?? []), ...resultRecords],
+        };
+      },
+      { markPendingSync: true, recordUndo: false },
+    );
+    notify(`Diagnostic saved (${report.correctCount}/${report.totalQuestions}, ${report.accuracyPercent}%)`);
+  };
+
+  const handleTogglePinDeck = (deckId: string) => {
+    const now = Date.now();
     commit((prev) => ({
       ...prev,
-      cards: prev.cards.map((c) =>
-        c.id === cardId
-          ? {
-              ...c,
-              cramDifficulty: difficulty,
-              cramReviewCount: c.cramReviewCount + 1,
-              lastCramStudiedAt: now,
-              updatedAt: now,
-            }
-          : c,
-      ),
+      decks: prev.decks.map((d) => (d.id === deckId ? { ...d, isPinned: !d.isPinned, updatedAt: now } : d)),
+    }));
+  };
+
+  const handleToggleFavoriteDeck = (deckId: string) => {
+    const now = Date.now();
+    commit((prev) => ({
+      ...prev,
+      decks: prev.decks.map((d) => (d.id === deckId ? { ...d, isFavorite: !d.isFavorite, updatedAt: now } : d)),
+    }));
+  };
+
+  const handleToggleArchiveDeck = (deckId: string) => {
+    const now = Date.now();
+    commit((prev) => ({
+      ...prev,
+      decks: prev.decks.map((d) => (d.id === deckId ? { ...d, isArchived: !d.isArchived, updatedAt: now } : d)),
+    }));
+  };
+
+  const handleDeleteDeckToTrash = (deckId: string) => {
+    const now = Date.now();
+    commit((prev) => ({
+      ...prev,
+      decks: prev.decks.map((d) => (d.id === deckId ? { ...d, deletedAt: now, updatedAt: now } : d)),
+    }));
+    notify('Moved deck to Trash');
+  };
+
+  const handleToggleFavoriteCard = (cardId: string) => {
+    const now = Date.now();
+    commit((prev) => ({
+      ...prev,
+      cards: prev.cards.map((c) => (c.id === cardId ? { ...c, isFavorite: !c.isFavorite, updatedAt: now } : c)),
     }));
   };
 
@@ -361,6 +550,21 @@ export default function App() {
     notify('Conflicts resolved and changes preserved.');
   };
 
+  const diagnosticDue = useMemo(
+    () => (collection ? isWeeklyDiagnosticDue(collection) : false),
+    [collection],
+  );
+
+  const trashCount = useMemo(() => {
+    if (!collection) return 0;
+    return (
+      collection.decks.filter((d) => d.deletedAt != null).length +
+      collection.cards.filter((c) => c.deletedAt != null).length +
+      collection.categories.filter((c) => c.deletedAt != null).length +
+      collection.deckNotes.filter((n) => n.deletedAt != null).length
+    );
+  }, [collection]);
+
   if (!collection) {
     return (
       <div className="min-h-screen flex items-center justify-center rush-backdrop text-sm">
@@ -369,14 +573,38 @@ export default function App() {
     );
   }
 
-  const navItems: { id: Route['name']; label: string; icon: React.ReactNode }[] = [
-    { id: 'home', label: 'Decks', icon: <Home className="w-4 h-4" /> },
-    { id: 'categories', label: 'Categories', icon: <FolderTree className="w-4 h-4" /> },
-    { id: 'search', label: 'Search', icon: <Search className="w-4 h-4" /> },
-    { id: 'sync', label: 'Sync', icon: <Cloud className="w-4 h-4" /> },
-    { id: 'export', label: 'Export', icon: <Download className="w-4 h-4" /> },
-    { id: 'import', label: 'Import', icon: <Upload className="w-4 h-4" /> },
-    { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" /> },
+  const navGroups: {
+    heading: string;
+    items: { id: Route['name']; label: string; icon: React.ReactNode; badge?: string | number; alert?: boolean }[];
+  }[] = [
+    {
+      heading: 'Library',
+      items: [
+        { id: 'home', label: 'Home', icon: <Home className="w-4 h-4" /> },
+        { id: 'all_decks', label: 'All Decks', icon: <LayoutGrid className="w-4 h-4" /> },
+        { id: 'favorites', label: 'Favorites', icon: <Star className="w-4 h-4" /> },
+        { id: 'recent', label: 'Recent', icon: <Clock className="w-4 h-4" /> },
+        { id: 'categories', label: 'Categories', icon: <FolderTree className="w-4 h-4" /> },
+        { id: 'search', label: 'Search', icon: <Search className="w-4 h-4" /> },
+      ],
+    },
+    {
+      heading: 'Insights',
+      items: [
+        { id: 'stats', label: 'Statistics', icon: <BarChart3 className="w-4 h-4" /> },
+        { id: 'diagnostic', label: 'Diagnostic', icon: <Activity className="w-4 h-4" />, alert: diagnosticDue },
+      ],
+    },
+    {
+      heading: 'System',
+      items: [
+        { id: 'sync', label: 'Sync', icon: <Cloud className="w-4 h-4" /> },
+        { id: 'export', label: 'Export', icon: <Download className="w-4 h-4" /> },
+        { id: 'import', label: 'Import', icon: <Upload className="w-4 h-4" /> },
+        { id: 'trash', label: 'Trash', icon: <Trash2 className="w-4 h-4" />, badge: trashCount > 0 ? trashCount : undefined },
+        { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" /> },
+      ],
+    },
   ];
 
   const isNavActive = (id: Route['name']) => {
@@ -387,6 +615,136 @@ export default function App() {
   };
 
   const renderMain = () => {
+    if (route.name === 'all_decks') {
+      return (
+        <AllDecksView
+          collection={collection}
+          onOpenDeck={(id) => setRoute({ name: 'deck', deckId: id })}
+          onOpenDeckNotes={(id) => setRoute({ name: 'notes', deckId: id })}
+          onCreateDeck={() => setShowCreateDeck(true)}
+          onTogglePin={handleTogglePinDeck}
+          onToggleFavorite={handleToggleFavoriteDeck}
+          onToggleArchive={handleToggleArchiveDeck}
+          onDeleteDeck={handleDeleteDeckToTrash}
+        />
+      );
+    }
+
+    if (route.name === 'favorites') {
+      return (
+        <FavoritesView
+          collection={collection}
+          onOpenDeck={(id) => setRoute({ name: 'deck', deckId: id })}
+        />
+      );
+    }
+
+    if (route.name === 'recent') {
+      return (
+        <RecentlyStudiedView
+          collection={collection}
+          onOpenDeck={(id) => setRoute({ name: 'deck', deckId: id })}
+        />
+      );
+    }
+
+    if (route.name === 'stats') {
+      return (
+        <StatisticsView
+          collection={collection}
+          onOpenDeck={(id) => setRoute({ name: 'deck', deckId: id })}
+        />
+      );
+    }
+
+    if (route.name === 'diagnostic') {
+      return (
+        <DiagnosticView
+          collection={collection}
+          onCompleteDiagnostic={handleCompleteDiagnostic}
+          onOpenDeck={(id) => setRoute({ name: 'deck', deckId: id })}
+          onBackHome={() => setRoute({ name: 'home' })}
+        />
+      );
+    }
+
+    if (route.name === 'trash') {
+      const now = Date.now();
+      return (
+        <TrashView
+          collection={collection}
+          onRestoreDeck={(id) => {
+            commit((prev) => ({
+              ...prev,
+              decks: prev.decks.map((d) => (d.id === id ? { ...d, deletedAt: null, updatedAt: now } : d)),
+            }));
+            notify('Deck restored');
+          }}
+          onRestoreCard={(id) => {
+            commit((prev) => ({
+              ...prev,
+              cards: prev.cards.map((c) => (c.id === id ? { ...c, deletedAt: null, updatedAt: now } : c)),
+            }));
+            notify('Card restored');
+          }}
+          onRestoreCategory={(id) => {
+            commit((prev) => ({
+              ...prev,
+              categories: prev.categories.map((c) => (c.id === id ? { ...c, deletedAt: null, updatedAt: now } : c)),
+            }));
+            notify('Category restored');
+          }}
+          onRestoreNote={(id) => {
+            commit((prev) => ({
+              ...prev,
+              deckNotes: prev.deckNotes.map((n) => (n.id === id ? { ...n, deletedAt: null, updatedAt: now } : n)),
+            }));
+            notify('Note restored');
+          }}
+          onPurgeDeck={(id) => {
+            commit((prev) => ({
+              ...prev,
+              decks: prev.decks.filter((d) => d.id !== id),
+              cards: prev.cards.filter((c) => c.deckId !== id),
+              deckNotes: prev.deckNotes.filter((n) => n.deckId !== id),
+            }));
+            notify('Deck permanently deleted');
+          }}
+          onPurgeCard={(id) => {
+            commit((prev) => ({
+              ...prev,
+              cards: prev.cards.filter((c) => c.id !== id),
+            }));
+            notify('Card permanently deleted');
+          }}
+          onPurgeCategory={(id) => {
+            commit((prev) => ({
+              ...prev,
+              categories: prev.categories.filter((c) => c.id !== id),
+            }));
+            notify('Category permanently deleted');
+          }}
+          onPurgeNote={(id) => {
+            commit((prev) => ({
+              ...prev,
+              deckNotes: prev.deckNotes.filter((n) => n.id !== id),
+            }));
+            notify('Note permanently deleted');
+          }}
+          onEmptyTrash={() => {
+            commit((prev) => ({
+              ...prev,
+              decks: prev.decks.filter((d) => d.deletedAt == null),
+              cards: prev.cards.filter((c) => c.deletedAt == null),
+              categories: prev.categories.filter((c) => c.deletedAt == null),
+              deckNotes: prev.deckNotes.filter((n) => n.deletedAt == null),
+            }));
+            notify('Trash emptied');
+          }}
+        />
+      );
+    }
+
     if (route.name === 'deck') {
       const deck = collection.decks.find((d) => !d.deletedAt && d.id === route.deckId);
       if (!deck) {
@@ -405,11 +763,13 @@ export default function App() {
           deck={deck}
           cards={collection.cards.filter((c) => !c.deletedAt && c.deckId === deck.id)}
           noteCount={collection.deckNotes.filter((n) => !n.deletedAt && n.deckId === deck.id).length}
-          category={collection.categories.find((c) => !c.deletedAt && c.id === deck.categoryId)}
+          categories={collection.categories}
           onBack={() => setRoute({ name: 'home' })}
           onOpenNotes={() => setRoute({ name: 'notes', deckId: deck.id })}
           onExportDeck={() => setRoute({ name: 'export', preselectedDeckId: deck.id })}
-          onStartStudy={(mode, filter) => setRoute({ name: 'review', deckId: deck.id, mode, filter })}
+          onStartStudy={(mode, filter, cramFilter) =>
+            setRoute({ name: 'review', deckId: deck.id, mode, filter, cramFilter })
+          }
           onAddCard={(card) => {
             commit((prev) => ({ ...prev, cards: [...prev.cards, card] }));
             notify('Card added');
@@ -427,16 +787,22 @@ export default function App() {
               ...prev,
               cards: prev.cards.map((c) => (c.id === cardId ? { ...c, deletedAt: now, updatedAt: now } : c)),
             }));
-            notify('Card deleted');
+            notify('Card moved to Trash');
           }}
-          onToggleFavoriteDeck={() => {
-            const now = Date.now();
+          onToggleFavoriteCard={handleToggleFavoriteCard}
+          onToggleFavoriteDeck={() => handleToggleFavoriteDeck(deck.id)}
+          onTogglePinDeck={() => handleTogglePinDeck(deck.id)}
+          onToggleArchiveDeck={() => handleToggleArchiveDeck(deck.id)}
+          onUpdateDeck={(updated) => {
             commit((prev) => ({
               ...prev,
-              decks: prev.decks.map((d) =>
-                d.id === deck.id ? { ...d, isFavorite: !d.isFavorite, updatedAt: now } : d,
-              ),
+              decks: prev.decks.map((d) => (d.id === updated.id ? updated : d)),
             }));
+            notify('Deck updated');
+          }}
+          onDeleteDeck={() => {
+            handleDeleteDeckToTrash(deck.id);
+            setRoute({ name: 'home' });
           }}
         />
       );
@@ -482,11 +848,15 @@ export default function App() {
           cards={collection.cards.filter((c) => !c.deletedAt && c.deckId === deck.id)}
           mode={route.mode}
           filter={route.filter}
+          cramFilter={route.cramFilter}
           fsrsParameterSets={collection.fsrsParameterSets}
+          schedulingSettings={resolveSchedulingSettings(collection.settings)}
+          timerPrefs={resolveStudyTimerPreferences(collection.settings, collection.androidSettings)}
           onRateCard={(cardId, rating) =>
             handleRateCard(cardId, rating, route.mode === 'CRAM' ? 'CRAM' : 'SCHEDULED')
           }
           onTagCramDifficulty={handleTagCram}
+          onToggleFavoriteCard={handleToggleFavoriteCard}
           onExit={() => setRoute({ name: 'deck', deckId: deck.id })}
         />
       );
@@ -498,7 +868,14 @@ export default function App() {
           collection={collection}
           onAddCategory={(cat: CategoryEntity) => {
             commit((prev) => ({ ...prev, categories: [...prev.categories, cat] }));
-            notify(`Added category "${cat.name}"`);
+            notify(`Added "${cat.name}"`);
+          }}
+          onUpdateCategory={(cat: CategoryEntity) => {
+            commit((prev) => ({
+              ...prev,
+              categories: prev.categories.map((c) => (c.id === cat.id ? cat : c)),
+            }));
+            notify(`Updated "${cat.name}"`);
           }}
           onDeleteCategory={(id) => {
             const now = Date.now();
@@ -508,7 +885,7 @@ export default function App() {
               decks: prev.decks.map((d) => (d.categoryId === id ? { ...d, categoryId: null, updatedAt: now } : d)),
               cards: prev.cards.map((c) => (c.categoryId === id ? { ...c, categoryId: null, updatedAt: now } : c)),
             }));
-            notify('Category removed');
+            notify('Category moved to Trash');
           }}
         />
       );
@@ -575,8 +952,9 @@ export default function App() {
     if (route.name === 'settings') {
       return (
         <SettingsView
-          themeKey={collection.settings.themeKey}
+          collection={collection}
           onSelectTheme={handleSelectTheme}
+          onUpdateSettings={handleUpdateSettings}
         />
       );
     }
@@ -592,56 +970,111 @@ export default function App() {
     );
   };
 
+  const mobileNavItems: { id: Route['name']; label: string; icon: React.ReactNode }[] = [
+    { id: 'home', label: 'Home', icon: <Home className="w-4 h-4" /> },
+    { id: 'all_decks', label: 'Decks', icon: <LayoutGrid className="w-4 h-4" /> },
+    { id: 'stats', label: 'Stats', icon: <BarChart3 className="w-4 h-4" /> },
+    { id: 'sync', label: 'Sync', icon: <Cloud className="w-4 h-4" /> },
+    { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" /> },
+  ];
+
   return (
     <div className="min-h-screen flex rush-backdrop">
-      {/* Desktop sidebar */}
-      <aside className="hidden md:flex flex-col w-60 shrink-0 border-r p-4 gap-6 sticky top-0 h-screen rush-sidebar">
-        <button
-          type="button"
-          onClick={() => setRoute({ name: 'home' })}
-          className="flex items-center gap-3 px-2 py-1 text-left"
-        >
-          <RushBrandIcon themeKey={collection.settings.themeKey} size={34} />
-          <div className="min-w-0">
-            <span className="text-lg font-bold tracking-tight whitespace-nowrap block leading-none">RUSH</span>
-            <span className="text-[10px] tracking-wide uppercase" style={{ color: 'var(--rush-on-muted)' }}>
-              {window.rushDesktop?.isDesktop ? 'Windows Desktop' : 'Desktop Studio'}
-            </span>
-          </div>
-        </button>
+      {/* Grouped Desktop Sidebar */}
+      <aside className="hidden md:flex flex-col w-[240px] shrink-0 border-r p-3.5 gap-4 sticky top-0 h-screen rush-sidebar overflow-y-auto">
+        <div className="flex items-center justify-between gap-2 px-1.5 py-1">
+          <button
+            type="button"
+            onClick={() => setRoute({ name: 'home' })}
+            className="flex items-center gap-2.5 text-left min-w-0"
+          >
+            <RushBrandIcon themeKey={collection.settings.themeKey} size={32} />
+            <div className="min-w-0">
+              <span className="text-base font-bold tracking-tight whitespace-nowrap block leading-none">RUSH</span>
+              <span className="text-[10px] tracking-wide uppercase" style={{ color: 'var(--rush-on-muted)' }}>
+                {window.rushDesktop?.isDesktop ? 'Windows Desktop' : 'Desktop Studio'}
+              </span>
+            </div>
+          </button>
 
-        <nav className="flex flex-col gap-1 flex-1" aria-label="Primary navigation">
-          {navItems.map((item) => {
-            const active = isNavActive(item.id);
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setRoute({ name: item.id } as Route)}
-                className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap"
-                style={{
-                  backgroundColor: active ? 'var(--rush-primary-container)' : 'transparent',
-                  color: active ? 'var(--rush-on-primary-container)' : 'var(--rush-on-surface)',
-                }}
+          <div className="flex items-center gap-0.5 shrink-0">
+            <button
+              type="button"
+              disabled={historyCounts.past === 0}
+              onClick={handleUndo}
+              title="Undo (Ctrl+Z)"
+              aria-label="Undo"
+              className="p-1.5 rounded-lg disabled:opacity-30 hover:opacity-80"
+            >
+              <Undo2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={historyCounts.future === 0}
+              onClick={handleRedo}
+              title="Redo (Ctrl+Y)"
+              aria-label="Redo"
+              className="p-1.5 rounded-lg disabled:opacity-30 hover:opacity-80"
+            >
+              <Redo2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        <nav className="flex flex-col gap-4 flex-1" aria-label="Primary navigation">
+          {navGroups.map((group) => (
+            <div key={group.heading} className="space-y-0.5">
+              <div
+                className="px-3 pb-1 text-[10px] font-semibold tracking-wider uppercase"
+                style={{ color: 'var(--rush-on-muted)' }}
               >
-                {item.icon}
-                <span className="flex-1 text-left">{item.label}</span>
-                {item.id === 'sync' && (syncState === 'CONFLICT' || syncState === 'PENDING' || syncState === 'ERROR') && (
-                  <span
-                    className="w-2 h-2 rounded-full shrink-0"
+                {group.heading}
+              </div>
+              {group.items.map((item) => {
+                const active = isNavActive(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setRoute({ name: item.id } as Route)}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium transition-colors whitespace-nowrap"
                     style={{
-                      backgroundColor:
-                        syncState === 'CONFLICT' ? '#f59e0b' : syncState === 'ERROR' ? '#dc2626' : '#3b82f6',
+                      backgroundColor: active ? 'var(--rush-primary-container)' : 'transparent',
+                      color: active ? 'var(--rush-on-primary-container)' : 'var(--rush-on-surface)',
                     }}
-                  />
-                )}
-              </button>
-            );
-          })}
+                  >
+                    {item.icon}
+                    <span className="flex-1 text-left">{item.label}</span>
+                    {item.badge !== undefined && (
+                      <span className="text-[11px] tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
+                        {item.badge}
+                      </span>
+                    )}
+                    {item.alert && (
+                      <span className="text-[10px] font-semibold" style={{ color: '#dc2626' }}>
+                        Due
+                      </span>
+                    )}
+                    {item.id === 'sync' && (syncState === 'CONFLICT' || syncState === 'PENDING' || syncState === 'ERROR') && (
+                      <span
+                        className="text-[10px] font-semibold"
+                        style={{
+                          color:
+                            syncState === 'CONFLICT' ? '#f59e0b' : syncState === 'ERROR' ? '#dc2626' : 'var(--rush-on-muted)',
+                        }}
+                      >
+                        {syncState === 'CONFLICT' ? '!' : syncState === 'ERROR' ? 'Err' : '•'}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         <div
-          className="px-3 py-2.5 rounded-xl border text-[11px] space-y-0.5"
+          className="px-3 py-2 rounded-xl border text-[11px] space-y-0.5 shrink-0"
           style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)', color: 'var(--rush-on-muted)' }}
         >
           <div className="font-semibold" style={{ color: 'var(--rush-on-surface)' }}>
@@ -660,23 +1093,21 @@ export default function App() {
           aria-label="Mobile navigation"
           className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-14 border-t grid grid-cols-5 items-center rush-sidebar"
         >
-          {navItems
-            .filter((i) => i.id !== 'categories' && i.id !== 'search')
-            .map((item) => {
-              const active = isNavActive(item.id);
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setRoute({ name: item.id } as Route)}
-                  className="flex flex-col items-center justify-center gap-0.5 h-full text-[10px] font-medium whitespace-nowrap"
-                  style={{ color: active ? 'var(--rush-primary)' : 'var(--rush-on-muted)' }}
-                >
-                  {item.icon}
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
+          {mobileNavItems.map((item) => {
+            const active = isNavActive(item.id);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setRoute({ name: item.id } as Route)}
+                className="flex flex-col items-center justify-center gap-0.5 h-full text-[10px] font-medium whitespace-nowrap"
+                style={{ color: active ? 'var(--rush-primary)' : 'var(--rush-on-muted)' }}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
         </nav>
       </div>
 

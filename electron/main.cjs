@@ -129,7 +129,11 @@ function createApplicationMenu() {
 function createMainWindow() {
   ensureDirs();
   const state = readWindowState();
-  const iconPath = path.join(__dirname, 'icon.png');
+  const preferredIcon = process.platform === 'win32' ? 'icon.ico' : 'icon.png';
+  const candidateIconPath = path.join(__dirname, preferredIcon);
+  const iconPath = fs.existsSync(candidateIconPath)
+    ? candidateIconPath
+    : path.join(__dirname, 'icon.png');
 
   mainWindow = new BrowserWindow({
     width: state.width,

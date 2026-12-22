@@ -304,6 +304,18 @@ export interface AppSettings {
   timerEnabled: boolean;
   timerSeconds: number;
   lastDiagnosticAt: number | null;
+  /** Independent Android StudyTimerConfig.kt preferences (optional for backward compatibility) */
+  timerFlashcardEnabled?: boolean;
+  timerFlashcardSeconds?: number;
+  timerMcqEnabled?: boolean;
+  timerMcqSeconds?: number;
+  timerSoundEnabled?: boolean;
+  /** FSRS-6 scheduling preferences matching Android */
+  desiredRetention?: number;
+  learningStepsMinutes?: number[];
+  relearningStepsMinutes?: number[];
+  maxIntervalDays?: number;
+  reviewOrder?: 'DUE_FIRST' | 'NEW_FIRST' | 'MIXED';
 }
 
 export interface AndroidAppSettingEntry {
@@ -335,12 +347,18 @@ export type ExportFormat = 'RUSH' | 'APKG' | 'CSV' | 'TSV' | 'TXT' | 'JSON';
 export type Route =
   | { name: 'home' }
   | { name: 'all_decks' }
+  | { name: 'favorites' }
+  | { name: 'recent' }
   | { name: 'deck'; deckId: string }
   | { name: 'notes'; deckId: string }
-  | { name: 'review'; deckId: string; mode: 'RECALL' | 'CRAM'; filter: StudyCardFilter; cramFilter?: CramDifficulty }
+  | { name: 'review'; deckId: string; mode: 'RECALL' | 'CRAM'; filter: StudyCardFilter; cramFilter?: CramDifficulty | 'ALL' }
   | { name: 'categories' }
   | { name: 'search' }
+  | { name: 'stats' }
+  | { name: 'diagnostic' }
+  | { name: 'trash' }
   | { name: 'sync' }
   | { name: 'export'; preselectedDeckId?: string }
   | { name: 'import' }
   | { name: 'settings' };
+

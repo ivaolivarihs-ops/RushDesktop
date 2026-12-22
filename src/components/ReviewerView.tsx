@@ -1,5 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CheckCircle2, RotateCcw, XCircle } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ChevronLeft,
+  Clock,
+  RotateCcw,
+  Star,
+  Volume2,
+  VolumeX,
+  XCircle,
+} from 'lucide-react';
 import type {
   CardEntity,
   CramDifficulty,
@@ -8,69 +18,254 @@ import type {
   ReviewRating,
   StudyCardFilter,
 } from '../types/rush';
-import { getActiveFsrsParameterSet, previewAllFsrs6 } from '../utils/fsrsScheduler';
+import {
+  DEFAULT_SCHEDULING_SETTINGS,
+  getActiveFsrsParameterSet,
+  previewAllFsrs6,
+  type SchedulingSettings,
+} from '../utils/fsrsScheduler';
 import { parseClozeSegments, resolveEffectiveCardType, resolveMcqMetadata } from '../utils/noteCodec';
+import {
+  formatClockMMSS,
+  playTimerPopSound,
+  TIMER_BOUNDS,
+  type StudyTimerPreferences,
+} from '../utils/studyTimer';
+
+type CramOutcome = 'RIGHT' | 'WRONG' | 'SKIPPED' | 'UNANSWERED';
+
+interface CardAttemptSnapshot {
+  revealed: boolean;
+  selectedChoice: string | null;
+  cramOutcome: CramOutcome | null;
+  cramDifficulty: CramDifficulty | null;
+  recallRating: ReviewRating | null;
+  timerExpired: boolean;
+  remainingSec: number;
+  recordedWrite: boolean;
+}
 
 interface ReviewerViewProps {
   deck: DeckEntity;
   cards: CardEntity[];
   mode: 'RECALL' | 'CRAM';
   filter: StudyCardFilter;
+  cramFilter?: CramDifficulty | 'ALL';
   fsrsParameterSets?: FsrsParameterSetEntity[];
+  schedulingSettings?: SchedulingSettings;
+  timerPrefs?: StudyTimerPreferences;
   onRateCard: (cardId: string, rating: ReviewRating) => void;
   onTagCramDifficulty: (cardId: string, difficulty: CramDifficulty) => void;
+  onToggleFavoriteCard?: (cardId: string) => void;
   onExit: () => void;
 }
+
+const DEFAULT_TIMER_PREFS: StudyTimerPreferences = {
+  flashcard: {
+    enabled: TIMER_BOUNDS.flashcardDefaultEnabled,
+    durationSec: TIMER_BOUNDS.flashcardDefaultSec,
+  },
+  multipleChoice: {
+    enabled: TIMER_BOUNDS.mcqDefaultEnabled,
+    durationSec: TIMER_BOUNDS.mcqDefaultSec,
+  },
+  soundEnabled: true,
+};
 
 export function ReviewerView({
   deck,
   cards,
   mode,
   filter,
+  cramFilter = 'ALL',
   fsrsParameterSets,
+  schedulingSettings,
+  timerPrefs = DEFAULT_TIMER_PREFS,
   onRateCard,
   onTagCramDifficulty,
+  onToggleFavoriteCard,
   onExit,
 }: ReviewerViewProps) {
-  const queue = useMemo(
-    () =>
-      cards.filter((c) => {
-        const eff = resolveEffectiveCardType(c);
-        return filter === 'MCQ' ? eff === 'MULTIPLE_CHOICE' : eff !== 'MULTIPLE_CHOICE';
-      }),
-    [cards, filter],
-  );
+  const queue = useMemo(() => {
+    const typeFiltered = cards.filter((c) => {
+      const eff = resolveEffectiveCardType(c);
+      return filter === 'MCQ' ? eff === 'MULTIPLE_CHOICE' : eff !== 'MULTIPLE_CHOICE';
+    });
+    if (mode === 'CRAM' && cramFilter && cramFilter !== 'ALL') {
+      const exact = typeFiltered.filter((c) => c.cramDifficulty === cramFilter);
+      return exact.length > 0 ? exact : typeFiltered;
+    }
+    return typeFiltered;
+  }, [cards, cramFilter, filter, mode]);
+
+  const activeTimerConfig =
+    filter === 'MCQ' ? timerPrefs.multipleChoice : timerPrefs.flashcard;
 
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
-  const [completed, setCompleted] = useState(0);
+  const [cramOutcome, setCramOutcome] = useState<CramOutcome | null>(null);
+  const [timerExpired, setTimerExpired] = useState(false);
+  const [remainingSec, setRemainingSec] = useState(activeTimerConfig.durationSec);
+  const [soundMutedSession, setSoundMutedSession] = useState(false);
+  const [reviewAnswersOpen, setReviewAnswersOpen] = useState(false);
+  const [snapshots, setSnapshots] = useState<Record<number, CardAttemptSnapshot>>({});
+
+  // Track which queue indices already fired the pop sound or committed DB writes
+  const popFiredRef = useRef<Set<number>>(new Set());
+  const committedWritesRef = useRef<Set<number>>(new Set());
 
   const card = queue[index];
-
-  const advance = () => {
-    setRevealed(false);
-    setSelectedChoice(null);
-    setCompleted((n) => n + 1);
-    setIndex((i) => i + 1);
-  };
+  const isFinished = queue.length === 0 || index >= queue.length;
 
   const activeFsrs = useMemo(
     () => getActiveFsrsParameterSet(fsrsParameterSets),
     [fsrsParameterSets],
   );
 
+  const effectiveScheduling = schedulingSettings ?? DEFAULT_SCHEDULING_SETTINGS;
+
   const previews = useMemo(
-    () => (card && mode === 'RECALL' ? previewAllFsrs6(card, undefined, Date.now(), activeFsrs.weights) : null),
-    [card, mode, activeFsrs.weights],
+    () =>
+      card && mode === 'RECALL'
+        ? previewAllFsrs6(card, effectiveScheduling, Date.now(), activeFsrs.weights)
+        : null,
+    [card, mode, effectiveScheduling, activeFsrs.weights],
   );
 
   const effType = card ? resolveEffectiveCardType(card) : 'BASIC';
   const mcq = card && effType === 'MULTIPLE_CHOICE' ? resolveMcqMetadata(card) : null;
   const clozeSegs = card && effType === 'CLOZE' ? parseClozeSegments(card.front) : null;
-  const isCorrect = mcq && selectedChoice ? selectedChoice === mcq.correctLabel : null;
+  const isCorrectChoice = mcq && selectedChoice ? selectedChoice === mcq.correctLabel : null;
+  const isCramMcq = mode === 'CRAM' && Boolean(mcq);
 
-  // Desktop keyboard shortcuts: Space/Enter reveal, A-H pick MCQ choice, 1-4 rate, Esc exit
+  // Restore snapshot or reset card state when navigating index
+  const applyIndexState = useCallback(
+    (targetIdx: number, nextSnapshots: Record<number, CardAttemptSnapshot>) => {
+      const snap = nextSnapshots[targetIdx];
+      if (snap) {
+        setRevealed(snap.revealed);
+        setSelectedChoice(snap.selectedChoice);
+        setCramOutcome(snap.cramOutcome);
+        setTimerExpired(snap.timerExpired);
+        setRemainingSec(snap.remainingSec);
+      } else {
+        setRevealed(false);
+        setSelectedChoice(null);
+        setCramOutcome(null);
+        setTimerExpired(false);
+        setRemainingSec(activeTimerConfig.durationSec);
+      }
+      setIndex(targetIdx);
+    },
+    [activeTimerConfig.durationSec],
+  );
+
+  const saveCurrentSnapshot = useCallback(
+    (overrides?: Partial<CardAttemptSnapshot>): Record<number, CardAttemptSnapshot> => {
+      const prev = snapshots[index];
+      const nextSnap: CardAttemptSnapshot = {
+        revealed: overrides?.revealed ?? revealed,
+        selectedChoice: overrides?.selectedChoice !== undefined ? overrides.selectedChoice : selectedChoice,
+        cramOutcome: overrides?.cramOutcome !== undefined ? overrides.cramOutcome : cramOutcome,
+        cramDifficulty: overrides?.cramDifficulty !== undefined ? overrides.cramDifficulty : (prev?.cramDifficulty ?? null),
+        recallRating: overrides?.recallRating !== undefined ? overrides.recallRating : (prev?.recallRating ?? null),
+        timerExpired: overrides?.timerExpired ?? timerExpired,
+        remainingSec: overrides?.remainingSec ?? remainingSec,
+        recordedWrite: overrides?.recordedWrite ?? committedWritesRef.current.has(index),
+      };
+      const merged = { ...snapshots, [index]: nextSnap };
+      setSnapshots(merged);
+      return merged;
+    },
+    [cramOutcome, index, remainingSec, revealed, selectedChoice, snapshots, timerExpired],
+  );
+
+  // Independent countdown timer per card (paused once revealed or answered)
+  useEffect(() => {
+    if (isFinished || !card || !activeTimerConfig.enabled) return;
+    if (revealed || timerExpired) return;
+    const prevSnap = snapshots[index];
+    if (prevSnap?.timerExpired) return;
+
+    const id = window.setInterval(() => {
+      setRemainingSec((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(id);
+          setTimerExpired(true);
+          setRevealed(true);
+          if (!popFiredRef.current.has(index)) {
+            popFiredRef.current.add(index);
+            playTimerPopSound(timerPrefs.soundEnabled && !soundMutedSession);
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(id);
+  }, [activeTimerConfig.enabled, card, index, isFinished, revealed, snapshots, soundMutedSession, timerExpired, timerPrefs.soundEnabled]);
+
+  const handleGoPrevious = useCallback(() => {
+    if (index <= 0) return;
+    const nextSnaps = saveCurrentSnapshot();
+    applyIndexState(index - 1, nextSnaps);
+  }, [applyIndexState, index, saveCurrentSnapshot]);
+
+  const handleRecallRate = useCallback(
+    (rating: ReviewRating) => {
+      if (!card) return;
+      if (!committedWritesRef.current.has(index)) {
+        committedWritesRef.current.add(index);
+        onRateCard(card.id, rating);
+      }
+      const nextSnaps = saveCurrentSnapshot({
+        revealed: true,
+        recallRating: rating,
+        recordedWrite: true,
+      });
+      applyIndexState(index + 1, nextSnaps);
+    },
+    [applyIndexState, card, index, onRateCard, saveCurrentSnapshot],
+  );
+
+  const handleCramGrade = useCallback(
+    (outcome: CramOutcome, difficulty?: CramDifficulty) => {
+      if (!card) return;
+      const derivedDiff: CramDifficulty | null =
+        difficulty ??
+        (outcome === 'RIGHT' ? 'EASY' : outcome === 'WRONG' ? 'DIFFICULT' : null);
+
+      if (derivedDiff && !committedWritesRef.current.has(index)) {
+        committedWritesRef.current.add(index);
+        onTagCramDifficulty(card.id, derivedDiff);
+      }
+      const nextSnaps = saveCurrentSnapshot({
+        revealed: true,
+        cramOutcome: outcome,
+        cramDifficulty: derivedDiff,
+        recordedWrite: Boolean(derivedDiff) || committedWritesRef.current.has(index),
+      });
+      applyIndexState(index + 1, nextSnaps);
+    },
+    [applyIndexState, card, index, onTagCramDifficulty, saveCurrentSnapshot],
+  );
+
+  const handleRestart = () => {
+    popFiredRef.current.clear();
+    committedWritesRef.current.clear();
+    setSnapshots({});
+    setReviewAnswersOpen(false);
+    setIndex(0);
+    setRevealed(false);
+    setSelectedChoice(null);
+    setCramOutcome(null);
+    setTimerExpired(false);
+    setRemainingSec(activeTimerConfig.durationSec);
+  };
+
+  // Desktop keyboard shortcuts
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -80,14 +275,22 @@ export function ReviewerView({
         onExit();
         return;
       }
-      if (!card) return;
+      if (e.key === 'ArrowLeft' && index > 0 && !isFinished) {
+        e.preventDefault();
+        handleGoPrevious();
+        return;
+      }
+      if (!card || isFinished) return;
+
       if (!revealed) {
         if (mcq) {
           const upper = e.key.toUpperCase();
           if (upper.length === 1 && mcq.choices.some((ch) => ch.label.toUpperCase() === upper)) {
             e.preventDefault();
             setSelectedChoice(upper);
-            setRevealed(true);
+            if (!isCramMcq) {
+              setRevealed(true);
+            }
             return;
           }
         }
@@ -97,6 +300,7 @@ export function ReviewerView({
         }
         return;
       }
+
       if (mode === 'RECALL') {
         const ratingMap: Record<string, ReviewRating> = {
           '1': 'AGAIN',
@@ -107,88 +311,319 @@ export function ReviewerView({
         const r = ratingMap[e.key];
         if (r) {
           e.preventDefault();
-          onRateCard(card.id, r);
-          advance();
+          handleRecallRate(r);
+        }
+      } else if (isCramMcq) {
+        if (e.key === '1' || e.key.toLowerCase() === 'w') {
+          e.preventDefault();
+          handleCramGrade('WRONG', 'DIFFICULT');
+        } else if (e.key === '2' || e.key.toLowerCase() === 'r') {
+          e.preventDefault();
+          handleCramGrade('RIGHT', 'EASY');
+        } else if (e.key.toLowerCase() === 's') {
+          e.preventDefault();
+          handleCramGrade(timerExpired ? 'UNANSWERED' : 'SKIPPED');
         }
       } else {
-        const cramMap: Record<string, CramDifficulty> = {
-          '1': 'EASY',
-          '2': 'MODERATE',
-          '3': 'DIFFICULT',
+        const cramMap: Record<string, { outcome: CramOutcome; diff: CramDifficulty }> = {
+          '1': { outcome: 'RIGHT', diff: 'EASY' },
+          '2': { outcome: 'RIGHT', diff: 'MODERATE' },
+          '3': { outcome: 'WRONG', diff: 'DIFFICULT' },
         };
-        const d = cramMap[e.key];
-        if (d) {
+        const entry = cramMap[e.key];
+        if (entry) {
           e.preventDefault();
-          onTagCramDifficulty(card.id, d);
-          advance();
+          handleCramGrade(entry.outcome, entry.diff);
         }
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [card, mcq, mode, onExit, onRateCard, onTagCramDifficulty, revealed]);
+  }, [
+    card,
+    handleCramGrade,
+    handleGoPrevious,
+    handleRecallRate,
+    index,
+    isCramMcq,
+    isFinished,
+    mcq,
+    mode,
+    onExit,
+    revealed,
+    timerExpired,
+  ]);
 
-  if (!card || index >= queue.length) {
+  // Compute Cram / Recall session summary stats
+  const sessionSummary = useMemo(() => {
+    let right = 0;
+    let wrong = 0;
+    let skipped = 0;
+    let unanswered = 0;
+    let recallTotal = 0;
+    let recallGoodOrEasy = 0;
+
+    for (let i = 0; i < queue.length; i++) {
+      const snap = snapshots[i];
+      if (!snap) continue;
+      if (mode === 'CRAM') {
+        if (snap.cramOutcome === 'RIGHT') right++;
+        else if (snap.cramOutcome === 'WRONG') wrong++;
+        else if (snap.cramOutcome === 'SKIPPED') skipped++;
+        else if (snap.cramOutcome === 'UNANSWERED') unanswered++;
+      } else if (snap.recallRating) {
+        recallTotal++;
+        if (snap.recallRating === 'GOOD' || snap.recallRating === 'EASY') recallGoodOrEasy++;
+      }
+    }
+
+    const total = queue.length;
+    const score = total > 0 ? Math.round((right / total) * 100) : 0;
+    const attempted = right + wrong;
+    const accuracy = attempted > 0 ? Math.round((right / attempted) * 100) : 0;
+    const recallAcc = recallTotal > 0 ? Math.round((recallGoodOrEasy / recallTotal) * 100) : 0;
+
+    return { total, right, wrong, skipped, unanswered, score, accuracy, recallTotal, recallAcc };
+  }, [mode, queue.length, snapshots]);
+
+  if (queue.length === 0) {
     return (
-      <div className="px-4 py-16 max-w-lg mx-auto text-center space-y-5">
+      <div className="px-4 py-16 max-w-lg mx-auto text-center">
         <div className="rounded-2xl p-8 rush-card space-y-4">
-          <CheckCircle2 className="w-12 h-12 mx-auto text-emerald-500" />
-          <h1 className="text-xl font-bold">Session Complete</h1>
-          <p className="text-sm tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
-            Reviewed {completed} card{completed === 1 ? '' : 's'} in {deck.title}.
+          <h1 className="text-xl font-bold">No matching cards</h1>
+          <p className="text-sm" style={{ color: 'var(--rush-on-muted)' }}>
+            This deck does not have any {filter === 'MCQ' ? 'Multiple Choice' : 'Flashcard'} items to study yet.
           </p>
-          <div className="flex justify-center gap-2.5 pt-2">
+          <button
+            type="button"
+            onClick={onExit}
+            className="px-5 py-2.5 rounded-xl text-sm font-semibold"
+            style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
+          >
+            Back to Deck
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (isFinished) {
+    return (
+      <div className="px-4 sm:px-6 py-10 max-w-3xl mx-auto space-y-5 pb-24">
+        <div className="rounded-3xl p-7 rush-card space-y-5">
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="w-9 h-9 text-emerald-500 shrink-0 mt-0.5" />
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight">
+                {mode === 'CRAM' ? 'Cram Session Results' : 'Recall Session Complete'}
+              </h1>
+              <p className="text-sm" style={{ color: 'var(--rush-on-muted)' }}>
+                {deck.title} · {filter === 'MCQ' ? 'Multiple Choice' : 'Flashcards'}
+              </p>
+            </div>
+          </div>
+
+          {mode === 'CRAM' ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+              {[
+                { label: 'Total', value: String(sessionSummary.total), color: undefined },
+                { label: 'Correct', value: String(sessionSummary.right), color: '#16a34a' },
+                { label: 'Wrong', value: String(sessionSummary.wrong), color: '#dc2626' },
+                { label: 'Skipped', value: String(sessionSummary.skipped), color: '#d97706' },
+                { label: 'Unanswered', value: String(sessionSummary.unanswered), color: '#6b7280' },
+                { label: 'Score', value: `${sessionSummary.score}/100`, color: 'var(--rush-primary)' },
+              ].map((stat) => (
+                <div
+                  key={stat.label}
+                  className="rounded-2xl p-3.5 border space-y-0.5"
+                  style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
+                >
+                  <div className="text-[11px]" style={{ color: 'var(--rush-on-muted)' }}>
+                    {stat.label}
+                  </div>
+                  <div
+                    className="text-lg font-bold tabular-nums"
+                    style={stat.color ? { color: stat.color } : undefined}
+                  >
+                    {stat.value}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {[
+                { label: 'Reviewed', value: String(sessionSummary.recallTotal) },
+                { label: 'Good / Easy Rate', value: `${sessionSummary.recallAcc}%` },
+                { label: 'Queue Size', value: String(sessionSummary.total) },
+              ].map((stat) => (
+                <div
+                  key={stat.label}
+                  className="rounded-2xl p-4 border space-y-0.5"
+                  style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
+                >
+                  <div className="text-xs" style={{ color: 'var(--rush-on-muted)' }}>
+                    {stat.label}
+                  </div>
+                  <div className="text-xl font-bold tabular-nums">{stat.value}</div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {mode === 'CRAM' && (
+            <div className="text-xs tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
+              Accuracy on attempted items: <strong style={{ color: 'var(--rush-on-surface)' }}>{sessionSummary.accuracy}%</strong>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2.5 pt-2">
             <button
               type="button"
-              onClick={() => {
-                setIndex(0);
-                setCompleted(0);
-                setRevealed(false);
-                setSelectedChoice(null);
-              }}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium"
-              style={{ backgroundColor: 'var(--rush-surface-2)' }}
+              onClick={() => setReviewAnswersOpen((v) => !v)}
+              className="min-h-[42px] px-4 rounded-xl text-sm font-medium border"
+              style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
+            >
+              {reviewAnswersOpen ? 'Hide Answers' : 'Review Answers'}
+            </button>
+            <button
+              type="button"
+              onClick={handleRestart}
+              className="min-h-[42px] inline-flex items-center gap-2 px-4 rounded-xl text-sm font-medium border"
+              style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
             >
               <RotateCcw className="w-4 h-4" />
-              <span>Study Again</span>
+              <span>Restart</span>
             </button>
             <button
               type="button"
               onClick={onExit}
-              className="px-4 py-2.5 rounded-xl text-sm font-semibold"
+              className="min-h-[42px] px-5 rounded-xl text-sm font-semibold"
               style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
             >
               Back to Deck
             </button>
           </div>
         </div>
+
+        {reviewAnswersOpen && (
+          <div className="rounded-2xl rush-card divide-y overflow-hidden" style={{ borderColor: 'var(--rush-border)' }}>
+            {queue.map((item, i) => {
+              const snap = snapshots[i];
+              const m = resolveEffectiveCardType(item) === 'MULTIPLE_CHOICE' ? resolveMcqMetadata(item) : null;
+              const statusLabel =
+                mode === 'CRAM'
+                  ? snap?.cramOutcome ?? '—'
+                  : snap?.recallRating ?? '—';
+              const statusColor =
+                statusLabel === 'RIGHT' || statusLabel === 'GOOD' || statusLabel === 'EASY'
+                  ? '#16a34a'
+                  : statusLabel === 'WRONG' || statusLabel === 'AGAIN'
+                    ? '#dc2626'
+                    : '#d97706';
+              return (
+                <div key={item.id} className="p-4 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
+                      Card {i + 1}
+                    </span>
+                    <span className="text-xs font-semibold" style={{ color: statusColor }}>
+                      {statusLabel}
+                    </span>
+                  </div>
+                  <div className="text-sm font-medium">{m ? m.question : item.front}</div>
+                  <div className="text-xs" style={{ color: 'var(--rush-on-muted)' }}>
+                    {m ? `Answer: ${m.correctLabel}${snap?.selectedChoice ? ` · You picked: ${snap.selectedChoice}` : ''}` : item.back}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     );
   }
 
+  const timerRatio =
+    activeTimerConfig.enabled && activeTimerConfig.durationSec > 0
+      ? Math.max(0, Math.min(1, remainingSec / activeTimerConfig.durationSec))
+      : 1;
+  const timerColor = timerExpired
+    ? '#dc2626'
+    : remainingSec <= Math.min(5, Math.ceil(activeTimerConfig.durationSec * 0.25))
+      ? '#d97706'
+      : 'var(--rush-primary)';
+
   return (
-    <div className="px-4 sm:px-6 py-5 max-w-3xl mx-auto space-y-5 pb-24">
-      <div className="flex items-center gap-3">
+    <div className="px-4 sm:px-6 py-5 max-w-3xl mx-auto space-y-4 pb-24">
+      {/* Header strip */}
+      <div className="flex items-center gap-2.5">
         <button
           type="button"
           onClick={onExit}
           aria-label="Exit study session"
-          className="min-h-[42px] min-w-[42px] rounded-xl flex items-center justify-center hover:opacity-80"
+          className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:opacity-80 shrink-0"
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
+
         <div className="min-w-0 flex-1">
           <div className="text-sm font-semibold truncate">{deck.title}</div>
           <div className="text-xs tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
             {mode === 'RECALL' ? 'Recall' : 'Cram'} · {filter === 'MCQ' ? 'Multiple Choice' : 'Flashcards'} · {index + 1} / {queue.length}
+            {mode === 'CRAM' && cramFilter !== 'ALL' ? ` · ${cramFilter.charAt(0) + cramFilter.slice(1).toLowerCase()}` : ''}
           </div>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          {index > 0 && (
+            <button
+              type="button"
+              onClick={handleGoPrevious}
+              aria-label="Previous card"
+              title="Previous card (←)"
+              className="min-h-[36px] inline-flex items-center gap-1 px-2.5 rounded-xl text-xs font-medium border hover:opacity-85"
+              style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
+            >
+              <ChevronLeft className="w-4 h-4" />
+              <span className="hidden sm:inline">Prev</span>
+            </button>
+          )}
+          {onToggleFavoriteCard && (
+            <button
+              type="button"
+              onClick={() => onToggleFavoriteCard(card.id)}
+              aria-label={card.isFavorite ? 'Remove card from favorites' : 'Add card to favorites'}
+              className="min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center hover:opacity-80"
+            >
+              <Star
+                className="w-4 h-4"
+                fill={card.isFavorite ? 'currentColor' : 'none'}
+                style={{ color: card.isFavorite ? '#d97706' : 'var(--rush-on-muted)' }}
+              />
+            </button>
+          )}
+          {activeTimerConfig.enabled && (
+            <button
+              type="button"
+              onClick={() => setSoundMutedSession((v) => !v)}
+              aria-label={soundMutedSession || !timerPrefs.soundEnabled ? 'Unmute timer sound' : 'Mute timer sound'}
+              className="min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center hover:opacity-80"
+            >
+              {soundMutedSession || !timerPrefs.soundEnabled ? (
+                <VolumeX className="w-4 h-4" style={{ color: 'var(--rush-on-muted)' }} />
+              ) : (
+                <Volume2 className="w-4 h-4" style={{ color: 'var(--rush-on-muted)' }} />
+              )}
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Progress bar */}
+      {/* Session progress bar */}
       <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--rush-surface-2)' }}>
         <div
-          className="h-full rounded-full transition-transform origin-left"
+          className="h-full rounded-full transition-all"
           style={{
             backgroundColor: 'var(--rush-primary)',
             width: `${Math.round(((index + 1) / queue.length) * 100)}%`,
@@ -196,8 +631,42 @@ export function ReviewerView({
         />
       </div>
 
-      {/* Card surface */}
-      <div className="rounded-3xl p-6 sm:p-8 rush-card space-y-6">
+      {/* Independent Study Timer bar */}
+      {activeTimerConfig.enabled && (
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-xs tabular-nums">
+            <span className="inline-flex items-center gap-1.5 font-mono font-semibold" style={{ color: timerColor }}>
+              <Clock className="w-3.5 h-3.5" />
+              <span>{timerExpired ? "Time's up" : formatClockMMSS(remainingSec)}</span>
+            </span>
+            <span style={{ color: 'var(--rush-on-muted)' }}>
+              {revealed && !timerExpired ? 'Paused' : `${filter === 'MCQ' ? 'MCQ' : 'Flashcard'} timer`}
+            </span>
+          </div>
+          <div className="h-1 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--rush-surface-2)' }}>
+            <div
+              className="h-full rounded-full transition-all duration-300"
+              style={{
+                width: `${timerExpired ? 100 : Math.round(timerRatio * 100)}%`,
+                backgroundColor: timerColor,
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Card surface (with red expiration border when timer hits 0) */}
+      <div
+        className="rounded-3xl p-6 sm:p-8 rush-card space-y-6 transition-shadow"
+        style={
+          timerExpired
+            ? {
+                borderColor: '#dc2626',
+                boxShadow: '0 0 0 2px rgba(220, 38, 38, 0.5), var(--rush-shadow)',
+              }
+            : undefined
+        }
+      >
         {mcq ? (
           <div className="space-y-5">
             <h2 className="text-lg sm:text-xl font-semibold leading-snug">{mcq.question}</h2>
@@ -206,8 +675,15 @@ export function ReviewerView({
                 const chosen = selectedChoice === ch.label;
                 const isAnswer = ch.label === mcq.correctLabel;
                 let border = 'var(--rush-border)';
-                let bg = 'var(--rush-surface)';
-                if (revealed) {
+                let bg = 'var(--rush-surface-2)';
+                let boxShadow: string | undefined;
+
+                if (!revealed && chosen) {
+                  // Neutral white selection outline before manual reveal/grading in Cram mode
+                  border = '#ffffff';
+                  boxShadow = '0 0 0 1px #ffffff';
+                  bg = 'rgba(255, 255, 255, 0.08)';
+                } else if (revealed) {
                   if (isAnswer) {
                     border = '#16a34a';
                     bg = 'rgba(22, 163, 74, 0.14)';
@@ -216,6 +692,7 @@ export function ReviewerView({
                     bg = 'rgba(220, 38, 38, 0.14)';
                   }
                 }
+
                 return (
                   <button
                     key={ch.label}
@@ -223,10 +700,12 @@ export function ReviewerView({
                     disabled={revealed}
                     onClick={() => {
                       setSelectedChoice(ch.label);
-                      setRevealed(true);
+                      if (!isCramMcq) {
+                        setRevealed(true);
+                      }
                     }}
                     className="w-full text-left p-4 rounded-2xl border flex items-start gap-3 transition-colors"
-                    style={{ borderColor: border, backgroundColor: bg }}
+                    style={{ borderColor: border, backgroundColor: bg, boxShadow }}
                   >
                     <span className="font-semibold text-sm w-5 shrink-0">{ch.label}.</span>
                     <span className="text-sm leading-snug flex-1">{ch.text}</span>
@@ -240,8 +719,10 @@ export function ReviewerView({
             {revealed && (
               <div className="pt-4 border-t space-y-2.5" style={{ borderColor: 'var(--rush-border)' }}>
                 <div className="text-sm font-semibold">
-                  {isCorrect ? (
-                    <span className="text-emerald-600 dark:text-emerald-400">Correct!</span>
+                  {timerExpired && !selectedChoice ? (
+                    <span className="text-red-500">Time expired — Correct answer: {mcq.correctLabel}</span>
+                  ) : isCorrectChoice ? (
+                    <span className="text-emerald-500">Correct!</span>
                   ) : (
                     <span className="text-red-500">Incorrect — Correct answer: {mcq.correctLabel}</span>
                   )}
@@ -312,14 +793,27 @@ export function ReviewerView({
 
       {/* Controls */}
       {!revealed ? (
-        <button
-          type="button"
-          onClick={() => setRevealed(true)}
-          className="w-full min-h-[50px] rounded-2xl text-sm font-semibold"
-          style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
-        >
-          Show Answer <span className="opacity-65 font-normal text-xs ml-1.5">(Space)</span>
-        </button>
+        <div className="flex gap-2.5">
+          <button
+            type="button"
+            onClick={() => setRevealed(true)}
+            className="flex-1 min-h-[50px] rounded-2xl text-sm font-semibold"
+            style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
+          >
+            {isCramMcq && selectedChoice ? 'Check Answer & Reveal Rationale' : 'Show Answer'}{' '}
+            <span className="opacity-65 font-normal text-xs ml-1.5">(Space)</span>
+          </button>
+          {mode === 'CRAM' && (
+            <button
+              type="button"
+              onClick={() => handleCramGrade('SKIPPED')}
+              className="px-5 min-h-[50px] rounded-2xl text-sm font-medium border hover:opacity-85"
+              style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
+            >
+              Skip
+            </button>
+          )}
+        </div>
       ) : mode === 'RECALL' ? (
         <div className="grid grid-cols-4 gap-2">
           {(
@@ -333,10 +827,7 @@ export function ReviewerView({
             <button
               key={btn.r}
               type="button"
-              onClick={() => {
-                onRateCard(card.id, btn.r);
-                advance();
-              }}
+              onClick={() => handleRecallRate(btn.r)}
               className="min-h-[58px] rounded-2xl border flex flex-col items-center justify-center transition-opacity hover:opacity-85"
               style={{ borderColor: btn.color, backgroundColor: 'var(--rush-surface)' }}
             >
@@ -349,25 +840,54 @@ export function ReviewerView({
             </button>
           ))}
         </div>
+      ) : isCramMcq ? (
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => handleCramGrade('WRONG', 'DIFFICULT')}
+              className="min-h-[52px] rounded-2xl text-sm font-semibold text-white transition-opacity hover:opacity-90"
+              style={{ backgroundColor: '#dc2626' }}
+            >
+              WRONG <span className="opacity-75 font-normal text-xs ml-1">(1)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleCramGrade('RIGHT', 'EASY')}
+              className="min-h-[52px] rounded-2xl text-sm font-semibold text-white transition-opacity hover:opacity-90"
+              style={{ backgroundColor: '#16a34a' }}
+            >
+              RIGHT <span className="opacity-75 font-normal text-xs ml-1">(2)</span>
+            </button>
+          </div>
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={() => handleCramGrade(timerExpired ? 'UNANSWERED' : 'SKIPPED')}
+              className="px-4 py-1.5 rounded-xl text-xs font-medium hover:opacity-80"
+              style={{ color: 'var(--rush-on-muted)' }}
+            >
+              {timerExpired ? 'Continue as Unanswered (S)' : 'Skip Question (S)'}
+            </button>
+          </div>
+        </div>
       ) : (
         <div className="grid grid-cols-3 gap-2">
           {(
             [
-              { d: 'EASY', label: 'Easy', key: '1' },
-              { d: 'MODERATE', label: 'Moderate', key: '2' },
-              { d: 'DIFFICULT', label: 'Difficult', key: '3' },
-            ] as { d: CramDifficulty; label: string; key: string }[]
+              { d: 'EASY', outcome: 'RIGHT', label: 'Easy', key: '1', color: '#16a34a' },
+              { d: 'MODERATE', outcome: 'RIGHT', label: 'Moderate', key: '2', color: '#d97706' },
+              { d: 'DIFFICULT', outcome: 'WRONG', label: 'Difficult', key: '3', color: '#dc2626' },
+            ] as { d: CramDifficulty; outcome: CramOutcome; label: string; key: string; color: string }[]
           ).map((btn) => (
             <button
               key={btn.d}
               type="button"
-              onClick={() => {
-                onTagCramDifficulty(card.id, btn.d);
-                advance();
-              }}
-              className="min-h-[48px] rounded-2xl text-sm font-semibold rush-card hover:opacity-85"
+              onClick={() => handleCramGrade(btn.outcome, btn.d)}
+              className="min-h-[48px] rounded-2xl text-sm font-semibold border rush-card hover:opacity-85"
+              style={{ borderColor: btn.color, color: btn.color }}
             >
-              {btn.label} <span className="opacity-55 font-normal text-xs">({btn.key})</span>
+              {btn.label} <span className="opacity-65 font-normal text-xs">({btn.key})</span>
             </button>
           ))}
         </div>
