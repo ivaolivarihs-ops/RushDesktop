@@ -168,12 +168,12 @@ export function DiagnosticView({
             </div>
           </div>
 
-          <div className="pt-2 flex flex-wrap gap-2.5">
+          <div className="pt-2 flex flex-col gap-2.5">
             <button
               type="button"
               disabled={eligible.length === 0}
               onClick={startAssessment}
-              className="min-h-[44px] px-5 rounded-xl text-sm font-semibold disabled:opacity-45"
+              className="w-full min-h-[44px] px-5 rounded-xl text-sm font-semibold disabled:opacity-45"
               style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
             >
               Start Diagnostic ({Math.min(20, eligible.length)} Q)
@@ -181,7 +181,7 @@ export function DiagnosticView({
             <button
               type="button"
               onClick={onBackHome}
-              className="min-h-[44px] px-4 rounded-xl text-sm font-medium border"
+              className="w-full min-h-[44px] px-4 rounded-xl text-sm font-medium border"
               style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
             >
               Back

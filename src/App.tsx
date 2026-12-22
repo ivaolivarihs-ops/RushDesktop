@@ -876,6 +876,8 @@ export default function App() {
         return (
           <HomeView
             collection={collection}
+            syncState={syncState}
+            lastSyncedAt={syncMeta.lastSyncedAt}
             onOpenDeck={(id) => setRoute({ name: 'deck', deckId: id })}
             onOpenDeckNotes={(id) => setRoute({ name: 'notes', deckId: id })}
             onCreateDeck={() => setShowCreateDeck(true)}
@@ -1128,6 +1130,8 @@ export default function App() {
     return (
       <HomeView
         collection={collection}
+        syncState={syncState}
+        lastSyncedAt={syncMeta.lastSyncedAt}
         onOpenDeck={(id) => setRoute({ name: 'deck', deckId: id })}
         onOpenDeckNotes={(id) => setRoute({ name: 'notes', deckId: id })}
         onCreateDeck={() => setShowCreateDeck(true)}
@@ -1353,7 +1357,7 @@ export default function App() {
                 id="deck-cat-select"
                 value={newDeckCatId}
                 onChange={(e) => setNewDeckCatId(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border bg-transparent text-sm outline-none"
+                className="w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none"
                 style={{ borderColor: 'var(--rush-border)' }}
               >
                 <option value="">None</option>

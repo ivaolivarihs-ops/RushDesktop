@@ -4,6 +4,7 @@ import {
   ArrowRight,
   BookOpen,
   Check,
+  ChevronDown,
   Cloud,
   Download,
   FolderPlus,
@@ -30,6 +31,7 @@ import {
   isWeeklyDiagnosticDue,
 } from '../utils/diagnosticEngine';
 import { createUuid } from '../utils/sha256';
+import type { SyncState } from '../utils/syncEngine';
 import { RushBrandIcon } from './RushSurface';
 import { StudyHeatmap } from './StudyHeatmap';
 
@@ -46,12 +48,16 @@ const CATEGORY_SWATCHES = [
 
 export function HomeView({
   collection,
+  syncState = 'SAVED',
+  lastSyncedAt = null,
   onOpenDeck,
   onOpenDeckNotes,
   onCreateDeck,
   onNavigate,
 }: {
   collection: RushCollection;
+  syncState?: SyncState;
+  lastSyncedAt?: number | null;
   onOpenDeck: (deckId: string) => void;
   onOpenDeckNotes: (deckId: string) => void;
   onCreateDeck: () => void;
@@ -154,83 +160,115 @@ export function HomeView({
         </button>
       </div>
 
-      {/* Quick actions */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <button
-          type="button"
-          onClick={() => onNavigate('sync')}
-          className="rounded-2xl p-4 rush-card text-left flex items-center gap-3 hover:-translate-y-[1px] transition-transform"
-        >
-          <div
-            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-            style={{ backgroundColor: 'var(--rush-surface-2)', color: 'var(--rush-primary)' }}
-          >
-            <Cloud className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-sm font-semibold">Sync Devices</div>
-            <div className="text-xs truncate" style={{ color: 'var(--rush-on-muted)' }}>
-              Android &amp; Drive
-            </div>
-          </div>
-        </button>
+      {/* Primary Sync button stacked above equal Import | Create | Export buttons */}
+      <div className="space-y-3">
+        {(() => {
+          const statusMeta: Record<SyncState, { label: string; dot: string }> = {
+            SYNCED: { label: 'Synced', dot: '#22c55e' },
+            SAVED: { label: 'Saved locally', dot: 'currentColor' },
+            PENDING: { label: 'Changes pending', dot: '#f59e0b' },
+            SYNCING: { label: 'Syncing…', dot: '#38bdf8' },
+            CONFLICT: { label: 'Conflict needs review', dot: '#f59e0b' },
+            ERROR: { label: 'Sync error', dot: '#ef4444' },
+          };
+          const info = statusMeta[syncState] ?? statusMeta.SAVED;
+          const subtitle = lastSyncedAt
+            ? `Android & Drive · Last synced ${new Date(lastSyncedAt).toLocaleString()}`
+            : 'Android & Google Drive backup & merge';
+          return (
+            <button
+              type="button"
+              onClick={() => onNavigate('sync')}
+              className="w-full rounded-2xl p-4 sm:px-5 flex items-center justify-between gap-3 text-left transition-opacity hover:opacity-92 shadow-sm"
+              style={{
+                backgroundColor: 'var(--rush-primary)',
+                color: 'var(--rush-on-primary)',
+              }}
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                  style={{ backgroundColor: 'rgba(128, 128, 128, 0.2)' }}
+                >
+                  <Cloud className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm sm:text-base font-bold leading-tight">Sync</div>
+                  <div className="text-xs opacity-80 truncate">{subtitle}</div>
+                </div>
+              </div>
 
-        <button
-          type="button"
-          onClick={() => onNavigate('export')}
-          className="rounded-2xl p-4 rush-card text-left flex items-center gap-3 hover:-translate-y-[1px] transition-transform"
-        >
-          <div
-            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-            style={{ backgroundColor: 'var(--rush-surface-2)', color: 'var(--rush-primary)' }}
-          >
-            <Upload className="w-4 h-4" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-sm font-semibold">Export</div>
-            <div className="text-xs truncate" style={{ color: 'var(--rush-on-muted)' }}>
-              .rush &amp; .apkg
-            </div>
-          </div>
-        </button>
+              <div className="inline-flex items-center gap-2 shrink-0 text-xs font-semibold">
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: info.dot }}
+                  aria-hidden="true"
+                />
+                <span className="hidden sm:inline">{info.label}</span>
+                <ArrowRight className="w-4 h-4 opacity-80" />
+              </div>
+            </button>
+          );
+        })()}
 
-        <button
-          type="button"
-          onClick={() => onNavigate('import')}
-          className="rounded-2xl p-4 rush-card text-left flex items-center gap-3 hover:-translate-y-[1px] transition-transform"
-        >
-          <div
-            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-            style={{ backgroundColor: 'var(--rush-surface-2)', color: 'var(--rush-primary)' }}
+        <div className="grid grid-cols-3 gap-3 items-stretch">
+          <button
+            type="button"
+            onClick={() => onNavigate('import')}
+            className="h-full min-h-[76px] rounded-2xl p-4 rush-card flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-2 sm:gap-3 text-center sm:text-left hover:-translate-y-[1px] transition-transform"
           >
-            <Download className="w-4 h-4" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-sm font-semibold">Import</div>
-            <div className="text-xs truncate" style={{ color: 'var(--rush-on-muted)' }}>
-              Restore backups
+            <div
+              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+              style={{ backgroundColor: 'var(--rush-surface-2)', color: 'var(--rush-primary)' }}
+            >
+              <Download className="w-4 h-4" />
             </div>
-          </div>
-        </button>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold leading-tight">Import</div>
+              <div className="hidden sm:block text-xs truncate" style={{ color: 'var(--rush-on-muted)' }}>
+                Restore backups
+              </div>
+            </div>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => onNavigate('search')}
-          className="rounded-2xl p-4 rush-card text-left flex items-center gap-3 hover:-translate-y-[1px] transition-transform"
-        >
-          <div
-            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-            style={{ backgroundColor: 'var(--rush-surface-2)', color: 'var(--rush-primary)' }}
+          <button
+            type="button"
+            onClick={onCreateDeck}
+            className="h-full min-h-[76px] rounded-2xl p-4 rush-card flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-2 sm:gap-3 text-center sm:text-left hover:-translate-y-[1px] transition-transform"
           >
-            <Search className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-sm font-semibold">Search</div>
-            <div className="text-xs truncate" style={{ color: 'var(--rush-on-muted)' }}>
-              Decks &amp; cards
+            <div
+              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+              style={{ backgroundColor: 'var(--rush-surface-2)', color: 'var(--rush-primary)' }}
+            >
+              <Plus className="w-4 h-4" />
             </div>
-          </div>
-        </button>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold leading-tight">Create</div>
+              <div className="hidden sm:block text-xs truncate" style={{ color: 'var(--rush-on-muted)' }}>
+                New deck
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('export')}
+            className="h-full min-h-[76px] rounded-2xl p-4 rush-card flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-2 sm:gap-3 text-center sm:text-left hover:-translate-y-[1px] transition-transform"
+          >
+            <div
+              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+              style={{ backgroundColor: 'var(--rush-surface-2)', color: 'var(--rush-primary)' }}
+            >
+              <Upload className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold leading-tight">Export</div>
+              <div className="hidden sm:block text-xs truncate" style={{ color: 'var(--rush-on-muted)' }}>
+                .rush &amp; .apkg
+              </div>
+            </div>
+          </button>
+        </div>
       </div>
 
       {/* Decks grid */}
@@ -426,7 +464,7 @@ export function CategoriesView({
               setParentId('');
             }}
             aria-label="Category tier"
-            className="px-3 py-2 rounded-xl border bg-transparent text-sm outline-none"
+            className="px-3 py-2 rounded-xl border text-sm outline-none"
             style={{ borderColor: 'var(--rush-border)' }}
           >
             <option value="PROGRAM">Program</option>
@@ -453,7 +491,7 @@ export function CategoriesView({
               value={parentId}
               onChange={(e) => setParentId(e.target.value)}
               aria-label="Parent category"
-              className="px-3 py-2 rounded-xl border bg-transparent text-sm outline-none"
+              className="px-3 py-2 rounded-xl border text-sm outline-none"
               style={{ borderColor: 'var(--rush-border)' }}
             >
               <option value="">No parent</option>
@@ -779,6 +817,11 @@ export function SettingsView({
   const desiredRetention = settings.desiredRetention ?? 0.9;
   const maxIntervalDays = settings.maxIntervalDays ?? 36500;
   const reviewOrder = settings.reviewOrder ?? 'DUE_FIRST';
+  const [themeGalleryExpanded, setThemeGalleryExpanded] = useState(true);
+  const activeTheme = useMemo(
+    () => RUSH_THEMES.find((t) => t.key === settings.themeKey) ?? RUSH_THEMES[0],
+    [settings.themeKey],
+  );
 
   return (
     <div className="px-4 sm:px-6 lg:px-8 py-6 max-w-4xl mx-auto space-y-6 pb-24">
@@ -844,7 +887,7 @@ export function SettingsView({
               onChange={(e) =>
                 onUpdateSettings({ reviewOrder: e.target.value as 'DUE_FIRST' | 'NEW_FIRST' | 'MIXED' })
               }
-              className="w-full px-3 py-2 rounded-xl border bg-transparent text-sm outline-none"
+              className="w-full px-3 py-2 rounded-xl border text-sm outline-none"
               style={{ borderColor: 'var(--rush-border)' }}
             >
               <option value="DUE_FIRST">Due First</option>
@@ -855,45 +898,79 @@ export function SettingsView({
         </div>
       </section>
 
-      {/* Theme Gallery */}
-      <section className="rounded-2xl p-5 rush-card space-y-4">
-        <h2 className="text-base font-semibold">Theme Gallery</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {RUSH_THEMES.map((theme) => {
-            const active = theme.key === settings.themeKey;
-            return (
-              <button
-                key={theme.key}
-                type="button"
-                onClick={() => onSelectTheme(theme.key)}
-                className="p-3.5 rounded-2xl border text-left flex items-center gap-3.5 transition-transform hover:-translate-y-[1px]"
-                style={{
-                  borderColor: active ? 'var(--rush-primary)' : 'var(--rush-border)',
-                  backgroundColor: active ? 'var(--rush-surface-2)' : 'var(--rush-surface)',
-                }}
-              >
-                <RushBrandIcon themeKey={theme.key} size={42} />
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-sm font-semibold truncate">{theme.displayName}</span>
-                    {active && <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--rush-primary)' }} />}
-                  </div>
-                  <p className="text-xs truncate" style={{ color: 'var(--rush-on-muted)' }}>
-                    {theme.subtitle}
-                  </p>
-                  <div className="flex items-center gap-1 pt-0.5">
-                    {theme.swatches.map((hex) => (
-                      <span
-                        key={hex}
-                        className="w-3.5 h-3.5 rounded-full border border-black/10"
-                        style={{ backgroundColor: hex }}
-                      />
-                    ))}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
+      {/* Theme Gallery (Collapsible) */}
+      <section className="rounded-2xl p-5 rush-card">
+        <button
+          type="button"
+          onClick={() => setThemeGalleryExpanded((prev) => !prev)}
+          aria-expanded={themeGalleryExpanded}
+          aria-controls="theme-gallery-panel"
+          className="w-full flex items-center justify-between gap-3 text-left cursor-pointer"
+        >
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold">Theme Gallery</h2>
+            {!themeGalleryExpanded && (
+              <p className="text-xs truncate" style={{ color: 'var(--rush-on-muted)' }}>
+                Active: {activeTheme.displayName}
+              </p>
+            )}
+          </div>
+          <ChevronDown
+            className={`w-5 h-5 shrink-0 transition-transform duration-300 ease-in-out ${
+              themeGalleryExpanded ? 'rotate-180' : 'rotate-0'
+            }`}
+            style={{ color: 'var(--rush-on-muted)' }}
+          />
+        </button>
+
+        <div
+          id="theme-gallery-panel"
+          className={`grid transition-[grid-template-rows,opacity,margin] duration-300 ease-in-out ${
+            themeGalleryExpanded
+              ? 'grid-rows-[1fr] opacity-100 mt-4'
+              : 'grid-rows-[0fr] opacity-0 mt-0'
+          }`}
+        >
+          <div className="overflow-hidden">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-0.5">
+              {RUSH_THEMES.map((theme) => {
+                const active = theme.key === settings.themeKey;
+                return (
+                  <button
+                    key={theme.key}
+                    type="button"
+                    tabIndex={themeGalleryExpanded ? 0 : -1}
+                    onClick={() => onSelectTheme(theme.key)}
+                    className="p-3.5 rounded-2xl border text-left flex items-center gap-3.5 transition-transform hover:-translate-y-[1px]"
+                    style={{
+                      borderColor: active ? 'var(--rush-primary)' : 'var(--rush-border)',
+                      backgroundColor: active ? 'var(--rush-surface-2)' : 'var(--rush-surface)',
+                    }}
+                  >
+                    <RushBrandIcon themeKey={theme.key} size={42} />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-sm font-semibold truncate">{theme.displayName}</span>
+                        {active && <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--rush-primary)' }} />}
+                      </div>
+                      <p className="text-xs truncate" style={{ color: 'var(--rush-on-muted)' }}>
+                        {theme.subtitle}
+                      </p>
+                      <div className="flex items-center gap-1 pt-0.5">
+                        {theme.swatches.map((hex) => (
+                          <span
+                            key={hex}
+                            className="w-3.5 h-3.5 rounded-full border border-black/10"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </section>
     </div>

@@ -27,6 +27,21 @@
   --rush-known: #16a34a;
   --rush-amber: #d97706;
   --rush-error: #dc2626;
+  --rush-select-bg: var(--rush-bg-2);
+  --rush-select-fg: var(--rush-on-surface);
+  --rush-select-active-bg: var(--rush-primary-container);
+  --rush-select-active-fg: var(--rush-on-primary-container);
+  --rush-cram-easy-fg: #126338;
+  --rush-cram-moderate-fg: #7a5b00;
+  --rush-cram-difficult-fg: #9b2226;
+  color-scheme: light;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --rush-cram-easy-fg: #66e2a0;
+  --rush-cram-moderate-fg: #f6ce5b;
+  --rush-cram-difficult-fg: #ff8589;
 }
 
 @layer base {
@@ -42,6 +57,41 @@
   code, pre, .font-mono {
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   }
+}
+
+/* Theme-aware native select and popup option contrast across light and dark themes */
+select {
+  background-color: var(--rush-select-bg);
+  color: var(--rush-select-fg);
+  border-color: var(--rush-border);
+}
+
+select option,
+select optgroup {
+  background-color: var(--rush-select-bg);
+  color: var(--rush-select-fg);
+}
+
+select option:checked {
+  background-color: var(--rush-select-active-bg);
+  color: var(--rush-select-active-fg);
+}
+
+select option:hover,
+select option:focus {
+  background-color: var(--rush-surface-3);
+  color: var(--rush-select-fg);
+}
+
+input,
+textarea {
+  color: var(--rush-on-surface);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--rush-on-muted);
+  opacity: 0.78;
 }
 
 .rush-backdrop {

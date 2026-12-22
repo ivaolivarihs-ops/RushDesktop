@@ -3,6 +3,7 @@ import {
   Archive,
   ArrowLeft,
   BookOpen,
+  Check,
   Copy,
   FolderInput,
   Layers,
@@ -304,21 +305,82 @@ export function DeckDetailView({
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <span style={{ color: 'var(--rush-on-muted)' }}>Cram filter:</span>
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl" style={{ backgroundColor: 'var(--rush-surface-2)' }}>
-            {(['ALL', 'EASY', 'MODERATE', 'DIFFICULT', 'NONE'] as const).map((lvl) => (
-              <button
-                key={lvl}
-                type="button"
-                onClick={() => setCramFilter(lvl)}
-                className="px-2.5 py-1 rounded-lg font-medium whitespace-nowrap"
-                style={{
-                  backgroundColor: cramFilter === lvl ? 'var(--rush-primary)' : 'transparent',
-                  color: cramFilter === lvl ? 'var(--rush-on-primary)' : 'var(--rush-on-muted)',
-                }}
-              >
-                {lvl === 'ALL' ? 'All' : lvl === 'NONE' ? 'Untagged' : lvl.charAt(0) + lvl.slice(1).toLowerCase()}
-              </button>
-            ))}
+          <div className="inline-flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                {
+                  lvl: 'ALL' as const,
+                  label: 'All',
+                  activeBg: 'var(--rush-primary)',
+                  activeFg: 'var(--rush-on-primary)',
+                  activeBorder: 'var(--rush-primary)',
+                  idleBg: 'var(--rush-surface-2)',
+                  idleFg: 'var(--rush-on-muted)',
+                  idleBorder: 'var(--rush-border)',
+                  dot: null,
+                },
+                {
+                  lvl: 'EASY' as const,
+                  label: 'Easy',
+                  activeBg: '#16834B',
+                  activeFg: '#FFFFFF',
+                  activeBorder: '#16834B',
+                  idleBg: 'rgba(22, 131, 75, 0.14)',
+                  idleFg: 'var(--rush-cram-easy-fg)',
+                  idleBorder: 'rgba(22, 131, 75, 0.45)',
+                  dot: '#16a34a',
+                },
+                {
+                  lvl: 'MODERATE' as const,
+                  label: 'Moderate',
+                  activeBg: '#D99B16',
+                  activeFg: '#1A1200',
+                  activeBorder: '#D99B16',
+                  idleBg: 'rgba(201, 154, 25, 0.14)',
+                  idleFg: 'var(--rush-cram-moderate-fg)',
+                  idleBorder: 'rgba(201, 154, 25, 0.48)',
+                  dot: '#d97706',
+                },
+                {
+                  lvl: 'DIFFICULT' as const,
+                  label: 'Difficult',
+                  activeBg: '#C43E43',
+                  activeFg: '#FFFFFF',
+                  activeBorder: '#C43E43',
+                  idleBg: 'rgba(196, 62, 67, 0.14)',
+                  idleFg: 'var(--rush-cram-difficult-fg)',
+                  idleBorder: 'rgba(196, 62, 67, 0.45)',
+                  dot: '#dc2626',
+                },
+              ]
+            ).map((item) => {
+              const selected = cramFilter === item.lvl;
+              return (
+                <button
+                  key={item.lvl}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setCramFilter(item.lvl)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold border whitespace-nowrap transition-colors"
+                  style={{
+                    backgroundColor: selected ? item.activeBg : item.idleBg,
+                    color: selected ? item.activeFg : item.idleFg,
+                    borderColor: selected ? item.activeBorder : item.idleBorder,
+                  }}
+                >
+                  {selected && item.dot ? (
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                  ) : item.dot ? (
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: item.dot }}
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -365,7 +427,7 @@ export function DeckDetailView({
               value={cardTypeFilter}
               onChange={(e) => setCardTypeFilter(e.target.value as typeof cardTypeFilter)}
               aria-label="Filter card type"
-              className="px-2.5 py-1.5 rounded-xl border bg-transparent text-xs outline-none"
+              className="px-2.5 py-1.5 rounded-xl border text-xs outline-none"
               style={{ borderColor: 'var(--rush-border)' }}
             >
               <option value="ALL">All Types</option>
@@ -535,7 +597,7 @@ export function DeckDetailView({
               value={moveTargetDeckId}
               onChange={(e) => setMoveTargetDeckId(e.target.value)}
               aria-label="Destination deck"
-              className="w-full px-3.5 py-2.5 rounded-xl border bg-transparent text-sm outline-none"
+              className="w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none"
               style={{ borderColor: 'var(--rush-border)' }}
             >
               {otherDecks.map((d) => (
@@ -650,7 +712,7 @@ function EditDeckModal({
                 setCourseId('');
                 setTopicId('');
               }}
-              className="w-full px-3 py-2 rounded-xl border bg-transparent text-xs outline-none"
+              className="w-full px-3 py-2 rounded-xl border text-xs outline-none"
               style={{ borderColor: 'var(--rush-border)' }}
             >
               <option value="">None</option>
@@ -669,7 +731,7 @@ function EditDeckModal({
                 setCourseId(e.target.value);
                 setTopicId('');
               }}
-              className="w-full px-3 py-2 rounded-xl border bg-transparent text-xs outline-none"
+              className="w-full px-3 py-2 rounded-xl border text-xs outline-none"
               style={{ borderColor: 'var(--rush-border)' }}
             >
               <option value="">None</option>
@@ -685,7 +747,7 @@ function EditDeckModal({
             <select
               value={topicId}
               onChange={(e) => setTopicId(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border bg-transparent text-xs outline-none"
+              className="w-full px-3 py-2 rounded-xl border text-xs outline-none"
               style={{ borderColor: 'var(--rush-border)' }}
             >
               <option value="">None</option>
@@ -701,7 +763,7 @@ function EditDeckModal({
             <select
               value={generalId}
               onChange={(e) => setGeneralId(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border bg-transparent text-xs outline-none"
+              className="w-full px-3 py-2 rounded-xl border text-xs outline-none"
               style={{ borderColor: 'var(--rush-border)' }}
             >
               <option value="">None</option>

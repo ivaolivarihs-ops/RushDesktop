@@ -271,7 +271,27 @@ export function StatisticsView({
       <section className="rounded-[18px] p-5 rush-card space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold">Categorical Learning Progress</h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-semibold">Categorical Learning Progress</h2>
+              <button
+                type="button"
+                onClick={() =>
+                  setSortOrder((prev) =>
+                    prev === 'HIGHEST_FIRST' ? 'LOWEST_FIRST' : 'HIGHEST_FIRST',
+                  )
+                }
+                title={sortOrder === 'HIGHEST_FIRST' ? 'Sorted highest first' : 'Sorted lowest first'}
+                aria-label={`Sort ${sortOrder === 'HIGHEST_FIRST' ? 'lowest first' : 'highest first'}`}
+                className="inline-flex items-center justify-center p-0.5 bg-transparent border-0 shadow-none hover:opacity-70 transition-opacity cursor-pointer"
+                style={{ color: 'var(--rush-on-surface)' }}
+              >
+                {sortOrder === 'HIGHEST_FIRST' ? (
+                  <ArrowDown className="w-4 h-4" />
+                ) : (
+                  <ArrowUp className="w-4 h-4" />
+                )}
+              </button>
+            </div>
             <p className="text-xs" style={{ color: 'var(--rush-on-muted)' }}>
               {activeTier === 'PROGRAM'
                 ? 'Open a Program to view its associated Courses.'
@@ -279,62 +299,34 @@ export function StatisticsView({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Sort toggle matching Android Highest/Lowest arrows */}
-            <button
-              type="button"
-              onClick={() =>
-                setSortOrder((prev) =>
-                  prev === 'HIGHEST_FIRST' ? 'LOWEST_FIRST' : 'HIGHEST_FIRST',
-                )
-              }
-              title={sortOrder === 'HIGHEST_FIRST' ? 'Sorted highest first' : 'Sorted lowest first'}
-              aria-label={`Sort ${sortOrder === 'HIGHEST_FIRST' ? 'lowest first' : 'highest first'}`}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium border hover:opacity-85"
-              style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
-            >
-              {sortOrder === 'HIGHEST_FIRST' ? (
-                <>
-                  <ArrowDown className="w-3.5 h-3.5" />
-                  <span>Highest</span>
-                </>
-              ) : (
-                <>
-                  <ArrowUp className="w-3.5 h-3.5" />
-                  <span>Lowest</span>
-                </>
-              )}
-            </button>
-
-            {/* Primary tabs: Programs & Courses ONLY */}
-            <div
-              className="inline-flex items-center gap-1 p-1 rounded-xl"
-              style={{ backgroundColor: 'var(--rush-surface-2)' }}
-              role="tablist"
-              aria-label="Categorical learning progress tier"
-            >
-              {(
-                [
-                  { id: 'PROGRAM', label: 'Programs' },
-                  { id: 'COURSE', label: 'Courses' },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTier === tab.id}
-                  onClick={() => setActiveTier(tab.id)}
-                  className="px-3.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors"
-                  style={{
-                    backgroundColor: activeTier === tab.id ? 'var(--rush-primary)' : 'transparent',
-                    color: activeTier === tab.id ? 'var(--rush-on-primary)' : 'var(--rush-on-muted)',
-                  }}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
+          {/* Primary tabs: Programs & Courses ONLY */}
+          <div
+            className="inline-flex items-center gap-1 p-1 rounded-xl"
+            style={{ backgroundColor: 'var(--rush-surface-2)' }}
+            role="tablist"
+            aria-label="Categorical learning progress tier"
+          >
+            {(
+              [
+                { id: 'PROGRAM', label: 'Programs' },
+                { id: 'COURSE', label: 'Courses' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTier === tab.id}
+                onClick={() => setActiveTier(tab.id)}
+                className="px-3.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors"
+                style={{
+                  backgroundColor: activeTier === tab.id ? 'var(--rush-primary)' : 'transparent',
+                  color: activeTier === tab.id ? 'var(--rush-on-primary)' : 'var(--rush-on-muted)',
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         </div>
 

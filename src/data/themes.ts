@@ -260,6 +260,7 @@ export function applyThemeToDocument(theme: RushThemeDefinition): void {
   }
   root.classList.toggle('dark', theme.isDark);
   root.classList.toggle('rush-glossy', theme.isGlossy);
+  root.style.colorScheme = theme.isDark ? 'dark' : 'light';
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
     metaTheme.setAttribute('content', theme.vars['--rush-bg'] ?? '#050608');

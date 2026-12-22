@@ -144,7 +144,7 @@ export function AllDecksView({
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
           aria-label="Filter by category"
-          className="px-3 py-2 rounded-xl border bg-transparent text-xs outline-none"
+          className="px-3 py-2 rounded-xl border text-xs outline-none"
           style={{ borderColor: 'var(--rush-border)' }}
         >
           <option value="">All Categories</option>
@@ -159,7 +159,7 @@ export function AllDecksView({
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
           aria-label="Sort decks"
-          className="px-3 py-2 rounded-xl border bg-transparent text-xs outline-none"
+          className="px-3 py-2 rounded-xl border text-xs outline-none"
           style={{ borderColor: 'var(--rush-border)' }}
         >
           <option value="UPDATED">Recently Updated</option>

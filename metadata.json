@@ -1,6 +1,6 @@
 {
   "name": "RUSH 12/20",
-  "description": "",
+  "description": "Offline-first spaced repetition flashcards, rich deck notes with direct document viewing, and full-fidelity .rushfile and .apkg deck export/import.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
