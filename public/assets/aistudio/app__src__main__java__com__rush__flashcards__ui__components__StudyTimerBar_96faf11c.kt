@@ -42,8 +42,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.rush.flashcards.R
+import com.rush.flashcards.domain.GuideTargets
 import com.rush.flashcards.domain.StudyTimerConfig
 import com.rush.flashcards.domain.StudyTimerKind
+import com.rush.flashcards.ui.guide.guideTarget
 import com.rush.flashcards.ui.theme.LocalRushThemeTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -545,7 +547,7 @@ fun StudyTimerBar(
         else -> StudyTimerConfig.formatDurationLabel(remainingSec)
     }
 
-    Box(modifier = modifier) {
+    Box(modifier = modifier.guideTarget(GuideTargets.REVIEWER_TIMER_BTN)) {
         Surface(
             shape = chipShape,
             color = containerColor,

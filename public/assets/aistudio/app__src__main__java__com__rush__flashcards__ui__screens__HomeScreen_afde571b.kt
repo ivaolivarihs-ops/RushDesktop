@@ -33,12 +33,14 @@ import androidx.compose.ui.draw.shadow
 import com.rush.flashcards.data.local.dao.DeckWithStats
 import com.rush.flashcards.data.local.entity.DeckEntity
 import com.rush.flashcards.domain.DeckOrganizer
+import com.rush.flashcards.domain.GuideTargets
 import com.rush.flashcards.domain.HomeDiagnosticState
 import com.rush.flashcards.ui.components.MainDeckGridTile
 import com.rush.flashcards.ui.components.RushAdaptiveButtonRow
 import com.rush.flashcards.ui.components.RushDialog
 import com.rush.flashcards.ui.components.RushModernCard
 import com.rush.flashcards.ui.components.StudyHeatmap
+import com.rush.flashcards.ui.guide.guideTarget
 import com.rush.flashcards.ui.theme.LocalRushThemeTokens
 import java.time.LocalDate
 
@@ -80,70 +82,33 @@ fun HomeScreen(
 
     var localOrderedDecks by remember(topLevelDecks) { mutableStateOf(topLevelDecks) }
     var draggingDeckId by remember { mutableStateOf<String?>(null) }
+    var isActuallyDragging by remember { mutableStateOf(false) }
     var dragOffsetX by remember { mutableFloatStateOf(0f) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     val gridRows = remember(localOrderedDecks) { localOrderedDecks.chunked(2) }
 
     val themeTokens = LocalRushThemeTokens.current
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        if (isDeckSelectionMode) {
-            Surface(
-                tonalElevation = 3.dp,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { selectedDeckIds = emptySet() }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Cancel Selection")
-                        }
-                        Text(
-                            "${selectedDeckIds.size} selected",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = {
-                            val chosen = selectedDeckIds
-                            selectedDeckIds = emptySet()
-                            val handler = onStartMoveDecks ?: onOpenMoveDecksPicker
-                            if (handler != null) handler(chosen) else showBulkMoveDialog = true
-                        }) {
-                            Icon(Icons.Rounded.DriveFileMove, contentDescription = "Move Selected")
-                        }
-                        IconButton(onClick = { showBulkDeleteDialog = true }) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "Delete Selected", tint = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                }
-            }
-        }
+    Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.weight(1f).fillMaxWidth()
+            modifier = Modifier.fillMaxSize()
         ) {
         item {
             StudyHeatmap(
                 dailyCounts = heatmapCounts,
                 totalCardsInCollection = totalCardsCount,
-                onTitleClick = onNavigateStats
+                onTitleClick = onNavigateStats,
+                modifier = Modifier.guideTarget(GuideTargets.HOME_HEATMAP)
             )
         }
 
         item {
             SmartWeeklyDiagnosticCard(
                 state = diagnosticState,
-                onClick = onOpenDiagnostic
+                onClick = onOpenDiagnostic,
+                modifier = Modifier.guideTarget(GuideTargets.HOME_DIAGNOSTIC_CARD)
             )
         }
 
@@ -224,7 +189,10 @@ fun HomeScreen(
                     FilledTonalButton(
                         onClick = onNavigateCreate,
                         shape = actionShape,
-                        modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
+                            .guideTarget(GuideTargets.HOME_CREATE_BTN)
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
@@ -257,7 +225,10 @@ fun HomeScreen(
                     FilledTonalButton(
                         onClick = onNavigateCreate,
                         shape = actionShape,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 44.dp)
+                            .guideTarget(GuideTargets.HOME_CREATE_BTN)
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -316,7 +287,7 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     rowItems.forEach { item ->
-                        val isDragging = draggingDeckId == item.deck.id
+                        val isDragging = draggingDeckId == item.deck.id && isActuallyDragging
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -325,13 +296,13 @@ fun HomeScreen(
                                     if (isDragging) {
                                         translationX = dragOffsetX
                                         translationY = dragOffsetY
-                                        scaleX = 1.04f
-                                        scaleY = 1.04f
+                                        scaleX = 1.03f
+                                        scaleY = 1.03f
                                     }
                                 }
                                 .then(
                                     if (isDragging) {
-                                        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium)
+                                        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp))
                                     } else Modifier
                                 )
                                 .pointerInput(item.deck.id, localOrderedDecks.size, isDeckSelectionMode, isMoveModeActive) {
@@ -339,6 +310,7 @@ fun HomeScreen(
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = {
                                             draggingDeckId = item.deck.id
+                                            isActuallyDragging = false
                                             dragOffsetX = 0f
                                             dragOffsetY = 0f
                                         },
@@ -346,6 +318,10 @@ fun HomeScreen(
                                             change.consume()
                                             dragOffsetX += dragAmount.x
                                             dragOffsetY += dragAmount.y
+                                            if (!isActuallyDragging && (kotlin.math.abs(dragOffsetX) > 22f || kotlin.math.abs(dragOffsetY) > 22f)) {
+                                                isActuallyDragging = true
+                                            }
+                                            if (!isActuallyDragging) return@detectDragGesturesAfterLongPress
                                             val colShift = when {
                                                 dragOffsetX > 140f -> 1
                                                 dragOffsetX < -140f -> -1
@@ -371,13 +347,18 @@ fun HomeScreen(
                                             }
                                         },
                                         onDragEnd = {
+                                            val moved = isActuallyDragging
                                             draggingDeckId = null
+                                            isActuallyDragging = false
                                             dragOffsetX = 0f
                                             dragOffsetY = 0f
-                                            onReorderDecks(localOrderedDecks.map { it.deck.id })
+                                            if (moved) {
+                                                onReorderDecks(localOrderedDecks.map { it.deck.id })
+                                            }
                                         },
                                         onDragCancel = {
                                             draggingDeckId = null
+                                            isActuallyDragging = false
                                             dragOffsetX = 0f
                                             dragOffsetY = 0f
                                             localOrderedDecks = topLevelDecks
@@ -407,12 +388,65 @@ fun HomeScreen(
                                 onLongPress = if (isMoveModeActive) null else {
                                     { selectedDeckIds = if (isSelected) selectedDeckIds - item.deck.id else selectedDeckIds + item.deck.id }
                                 },
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = if (rowIdx == 0 && item.deck.id == rowItems.first().deck.id) {
+                                    Modifier.fillMaxWidth().guideTarget(GuideTargets.HOME_DECKS_GRID)
+                                } else {
+                                    Modifier.fillMaxWidth()
+                                }
                             )
                         }
                     }
                     if (rowItems.size == 1) {
                         Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        }
+
+        // Overlay selection bar so entering/exiting selection mode never shifts any deck vertically.
+        if (isDeckSelectionMode) {
+            Surface(
+                tonalElevation = 6.dp,
+                shadowElevation = 6.dp,
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { selectedDeckIds = emptySet() }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Cancel Selection")
+                        }
+                        Text(
+                            "${selectedDeckIds.size} selected",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = {
+                            val chosen = selectedDeckIds
+                            selectedDeckIds = emptySet()
+                            val handler = onStartMoveDecks ?: onOpenMoveDecksPicker
+                            if (handler != null) handler(chosen) else showBulkMoveDialog = true
+                        }) {
+                            Icon(Icons.Rounded.DriveFileMove, contentDescription = "Move Selected")
+                        }
+                        IconButton(onClick = { showBulkDeleteDialog = true }) {
+                            Icon(Icons.Rounded.Delete, contentDescription = "Delete Selected", tint = MaterialTheme.colorScheme.error)
+                        }
                     }
                 }
             }
@@ -617,7 +651,6 @@ fun HomeScreen(
             }
         )
     }
-    }
 }
 
 private data class DestinationDeckOption(val id: String, val path: String, val lowerPath: String)
@@ -627,11 +660,12 @@ private val DiagnosticDueBorderRed = Color(0xFFE53935)
 @Composable
 private fun SmartWeeklyDiagnosticCard(
     state: HomeDiagnosticState,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val cardShape = RoundedCornerShape(18.dp)
     val dueGlowModifier = if (state.highlightRedBorder) {
-        Modifier
+        modifier
             .fillMaxWidth()
             .shadow(
                 elevation = 8.dp,
@@ -645,7 +679,7 @@ private fun SmartWeeklyDiagnosticCard(
                 shape = cardShape
             )
     } else {
-        Modifier.fillMaxWidth()
+        modifier.fillMaxWidth()
     }
 
     RushModernCard(

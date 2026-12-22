@@ -64,6 +64,7 @@ app__src__main__java__com__rush__flashcards__domain__DeckOrganizer.kt	app/src/ma
 app__src__main__java__com__rush__flashcards__domain__DestinationIndex.kt	app/src/main/java/com/rush/flashcards/domain/DestinationIndex.kt
 app__src__main__java__com__rush__flashcards__domain__DiagnosticEngine.kt	app/src/main/java/com/rush/flashcards/domain/DiagnosticEngine.kt
 app__src__main__java__com__rush__flashcards__domain__FsrsScheduler.kt	app/src/main/java/com/rush/flashcards/domain/FsrsScheduler.kt
+app__src__main__java__com__rush__flashcards__domain__GuideCatalog.kt	app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt
 app__src__main__java__com__rush__flashcards__domain__InteractiveMoveSession.kt	app/src/main/java/com/rush/flashcards/domain/InteractiveMoveSession.kt
 app__src__main__java__com__rush__flashcards__domain__NoteOutlineManager.kt	app/src/main/java/com/rush/flashcards/domain/NoteOutlineManager.kt
 app__src__main__java__com__rush__flashcards__domain__SessionNavigationController.kt	app/src/main/java/com/rush/flashcards/domain/SessionNavigationController.kt
@@ -85,6 +86,8 @@ app__src__main__java__com__rush__flashcards__ui__components__RushIcons.kt	app/sr
 app__src__main__java__com__rush__flashcards__ui__components__RushSurface.kt	app/src/main/java/com/rush/flashcards/ui/components/RushSurface.kt
 app__src__main__java__com__rush__flashcards__ui__components__StudyHeatmap.kt	app/src/main/java/com/rush/flashcards/ui/components/StudyHeatmap.kt
 app__src__main__java__com__rush__flashcards__ui__components__StudyTimerBar.kt	app/src/main/java/com/rush/flashcards/ui/components/StudyTimerBar.kt
+app__src__main__java__com__rush__flashcards__ui__guide__GuideController.kt	app/src/main/java/com/rush/flashcards/ui/guide/GuideController.kt
+app__src__main__java__com__rush__flashcards__ui__guide__GuideOverlay.kt	app/src/main/java/com/rush/flashcards/ui/guide/GuideOverlay.kt
 app__src__main__java__com__rush__flashcards__ui__navigation__RushRoutes.kt	app/src/main/java/com/rush/flashcards/ui/navigation/RushRoutes.kt
 app__src__main__java__com__rush__flashcards__ui__screens__AllDecksScreen.kt	app/src/main/java/com/rush/flashcards/ui/screens/AllDecksScreen.kt
 app__src__main__java__com__rush__flashcards__ui__screens__CategoriesScreen.kt	app/src/main/java/com/rush/flashcards/ui/screens/CategoriesScreen.kt
@@ -198,6 +201,7 @@ app__src__test__java__com__rush__flashcards__NoteOutlineManagerTest.kt	app/src/t
 app__src__test__java__com__rush__flashcards__QuizletImporterTest.kt	app/src/test/java/com/rush/flashcards/QuizletImporterTest.kt
 app__src__test__java__com__rush__flashcards__RushSyncMetadataTest.kt	app/src/test/java/com/rush/flashcards/RushSyncMetadataTest.kt
 app__src__test__java__com__rush__flashcards__SessionNavigationControllerTest.kt	app/src/test/java/com/rush/flashcards/SessionNavigationControllerTest.kt
+app__src__test__java__com__rush__flashcards__GuideCatalogTest.kt	app/src/test/java/com/rush/flashcards/GuideCatalogTest.kt
 app__src__test__java__com__rush__flashcards__StudyTimerConfigTest.kt	app/src/test/java/com/rush/flashcards/StudyTimerConfigTest.kt
 app__src__test__java__com__rush__flashcards__ThemeTest.kt	app/src/test/java/com/rush/flashcards/ThemeTest.kt
 app__src__test__java__com__rush__flashcards__UndoRedoManagerTest.kt	app/src/test/java/com/rush/flashcards/UndoRedoManagerTest.kt

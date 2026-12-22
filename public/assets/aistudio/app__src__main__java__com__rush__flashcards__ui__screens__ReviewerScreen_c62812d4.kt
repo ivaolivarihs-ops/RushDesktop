@@ -58,7 +58,9 @@ import com.rush.flashcards.ui.components.RushGlassSubSurface
 import com.rush.flashcards.ui.components.RushIcons
 import com.rush.flashcards.ui.components.RushModernCard
 import com.rush.flashcards.ui.components.StudyTimerBar
+import com.rush.flashcards.domain.GuideTargets
 import com.rush.flashcards.ui.components.timerExpirationBorder
+import com.rush.flashcards.ui.guide.guideTarget
 import com.rush.flashcards.ui.theme.LocalRushThemeTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -721,7 +723,10 @@ fun ReviewerScreen(
 
         if (mode == StudyMode.RECALL) {
             if (showAnswer) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.guideTarget(GuideTargets.REVIEWER_CONTROLS)
+                ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         RatingTile(
                             label = "Again",

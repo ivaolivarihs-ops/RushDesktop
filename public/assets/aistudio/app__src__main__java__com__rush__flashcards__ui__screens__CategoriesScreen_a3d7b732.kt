@@ -33,7 +33,9 @@ import com.rush.flashcards.data.local.dao.DeckWithStats
 import com.rush.flashcards.data.local.entity.CategoryEntity
 import com.rush.flashcards.data.local.entity.CategoryLevel
 import com.rush.flashcards.ui.components.DeckCard
+import com.rush.flashcards.domain.GuideTargets
 import com.rush.flashcards.ui.components.RushModernCard
+import com.rush.flashcards.ui.guide.guideTarget
 import com.rush.flashcards.ui.components.RushDialog
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -91,7 +93,10 @@ fun CategoriesScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
             if (!isMoveModeActive) {
-                FloatingActionButton(onClick = { showCreate = true }) {
+                FloatingActionButton(
+                    onClick = { showCreate = true },
+                    modifier = Modifier.guideTarget(GuideTargets.CATEGORIES_SECTION)
+                ) {
                     Icon(Icons.Rounded.Add, contentDescription = "Add Category")
                 }
             }

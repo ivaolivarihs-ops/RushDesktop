@@ -63,13 +63,19 @@ import java.text.DateFormat
 import java.util.Date
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Timer
+import com.rush.flashcards.domain.GuideCatalog
+import com.rush.flashcards.domain.GuideDefinition
+import com.rush.flashcards.domain.GuideTargets
 import com.rush.flashcards.domain.StudyTimerConfig
 import com.rush.flashcards.domain.StudyTimerKind
 import com.rush.flashcards.domain.StudyTimerPreferences
 import com.rush.flashcards.ui.components.RushDialog
 import com.rush.flashcards.ui.components.StudyTimerDurationDialog
+import com.rush.flashcards.ui.guide.guideTarget
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -91,7 +97,9 @@ fun SettingsScreen(
     onRestoreDriveFile: (DriveBackupFile) -> Unit,
     onMassImportDriveFiles: (List<DriveBackupFile>) -> Unit = {},
     onConfirmRestoreConflict: (Boolean) -> Unit,
-    onCancelRestoreConflict: () -> Unit
+    onCancelRestoreConflict: () -> Unit,
+    completedGuideIds: Set<String> = emptySet(),
+    onStartGuide: (String) -> Unit = {}
 ) {
     val clipboard = LocalClipboardManager.current
     var folderLinkInput by remember(driveStatus.folderUrl) {
@@ -388,7 +396,11 @@ fun SettingsScreen(
             )
         }
 
-        RushModernCard(modifier = Modifier.fillMaxWidth()) {
+        RushModernCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .guideTarget(GuideTargets.SETTINGS_TIMER_CARD)
+        ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -528,7 +540,11 @@ fun SettingsScreen(
             }
         }
 
-        RushModernCard(modifier = Modifier.fillMaxWidth()) {
+        RushModernCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .guideTarget(GuideTargets.SETTINGS_DRIVE_CARD)
+        ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -899,7 +915,10 @@ fun SettingsScreen(
             }
         }
 
-        GuidesSectionCard()
+        GuidesSectionCard(
+            completedGuideIds = completedGuideIds,
+            onStartGuide = onStartGuide
+        )
     }
 
     val conflict = driveStatus.pendingRestoreConflict
@@ -1123,8 +1142,15 @@ private fun ThemeVisualPreviewCard(theme: RushAppTheme) {
 
 
 @Composable
-private fun GuidesSectionCard() {
+private fun GuidesSectionCard(
+    completedGuideIds: Set<String>,
+    onStartGuide: (String) -> Unit
+) {
     var expanded by remember { mutableStateOf(false) }
+    val grouped = remember { GuideCatalog.groupedByCategory() }
+    val totalCount = GuideCatalog.guides.size
+    val completedCount = completedGuideIds.size.coerceAtMost(totalCount)
+
     RushModernCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -1134,14 +1160,33 @@ private fun GuidesSectionCard() {
                     .fillMaxWidth()
                     .clickable { expanded = !expanded }
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text(
-                        "Guides & Tips",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.HelpOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
                     )
+                    Column {
+                        Text(
+                            "Guidelines",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            if (completedCount > 0) {
+                                "$completedCount / $totalCount completed • Interactive walkthroughs"
+                            } else {
+                                "Interactive step-by-step feature guides"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 Icon(
                     if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
@@ -1152,36 +1197,119 @@ private fun GuidesSectionCard() {
 
             if (expanded) {
                 HorizontalDivider()
-                GuideItem(
-                    title = "Cloze Deletions (Highlight-to-Cloze)",
-                    body = "In the card editor, highlight any word or phrase in the Question field and tap Cloze to wrap it as {{c1::text}}. Multiple clozes are auto-numbered and tested separately in Recall and Cram."
-                )
-                GuideItem(
-                    title = "Formatting & Swap Front/Back",
-                    body = "Use **bold**, *italic*, __underline__, `code`, or • lists in Question and Answer. Tap the swap icon between Question and Answer to flip text and images without resetting study progress."
-                )
-                GuideItem(
-                    title = "RUSH (.rush) & APKG Import / Export",
-                    body = "Export decks and full backups in native .rush format preserving cards, categories, media, notes with attachments, and FSRS/Cram progress. Existing .apkg and .apkj packages continue importing cleanly."
-                )
-                GuideItem(
-                    title = "Deck Organization & Quizlet Folders",
-                    body = "Main Decks act as folders for Subdecks. Import a Quizlet folder link to create a Main Deck with each set as a Subdeck, or move decks and categorize them via search."
-                )
+                grouped.forEach { (category, items) ->
+                    Text(
+                        text = category.displayName,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items.forEach { guide ->
+                            InteractiveGuideRow(
+                                guide = guide,
+                                isCompleted = guide.id in completedGuideIds,
+                                onStart = { onStartGuide(guide.id) }
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun GuideItem(title: String, body: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            title,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun InteractiveGuideRow(
+    guide: GuideDefinition,
+    isCompleted: Boolean,
+    onStart: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isCompleted) {
+                Color(0xFF16A34A).copy(alpha = 0.45f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+            }
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onStart)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = guide.title,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (isCompleted) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = "Completed",
+                            tint = Color(0xFF16A34A),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = guide.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Learn: ${guide.learns} (${guide.steps.size} steps)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                )
+            }
+            if (isCompleted) {
+                OutlinedButton(
+                    onClick = onStart,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.heightIn(min = 34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Replay,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Repeat", style = MaterialTheme.typography.labelMedium)
+                }
+            } else {
+                FilledTonalButton(
+                    onClick = onStart,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.heightIn(min = 34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Text("Start", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
     }
 }

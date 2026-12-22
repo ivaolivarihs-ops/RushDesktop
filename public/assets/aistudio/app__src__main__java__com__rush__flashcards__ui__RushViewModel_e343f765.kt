@@ -22,6 +22,7 @@ import com.rush.flashcards.data.repository.ApkgImportSummary
 import com.rush.flashcards.data.repository.GlobalSearchResults
 import com.rush.flashcards.domain.*
 import com.rush.flashcards.ui.theme.RushAppTheme
+import com.rush.flashcards.domain.GuideCatalog
 import com.rush.flashcards.ui.theme.RushLauncherIconManager
 import com.rush.flashcards.ui.theme.RushThemePreferences
 import kotlinx.coroutines.Dispatchers
@@ -371,6 +372,14 @@ class RushViewModel(application: Application) : AndroidViewModel(application) {
         .map { it.multipleChoice.durationSec }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StudyTimerKind.MULTIPLE_CHOICE.defaultDurationSec)
+
+    val completedGuideIds: StateFlow<Set<String>> = repo.observeSettings()
+        .map { list ->
+            val raw = list.firstOrNull { it.key == GuideCatalog.COMPLETED_GUIDES_SETTING_KEY }?.value
+            GuideCatalog.parseCompletedIds(raw)
+        }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
     private val _schedulingSettings = MutableStateFlow(SchedulingSettings())
     val schedulingSettings: StateFlow<SchedulingSettings> = _schedulingSettings.asStateFlow()
@@ -2262,6 +2271,17 @@ class RushViewModel(application: Application) : AndroidViewModel(application) {
     fun setMcqTimerEnabled(enabled: Boolean) = setTimerEnabled(StudyTimerKind.MULTIPLE_CHOICE, enabled)
     fun setMcqTimerDurationSec(seconds: Int) = setTimerDurationSec(StudyTimerKind.MULTIPLE_CHOICE, seconds)
     fun resetMcqTimerDuration() = resetTimerDuration(StudyTimerKind.MULTIPLE_CHOICE)
+
+    fun markGuideCompleted(guideId: String) {
+        val updated = GuideCatalog.markCompleted(completedGuideIds.value, guideId)
+        if (updated == completedGuideIds.value) return
+        viewModelScope.launch {
+            repo.setSetting(
+                GuideCatalog.COMPLETED_GUIDES_SETTING_KEY,
+                GuideCatalog.encodeCompletedIds(updated)
+            )
+        }
+    }
     fun updateSchedulingSettings(updated: SchedulingSettings) { _schedulingSettings.value = updated }
     fun buildQueue(cards: List<CardEntity>): List<CardEntity> = DeckOrganizer.buildStudyQueue(cards)
     fun nextDueTimestamp(cards: List<CardEntity>): Long? = DeckOrganizer.nextDueTimestamp(cards)

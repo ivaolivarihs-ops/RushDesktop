@@ -59,7 +59,9 @@ import com.rush.flashcards.ui.components.DeckNotesNavigationPane
 import com.rush.flashcards.ui.components.FormattedNoteText
 import com.rush.flashcards.ui.components.MarkdownInlineVisualTransformation
 import com.rush.flashcards.ui.components.NoteImageBlockCard
+import com.rush.flashcards.domain.GuideTargets
 import com.rush.flashcards.ui.components.NoteDocumentAttachmentCard
+import com.rush.flashcards.ui.guide.guideTarget
 import com.rush.flashcards.ui.components.NoteDocumentInlineContent
 import com.rush.flashcards.ui.components.NoteTableBlockCard
 import com.rush.flashcards.ui.components.RichNoteFormattingToolbar
@@ -195,7 +197,10 @@ fun DeckNotesScreen(
                             Button(
                                 onClick = { showCreateNoteDialog = true },
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 44.dp)
+                                    .guideTarget(GuideTargets.NOTES_ADD_BTN)
                             ) {
                                 Icon(Icons.Rounded.NoteAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
@@ -995,7 +1000,9 @@ private fun NoteEditorView(
             Box {
                 IconButton(
                     onClick = { showOverflowMenu = true },
-                    modifier = Modifier.size(38.dp)
+                    modifier = Modifier
+                        .size(38.dp)
+                        .guideTarget(GuideTargets.NOTES_MORE_MENU)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.MoreVert,

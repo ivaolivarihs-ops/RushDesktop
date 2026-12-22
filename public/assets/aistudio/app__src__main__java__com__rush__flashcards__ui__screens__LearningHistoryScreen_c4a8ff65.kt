@@ -64,6 +64,8 @@ import com.rush.flashcards.ui.components.RushDialog
 import com.rush.flashcards.ui.components.RushGlassSubSurface
 import com.rush.flashcards.ui.components.RushModernCard
 import com.rush.flashcards.ui.components.StudyHeatmap
+import com.rush.flashcards.domain.GuideTargets
+import com.rush.flashcards.ui.guide.guideTarget
 import com.rush.flashcards.ui.theme.LocalRushThemeTokens
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -321,7 +323,9 @@ fun LearningHistoryScreen(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .guideTarget(GuideTargets.STATS_CATEGORICAL_SECTION)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -345,7 +349,9 @@ fun LearningHistoryScreen(
                     }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .guideTarget(GuideTargets.STATS_CATEGORY_TABS)
                     ) {
                         FilterChip(
                             selected = selectedCategoryTab == CategoryLevel.PROGRAM,

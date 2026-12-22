@@ -22,7 +22,9 @@ import com.rush.flashcards.domain.DiagnosticPoolPreview
 import com.rush.flashcards.domain.HomeDiagnosticState
 import com.rush.flashcards.ui.components.CramColors
 import com.rush.flashcards.ui.components.RushGlassSubSurface
+import com.rush.flashcards.domain.GuideTargets
 import com.rush.flashcards.ui.components.RushModernCard
+import com.rush.flashcards.ui.guide.guideTarget
 import java.text.DateFormat
 import java.util.Date
 
@@ -49,7 +51,12 @@ fun DiagnosticIntroScreen(
         modifier = Modifier.fillMaxSize()
     ) {
         item {
-            RushModernCard(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            RushModernCard(
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .guideTarget(GuideTargets.DIAGNOSTIC_INTRO_CARD)
+            ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

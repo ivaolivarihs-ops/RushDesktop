@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import com.rush.flashcards.data.local.dao.DeckWithStats
 import com.rush.flashcards.data.local.entity.CategoryEntity
 import com.rush.flashcards.data.local.entity.CategoryLevel
+import com.rush.flashcards.domain.GuideTargets
+import com.rush.flashcards.ui.guide.guideTarget
 import com.rush.flashcards.domain.DeckOrganizer
 import com.rush.flashcards.ui.components.RushModernCard
 import com.rush.flashcards.ui.components.RushDialog
@@ -49,7 +51,11 @@ fun CreateScreen(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        RushModernCard(modifier = Modifier.fillMaxWidth()) {
+        RushModernCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .guideTarget(GuideTargets.CREATE_MAIN_SECTION)
+        ) {
             val chipColors = FilterChipDefaults.filterChipColors(
                 selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                 selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,

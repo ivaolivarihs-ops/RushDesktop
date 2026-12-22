@@ -2,12 +2,15 @@ package com.rush.flashcards.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Star
@@ -18,7 +21,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,38 +120,51 @@ fun DeckCard(
         MaterialTheme.colorScheme.surfaceVariant
     }
 
-    RushModernCard(
-        shape = cardShape,
-        modifier = modifier
-            .fillMaxWidth()
-            .alpha(if (isMoveBlocked) 0.45f else 1f)
-            .then(
-                if (isSelected) {
-                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, cardShape)
-                } else Modifier
-            )
-            .clip(cardShape)
-            .combinedClickable(
-                enabled = !isMoveBlocked,
-                onClick = {
-                    if (isSelectionMode) onLongPress?.invoke() else onOpenDeck()
-                },
-                onLongClick = if (isMoveBlocked) null else onLongPress
-            )
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+    val primaryTint = MaterialTheme.colorScheme.primary
+    val onPrimaryTint = MaterialTheme.colorScheme.onPrimary
+    val unselectedBadgeBorder = MaterialTheme.colorScheme.outline
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        RushModernCard(
+            shape = cardShape,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-        ) {
-            if (isSelectionMode) {
-                Checkbox(
-                    checked = isSelected,
-                    onCheckedChange = { onLongPress?.invoke() }
+                .alpha(if (isMoveBlocked) 0.45f else 1f)
+                .clip(cardShape)
+                .drawWithContent {
+                    drawContent()
+                    if (isSelected) {
+                        val radiusPx = 18.dp.toPx()
+                        val strokePx = 2.dp.toPx()
+                        val half = strokePx / 2f
+                        drawRoundRect(
+                            color = primaryTint.copy(alpha = 0.10f),
+                            cornerRadius = CornerRadius(radiusPx, radiusPx)
+                        )
+                        drawRoundRect(
+                            color = primaryTint,
+                            topLeft = Offset(half, half),
+                            size = Size(size.width - strokePx, size.height - strokePx),
+                            cornerRadius = CornerRadius(radiusPx, radiusPx),
+                            style = Stroke(width = strokePx)
+                        )
+                    }
+                }
+                .combinedClickable(
+                    enabled = !isMoveBlocked,
+                    onClick = {
+                        if (isSelectionMode) onLongPress?.invoke() else onOpenDeck()
+                    },
+                    onLongClick = if (isMoveBlocked) null else onLongPress
                 )
-            }
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            ) {
             if (fontScale >= 1.7f) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -297,6 +318,49 @@ fun DeckCard(
                     }
                 }
             }
+            }
+        }
+        if (isSelectionMode) {
+            DeckSelectionBadge(
+                isSelected = isSelected,
+                primaryColor = primaryTint,
+                onPrimaryColor = onPrimaryTint,
+                outlineColor = unselectedBadgeBorder,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun DeckSelectionBadge(
+    isSelected: Boolean,
+    primaryColor: Color,
+    onPrimaryColor: Color,
+    outlineColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(20.dp)
+            .clip(CircleShape)
+            .background(if (isSelected) primaryColor else Color.Black.copy(alpha = 0.28f))
+            .border(
+                width = 1.5.dp,
+                color = if (isSelected) primaryColor else outlineColor.copy(alpha = 0.85f),
+                shape = CircleShape
+            )
+    ) {
+        if (isSelected) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = "Selected",
+                tint = onPrimaryColor,
+                modifier = Modifier.size(13.dp)
+            )
         }
     }
 }
@@ -329,47 +393,61 @@ fun MainDeckGridTile(
         MaterialTheme.colorScheme.surfaceVariant
     }
 
-    RushModernCard(
-        shape = tileShape,
-        modifier = modifier
-            .heightIn(min = 128.dp)
-            .alpha(if (isMoveBlocked) 0.45f else 1f)
-            .then(
-                if (isSelected) {
-                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, tileShape)
-                } else Modifier
-            )
-            .clip(tileShape)
-            .combinedClickable(
-                enabled = !isMoveBlocked,
-                onClick = {
-                    if (isSelectionMode) onLongPress?.invoke() else onOpenDeck()
-                },
-                onLongClick = if (isMoveBlocked) null else onLongPress
-            )
-    ) {
-        Column(
-            verticalArrangement = Arrangement.SpaceBetween,
+    val primaryTint = MaterialTheme.colorScheme.primary
+    val onPrimaryTint = MaterialTheme.colorScheme.onPrimary
+    val unselectedBadgeBorder = MaterialTheme.colorScheme.outline
+
+    Box(modifier = modifier) {
+        RushModernCard(
+            shape = tileShape,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp)
+                .heightIn(min = 128.dp)
+                .alpha(if (isMoveBlocked) 0.45f else 1f)
+                .clip(tileShape)
+                .drawWithContent {
+                    drawContent()
+                    if (isSelected) {
+                        val radiusPx = 18.dp.toPx()
+                        val strokePx = 2.dp.toPx()
+                        val half = strokePx / 2f
+                        drawRoundRect(
+                            color = primaryTint.copy(alpha = 0.10f),
+                            cornerRadius = CornerRadius(radiusPx, radiusPx)
+                        )
+                        drawRoundRect(
+                            color = primaryTint,
+                            topLeft = Offset(half, half),
+                            size = Size(size.width - strokePx, size.height - strokePx),
+                            cornerRadius = CornerRadius(radiusPx, radiusPx),
+                            style = Stroke(width = strokePx)
+                        )
+                    }
+                }
+                .combinedClickable(
+                    enabled = !isMoveBlocked,
+                    onClick = {
+                        if (isSelectionMode) onLongPress?.invoke() else onOpenDeck()
+                    },
+                    onLongClick = if (isMoveBlocked) null else onLongPress
+                )
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
+            Column(
+                verticalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.weight(1f)
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    if (isSelectionMode) {
-                        Checkbox(
-                            checked = isSelected,
-                            onCheckedChange = { onLongPress?.invoke() }
-                        )
-                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
                     if (isMoveBlocked) {
                         Icon(
                             imageVector = Icons.Rounded.Block,
@@ -522,6 +600,18 @@ fun MainDeckGridTile(
                     }
                 }
             }
+            }
+        }
+        if (isSelectionMode) {
+            DeckSelectionBadge(
+                isSelected = isSelected,
+                primaryColor = primaryTint,
+                onPrimaryColor = onPrimaryTint,
+                outlineColor = unselectedBadgeBorder,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+            )
         }
     }
 }

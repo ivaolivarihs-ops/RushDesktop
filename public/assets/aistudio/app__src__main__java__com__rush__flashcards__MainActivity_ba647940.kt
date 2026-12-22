@@ -68,7 +68,12 @@ import com.rush.flashcards.ui.theme.RushTheme
 import com.rush.flashcards.ui.theme.RushThemePreferences
 import com.rush.flashcards.ui.theme.colorSchemeFor
 import kotlinx.coroutines.launch
+import com.rush.flashcards.domain.GuideTargets
 import com.rush.flashcards.ui.components.RushDialog
+import com.rush.flashcards.ui.guide.GuideController
+import com.rush.flashcards.ui.guide.GuideOverlay
+import com.rush.flashcards.ui.guide.LocalGuideController
+import com.rush.flashcards.ui.guide.guideTarget
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -137,6 +142,20 @@ fun RushAppShell(vm: RushViewModel) {
     val canRedo by vm.canRedo.collectAsState()
     val driveStatus by vm.driveBackupStatus.collectAsState()
     val homeDiagnosticState by vm.homeDiagnosticState.collectAsState()
+    val guideController = remember(navController) {
+        GuideController(
+            onNavigateToRoute = { targetRoute ->
+                if (navController.currentDestination?.route != targetRoute) {
+                    navController.navigate(targetRoute) {
+                        launchSingleTop = true
+                    }
+                }
+            },
+            onGuideCompleted = { completedId ->
+                vm.markGuideCompleted(completedId)
+            }
+        )
+    }
 
     val googleAccountLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -254,6 +273,12 @@ fun RushAppShell(vm: RushViewModel) {
 
     val themeTokens = LocalRushThemeTokens.current
 
+    LaunchedEffect(currentRoute) {
+        guideController.onRouteChanged(currentRoute)
+    }
+
+    CompositionLocalProvider(LocalGuideController provides guideController) {
+    Box(modifier = Modifier.fillMaxSize()) {
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -343,16 +368,21 @@ fun RushAppShell(vm: RushViewModel) {
                             }
                         },
                         navigationIcon = {
-                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                            IconButton(
+                                onClick = { scope.launch { drawerState.open() } },
+                                modifier = Modifier.guideTarget(GuideTargets.TOP_MENU)
+                            ) {
                                 Icon(Icons.Rounded.Menu, contentDescription = "Menu")
                             }
                         },
                         actions = {
-                            SyncStatusTopBarButton(
-                                syncState = driveStatus.syncState,
-                                hasRemotePendingChanges = driveStatus.hasRemotePendingChanges,
-                                onClick = { showSyncStatusDialog = true }
-                            )
+                            Box(modifier = Modifier.guideTarget(GuideTargets.TOP_SYNC_STATUS)) {
+                                SyncStatusTopBarButton(
+                                    syncState = driveStatus.syncState,
+                                    hasRemotePendingChanges = driveStatus.hasRemotePendingChanges,
+                                    onClick = { showSyncStatusDialog = true }
+                                )
+                            }
                             IconButton(
                                 onClick = {
                                     if (isOnReviewerRoute) {
@@ -365,17 +395,25 @@ fun RushAppShell(vm: RushViewModel) {
                                     reviewerCanGoPrevious && reviewerGoPreviousAction != null
                                 } else {
                                     canUndo
-                                }
+                                },
+                                modifier = Modifier.guideTarget(GuideTargets.TOP_UNDO)
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Rounded.Undo,
                                     contentDescription = if (isOnReviewerRoute) "Reverse to Previous Card" else "Undo"
                                 )
                             }
-                            IconButton(onClick = vm::redo, enabled = canRedo) {
+                            IconButton(
+                                onClick = vm::redo,
+                                enabled = canRedo,
+                                modifier = Modifier.guideTarget(GuideTargets.TOP_REDO)
+                            ) {
                                 Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = "Redo")
                             }
-                            IconButton(onClick = { navController.navigate(RushRoutes.SEARCH) }) {
+                            IconButton(
+                                onClick = { navController.navigate(RushRoutes.SEARCH) },
+                                modifier = Modifier.guideTarget(GuideTargets.TOP_SEARCH)
+                            ) {
                                 Icon(Icons.Rounded.Search, contentDescription = "Search")
                             }
                         }
@@ -692,6 +730,7 @@ fun RushAppShell(vm: RushViewModel) {
                 }
                 composable(RushRoutes.SETTINGS) {
                     val timerPreferences by vm.timerPreferences.collectAsState()
+                    val completedGuideIds by vm.completedGuideIds.collectAsState()
                     SettingsScreen(
                         themeMode = themeMode,
                         onSetThemeMode = vm::setThemeMode,
@@ -710,7 +749,9 @@ fun RushAppShell(vm: RushViewModel) {
                         onRestoreDriveFile = vm::prepareGoogleDriveRestore,
                         onMassImportDriveFiles = vm::massImportFromGoogleDrive,
                         onConfirmRestoreConflict = vm::confirmGoogleDriveRestore,
-                        onCancelRestoreConflict = vm::cancelGoogleDriveRestore
+                        onCancelRestoreConflict = vm::cancelGoogleDriveRestore,
+                        completedGuideIds = completedGuideIds,
+                        onStartGuide = guideController::startGuide
                     )
                 }
                 composable(RushRoutes.SEARCH) {
@@ -1192,6 +1233,14 @@ fun RushAppShell(vm: RushViewModel) {
                 }
             }
         }
+    }
+    if (guideController.isActive) {
+        GuideOverlay(
+            controller = guideController,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+    }
     }
 
     if (showQuickJumpSheet && activeMoveSession != null) {

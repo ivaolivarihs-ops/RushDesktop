@@ -30,7 +30,9 @@ import com.rush.flashcards.ui.components.QuizletWebViewDialog
 import com.rush.flashcards.ui.components.RushApkgIconBadge
 import com.rush.flashcards.ui.components.RushFileIconBadge
 import com.rush.flashcards.ui.components.RushGlassSubSurface
+import com.rush.flashcards.domain.GuideTargets
 import com.rush.flashcards.ui.components.RushModernCard
+import com.rush.flashcards.ui.guide.guideTarget
 import com.rush.flashcards.ui.components.RushDialog
 
 private enum class ImportTab(val label: String) {
@@ -135,7 +137,10 @@ fun ImportScreen(
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .guideTarget(GuideTargets.IMPORT_SOURCE_TABS)
         ) {
             FilterChip(
                 selected = selectedTab == ImportTab.QUIZLET,

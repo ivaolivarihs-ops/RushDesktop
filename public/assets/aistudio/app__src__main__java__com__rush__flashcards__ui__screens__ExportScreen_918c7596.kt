@@ -15,6 +15,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.rush.flashcards.data.drive.GoogleDriveBackupCoordinator
+import com.rush.flashcards.domain.GuideTargets
+import com.rush.flashcards.ui.guide.guideTarget
 import com.rush.flashcards.data.export.ExportFormat
 import com.rush.flashcards.data.local.dao.DeckWithStats
 import com.rush.flashcards.ui.components.RushApkgIconBadge
@@ -55,7 +57,10 @@ fun ExportScreen(
                 )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .guideTarget(GuideTargets.EXPORT_SECTION)
                 ) {
                     val orderedFormats = listOf(ExportFormat.RUSH, ExportFormat.APKG) +
                         ExportFormat.entries.filterNot { it == ExportFormat.RUSH || it == ExportFormat.APKG }

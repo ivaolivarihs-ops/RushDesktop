@@ -62,6 +62,8 @@ import com.rush.flashcards.ui.components.RushFileIconBadge
 import com.rush.flashcards.ui.components.RushGlassSubSurface
 import com.rush.flashcards.ui.components.RushIcons
 import com.rush.flashcards.ui.components.RushModernCard
+import com.rush.flashcards.domain.GuideTargets
+import com.rush.flashcards.ui.guide.guideTarget
 import com.rush.flashcards.ui.theme.LocalRushThemeTokens
 import java.io.File
 import com.rush.flashcards.ui.components.RushDialog
@@ -475,7 +477,10 @@ fun DeckDetailScreen(
                                             }
                                         }
                                     }
-                                    IconButton(onClick = onOpenNotes) {
+                                    IconButton(
+                                        onClick = onOpenNotes,
+                                        modifier = Modifier.guideTarget(GuideTargets.DECK_NOTES_BTN)
+                                    ) {
                                         Icon(
                                             imageVector = Icons.Rounded.MenuBook,
                                             contentDescription = if (notesCount > 0) "Deck Notes ($notesCount)" else "Deck Notes",
@@ -496,13 +501,15 @@ fun DeckDetailScreen(
 
                         if (!deck.isMainDeck || modeStats.totalCards > 0) {
                             // Step 1: Choose Study Format (Flashcards / Multiple Choice) within this deck or subdeck
-                            StudyFormatSelector(
-                                modeStats = modeStats,
-                                selectedFormat = effectiveCardFilter,
-                                onSelectFormat = { chosenFormat ->
-                                    selectedCardFilter = chosenFormat
-                                }
-                            )
+                            Box(modifier = Modifier.guideTarget(GuideTargets.DECK_FORMAT_SELECTOR)) {
+                                StudyFormatSelector(
+                                    modeStats = modeStats,
+                                    selectedFormat = effectiveCardFilter,
+                                    onSelectFormat = { chosenFormat ->
+                                        selectedCardFilter = chosenFormat
+                                    }
+                                )
+                            }
 
                             val filteredTotal = modeStats.totalCardsFor(effectiveCardFilter)
                             val filteredDue = modeStats.dueCardsFor(effectiveCardFilter)
@@ -515,7 +522,8 @@ fun DeckDetailScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 2.dp),
+                                    .padding(vertical = 2.dp)
+                                    .guideTarget(GuideTargets.DECK_STUDY_MODE),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 val recallSelected = selectedStudyMode == StudyMode.RECALL
