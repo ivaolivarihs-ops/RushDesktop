@@ -344,12 +344,33 @@ class RushViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile
     private var pendingScaleWrites = 0
 
-    val timerEnabled: StateFlow<Boolean> = repo.observeSettings()
-        .map { list -> list.firstOrNull { it.key == "timer_enabled" }?.value == "true" }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
-    val timerDurationSec: StateFlow<Int> = repo.observeSettings()
-        .map { list -> list.firstOrNull { it.key == "timer_seconds" }?.value?.toIntOrNull()?.takeIf { it in listOf(10, 15, 20, 30, 40) } ?: 20 }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 20)
+    val timerPreferences: StateFlow<StudyTimerPreferences> = repo.observeSettings()
+        .map { list ->
+            val settingsMap = HashMap<String, String>(list.size)
+            for (item in list) {
+                settingsMap[item.key] = item.value
+            }
+            StudyTimerConfig.parsePreferences(settingsMap)
+        }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StudyTimerPreferences())
+
+    val flashcardTimerEnabled: StateFlow<Boolean> = timerPreferences
+        .map { it.flashcard.enabled }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StudyTimerKind.FLASHCARD.defaultEnabled)
+    val flashcardTimerDurationSec: StateFlow<Int> = timerPreferences
+        .map { it.flashcard.durationSec }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StudyTimerKind.FLASHCARD.defaultDurationSec)
+    val mcqTimerEnabled: StateFlow<Boolean> = timerPreferences
+        .map { it.multipleChoice.enabled }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StudyTimerKind.MULTIPLE_CHOICE.defaultEnabled)
+    val mcqTimerDurationSec: StateFlow<Int> = timerPreferences
+        .map { it.multipleChoice.durationSec }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StudyTimerKind.MULTIPLE_CHOICE.defaultDurationSec)
 
     private val _schedulingSettings = MutableStateFlow(SchedulingSettings())
     val schedulingSettings: StateFlow<SchedulingSettings> = _schedulingSettings.asStateFlow()
@@ -2217,8 +2238,30 @@ class RushViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
-    fun setTimerEnabled(enabled: Boolean) { viewModelScope.launch { repo.setSetting("timer_enabled", enabled.toString()) } }
-    fun setTimerDurationSec(seconds: Int) { viewModelScope.launch { repo.setSetting("timer_seconds", seconds.toString()) } }
+    fun setTimerEnabled(kind: StudyTimerKind, enabled: Boolean) {
+        viewModelScope.launch {
+            repo.setSetting(kind.enabledSettingKey, enabled.toString())
+        }
+    }
+
+    fun setTimerDurationSec(kind: StudyTimerKind, seconds: Int) {
+        val valid = StudyTimerConfig.validateDurationSec(seconds)
+        viewModelScope.launch {
+            repo.setSetting(kind.durationSettingKey, valid.toString())
+        }
+    }
+
+    fun resetTimerDuration(kind: StudyTimerKind) {
+        setTimerDurationSec(kind, kind.defaultDurationSec)
+    }
+
+    fun setFlashcardTimerEnabled(enabled: Boolean) = setTimerEnabled(StudyTimerKind.FLASHCARD, enabled)
+    fun setFlashcardTimerDurationSec(seconds: Int) = setTimerDurationSec(StudyTimerKind.FLASHCARD, seconds)
+    fun resetFlashcardTimerDuration() = resetTimerDuration(StudyTimerKind.FLASHCARD)
+
+    fun setMcqTimerEnabled(enabled: Boolean) = setTimerEnabled(StudyTimerKind.MULTIPLE_CHOICE, enabled)
+    fun setMcqTimerDurationSec(seconds: Int) = setTimerDurationSec(StudyTimerKind.MULTIPLE_CHOICE, seconds)
+    fun resetMcqTimerDuration() = resetTimerDuration(StudyTimerKind.MULTIPLE_CHOICE)
     fun updateSchedulingSettings(updated: SchedulingSettings) { _schedulingSettings.value = updated }
     fun buildQueue(cards: List<CardEntity>): List<CardEntity> = DeckOrganizer.buildStudyQueue(cards)
     fun nextDueTimestamp(cards: List<CardEntity>): Long? = DeckOrganizer.nextDueTimestamp(cards)

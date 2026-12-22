@@ -69,7 +69,7 @@ function ChangesZipDownloadBanner() {
       <div className="min-w-0 space-y-0.5">
         <div className="text-sm font-semibold">Latest RUSH Update Package</div>
         <div className="text-xs" style={{ color: 'var(--rush-on-muted)' }}>
-          {message || 'Changes Only ZIP (44 added/modified files + manifest listing 9 deleted legacy files, ~323 KB) delivers Phases 1–5: crash safety, shared RushDialog/RushJson primitives, responsive font scaling, opaque dialogs, dead-code removal, and route-scoped StateFlows.'}
+          {message || 'Changes Only ZIP (47 added/modified files + manifest listing 9 deleted legacy files, ~349 KB) includes Phases 1–5, Compose 1.7 FlowRow fix, scroll/frame-rate optimizations, nested Scaffold inset fix, and independent Study Timers (Flashcards 15s / MCQ 40s) with bundled pop sound & red expiration border.'}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -82,7 +82,7 @@ function ChangesZipDownloadBanner() {
           style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
         >
           {lastDone === 'changes' ? <Check className="w-4 h-4" /> : <Download className="w-4 h-4" />}
-          <span>{activeDownload === 'changes' ? 'Preparing...' : 'Changes Only (44 files)'}</span>
+          <span>{activeDownload === 'changes' ? 'Preparing...' : 'Changes Only (47 files)'}</span>
         </button>
         <button
           type="button"
@@ -97,7 +97,7 @@ function ChangesZipDownloadBanner() {
           }}
         >
           {lastDone === 'patch' ? <Check className="w-4 h-4" /> : <Download className="w-4 h-4" />}
-          <span>{activeDownload === 'patch' ? 'Preparing...' : 'Connected Patch (71 files)'}</span>
+          <span>{activeDownload === 'patch' ? 'Preparing...' : 'Connected Patch (74 files)'}</span>
         </button>
         <button
           type="button"

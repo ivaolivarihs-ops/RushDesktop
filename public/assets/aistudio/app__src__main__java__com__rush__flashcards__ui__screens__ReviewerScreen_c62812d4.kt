@@ -46,6 +46,8 @@ import com.rush.flashcards.domain.McqMetadata
 import com.rush.flashcards.domain.SchedulingOutcome
 import com.rush.flashcards.domain.SessionNavigationController
 import com.rush.flashcards.domain.StudyCardPrompt
+import com.rush.flashcards.domain.StudyTimerKind
+import com.rush.flashcards.domain.StudyTimerPreferences
 import com.rush.flashcards.domain.UndoableAction
 import com.rush.flashcards.ui.ActiveMcqCramUiState
 import com.rush.flashcards.ui.components.CramColors
@@ -56,6 +58,7 @@ import com.rush.flashcards.ui.components.RushGlassSubSurface
 import com.rush.flashcards.ui.components.RushIcons
 import com.rush.flashcards.ui.components.RushModernCard
 import com.rush.flashcards.ui.components.StudyTimerBar
+import com.rush.flashcards.ui.components.timerExpirationBorder
 import com.rush.flashcards.ui.theme.LocalRushThemeTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -81,10 +84,10 @@ fun ReviewerScreen(
     imagesByCard: Map<String, List<CardImageEntity>>,
     imageFileProvider: (String) -> File?,
     previewProvider: (CardEntity) -> Map<ReviewRating, SchedulingOutcome>,
-    timerEnabled: Boolean = false,
-    timerDurationSec: Int = 20,
-    onToggleTimer: (Boolean) -> Unit = {},
-    onSelectTimerDuration: (Int) -> Unit = {},
+    timerPreferences: StudyTimerPreferences = StudyTimerPreferences(),
+    onToggleTimer: (StudyTimerKind, Boolean) -> Unit = { _, _ -> },
+    onSelectTimerDuration: (StudyTimerKind, Int) -> Unit = { _, _ -> },
+    onResetTimerDuration: (StudyTimerKind) -> Unit = {},
     onRecordReview: (CardEntity, ReviewRating, String) -> Unit,
     onRecordOrReplaceReview: (suspend (CardEntity, ReviewRating, String, String?) -> UndoableAction.ReviewAction)? = null,
     onRecordCramPractice: (CardEntity) -> Unit = {},
@@ -112,10 +115,10 @@ fun ReviewerScreen(
             questionStatesByCardId = cramSessionState.questionStatesByCardId,
             imagesByCard = cramSessionState.imagesByCard.ifEmpty { imagesByCard },
             imageFileProvider = imageFileProvider,
-            timerEnabled = timerEnabled,
-            timerDurationSec = timerDurationSec,
+            timerPreferences = timerPreferences,
             onToggleTimer = onToggleTimer,
             onSelectTimerDuration = onSelectTimerDuration,
+            onResetTimerDuration = onResetTimerDuration,
             onRecordCramPractice = onRecordCramPractice,
             onSelectChoice = { sId, cId, idx, choice, autoEval ->
                 if (onSelectCramChoiceScored != null) {
@@ -293,6 +296,35 @@ fun ReviewerScreen(
     val backFiles = cardImgs.filter { it.side == CardSide.BACK }.mapNotNull { imageFileProvider(it.fileName) }
 
     val tokens = LocalRushThemeTokens.current
+    val mcqMetadata = remember(card.id, card.cardType, card.typeMetadataJson, card.front, card.back, card.notes) {
+        resolveReviewerMcqMetadata(card)
+    }
+    val isMcqCard = mcqMetadata != null
+    val correctChoiceLabel = remember(card.id, mcqMetadata, card.back) {
+        if (mcqMetadata != null) {
+            resolveCorrectChoiceLabel(mcqMetadata, card.back)
+        } else {
+            null
+        }
+    }
+    val activeTimerKind = if (isMcqCard) StudyTimerKind.MULTIPLE_CHOICE else StudyTimerKind.FLASHCARD
+    val activeTimerPref = timerPreferences.forKind(activeTimerKind)
+    val currentCardTimerKey = "${prompt.promptKey}_$index"
+    val expiredTimerCards = remember(sessionId) { mutableStateMapOf<String, Boolean>() }
+    var activeTimerPulseCardKey by remember(sessionId) { mutableStateOf<String?>(null) }
+    var activeTimerPulseToken by remember(sessionId) { mutableIntStateOf(0) }
+    LaunchedEffect(currentCardTimerKey) {
+        if (activeTimerPulseCardKey != currentCardTimerKey) {
+            activeTimerPulseCardKey = null
+        }
+    }
+    val isCurrentTimerExpired = activeTimerPref.enabled && expiredTimerCards[currentCardTimerKey] == true
+    val currentTimerPulseToken = if (isCurrentTimerExpired && activeTimerPulseCardKey == currentCardTimerKey) {
+        activeTimerPulseToken
+    } else {
+        0
+    }
+
     Column(
         verticalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier.fillMaxSize().padding(16.dp)
@@ -302,17 +334,29 @@ fun ReviewerScreen(
             currentIndex = index,
             totalCount = activeQueue.size,
             onFinish = onFinish,
-            cardKey = "${prompt.promptKey}_$index",
+            cardKey = currentCardTimerKey,
             sessionKey = sessionId,
-            timerEnabled = timerEnabled,
-            timerDurationSec = timerDurationSec,
-            onToggleTimer = onToggleTimer,
-            onSelectTimerDuration = onSelectTimerDuration,
+            timerKind = activeTimerKind,
+            timerEnabled = activeTimerPref.enabled,
+            timerDurationSec = activeTimerPref.durationSec,
+            onToggleTimer = { enabled -> onToggleTimer(activeTimerKind, enabled) },
+            onSelectTimerDuration = { seconds -> onSelectTimerDuration(activeTimerKind, seconds) },
+            onRestoreTimerDefault = { onResetTimerDuration(activeTimerKind) },
             isAnswerRevealed = showAnswer,
-            onTimerExpired = {
-                val cur = promptStates[prompt.promptKey] ?: RecallPromptState()
-                if (!cur.showAnswer) {
-                    promptStates[prompt.promptKey] = cur.copy(showAnswer = true)
+            onTimerExpired = { expiredKey ->
+                // Do not auto-skip or force-reveal; keep the user on the card with a red pop alert.
+                expiredTimerCards[expiredKey] = true
+                activeTimerPulseCardKey = expiredKey
+                activeTimerPulseToken += 1
+            },
+            onTimerExpiredStateChanged = { expired ->
+                if (expired) {
+                    expiredTimerCards[currentCardTimerKey] = true
+                } else if (activeTimerPref.enabled) {
+                    expiredTimerCards.remove(currentCardTimerKey)
+                    if (activeTimerPulseCardKey == currentCardTimerKey) {
+                        activeTimerPulseCardKey = null
+                    }
                 }
             },
             onShuffleRemaining = if (mode == StudyMode.CRAM && activeQueue.size - index > 1) {
@@ -325,24 +369,17 @@ fun ReviewerScreen(
             } else null
         )
 
-        val mcqMetadata = remember(card.id, card.cardType, card.typeMetadataJson, card.front, card.back, card.notes) {
-            resolveReviewerMcqMetadata(card)
-        }
-        val isMcqCard = mcqMetadata != null
-        val correctChoiceLabel = remember(card.id, mcqMetadata, card.back) {
-            if (mcqMetadata != null) {
-                resolveCorrectChoiceLabel(mcqMetadata, card.back)
-            } else {
-                null
-            }
-        }
-
         RushModernCard(
             shape = RoundedCornerShape(22.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
                 .padding(vertical = 12.dp)
+                .timerExpirationBorder(
+                    isExpired = isCurrentTimerExpired,
+                    expirationToken = currentTimerPulseToken,
+                    cornerRadius = 22.dp
+                )
                 .then(
                     if (!isMcqCard) {
                         Modifier.clickable {
@@ -771,10 +808,10 @@ private fun PersistentMcqCramReviewer(
     questionStatesByCardId: Map<String, CramQuestionStateEntity>,
     imagesByCard: Map<String, List<CardImageEntity>>,
     imageFileProvider: (String) -> File?,
-    timerEnabled: Boolean,
-    timerDurationSec: Int,
-    onToggleTimer: (Boolean) -> Unit,
-    onSelectTimerDuration: (Int) -> Unit,
+    timerPreferences: StudyTimerPreferences,
+    onToggleTimer: (StudyTimerKind, Boolean) -> Unit,
+    onSelectTimerDuration: (StudyTimerKind, Int) -> Unit,
+    onResetTimerDuration: (StudyTimerKind) -> Unit,
     onRecordCramPractice: (CardEntity) -> Unit,
     onSelectChoice: (sessionId: String, cardId: String, orderIndex: Int, choiceLabel: String, autoEvaluation: CramEvaluation?) -> Unit,
     onRevealRationale: (sessionId: String, cardId: String, orderIndex: Int) -> Unit,
@@ -922,6 +959,25 @@ private fun PersistentMcqCramReviewer(
     val easyInk = if (tokens.isDark) Color(0xFF66E2A0) else CramColors.Easy
     val diffInk = if (tokens.isDark) Color(0xFFFF8589) else CramColors.Difficult
 
+    val isMcqCard = mcqMetadata != null
+    val activeTimerKind = if (isMcqCard) StudyTimerKind.MULTIPLE_CHOICE else StudyTimerKind.FLASHCARD
+    val activeTimerPref = timerPreferences.forKind(activeTimerKind)
+    val currentCardTimerKey = "${card.id}_$index"
+    val expiredTimerCards = remember(session.id) { mutableStateMapOf<String, Boolean>() }
+    var activeTimerPulseCardKey by remember(session.id) { mutableStateOf<String?>(null) }
+    var activeTimerPulseToken by remember(session.id) { mutableIntStateOf(0) }
+    LaunchedEffect(currentCardTimerKey) {
+        if (activeTimerPulseCardKey != currentCardTimerKey) {
+            activeTimerPulseCardKey = null
+        }
+    }
+    val isCurrentTimerExpired = activeTimerPref.enabled && expiredTimerCards[currentCardTimerKey] == true
+    val currentTimerPulseToken = if (isCurrentTimerExpired && activeTimerPulseCardKey == currentCardTimerKey) {
+        activeTimerPulseToken
+    } else {
+        0
+    }
+
     Column(
         verticalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier.fillMaxSize().padding(16.dp)
@@ -932,16 +988,29 @@ private fun PersistentMcqCramReviewer(
             currentIndex = index,
             totalCount = orderedCards.size,
             onFinish = onFinish,
-            cardKey = "${card.id}_$index",
+            cardKey = currentCardTimerKey,
             sessionKey = session.id,
-            timerEnabled = timerEnabled,
-            timerDurationSec = timerDurationSec,
-            onToggleTimer = onToggleTimer,
-            onSelectTimerDuration = onSelectTimerDuration,
+            timerKind = activeTimerKind,
+            timerEnabled = activeTimerPref.enabled,
+            timerDurationSec = activeTimerPref.durationSec,
+            onToggleTimer = { enabled -> onToggleTimer(activeTimerKind, enabled) },
+            onSelectTimerDuration = { seconds -> onSelectTimerDuration(activeTimerKind, seconds) },
+            onRestoreTimerDefault = { onResetTimerDuration(activeTimerKind) },
             isAnswerRevealed = isRationaleRevealed,
-            onTimerExpired = {
-                if (!isRationaleRevealed) {
-                    onRevealRationale(session.id, card.id, index)
+            onTimerExpired = { expiredKey ->
+                // Do not auto-skip or force-reveal rationale; keep the user on the question with a red pop alert.
+                expiredTimerCards[expiredKey] = true
+                activeTimerPulseCardKey = expiredKey
+                activeTimerPulseToken += 1
+            },
+            onTimerExpiredStateChanged = { expired ->
+                if (expired) {
+                    expiredTimerCards[currentCardTimerKey] = true
+                } else if (activeTimerPref.enabled) {
+                    expiredTimerCards.remove(currentCardTimerKey)
+                    if (activeTimerPulseCardKey == currentCardTimerKey) {
+                        activeTimerPulseCardKey = null
+                    }
                 }
             },
             scoreBadgeText = "${scoreSummary.correctCount}R • ${scoreSummary.wrongCount}W$skippedPart • ${scoreSummary.scoreOutOf100}/100",
@@ -954,13 +1023,17 @@ private fun PersistentMcqCramReviewer(
             } else null
         )
 
-        val isMcqCard = mcqMetadata != null
         RushModernCard(
             shape = RoundedCornerShape(22.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
                 .padding(vertical = 10.dp)
+                .timerExpirationBorder(
+                    isExpired = isCurrentTimerExpired,
+                    expirationToken = currentTimerPulseToken,
+                    cornerRadius = 22.dp
+                )
                 .then(
                     if (!isMcqCard) {
                         Modifier.clickable {
@@ -1853,12 +1926,15 @@ private fun ReviewerTopChrome(
     onFinish: () -> Unit,
     cardKey: String,
     sessionKey: String,
+    timerKind: StudyTimerKind,
     timerEnabled: Boolean,
     timerDurationSec: Int,
     onToggleTimer: (Boolean) -> Unit,
     onSelectTimerDuration: (Int) -> Unit,
+    onRestoreTimerDefault: () -> Unit,
     isAnswerRevealed: Boolean,
-    onTimerExpired: () -> Unit,
+    onTimerExpired: (String) -> Unit,
+    onTimerExpiredStateChanged: (Boolean) -> Unit,
     scoreBadgeText: String? = null,
     onShuffleRemaining: (() -> Unit)? = null
 ) {
@@ -1940,12 +2016,15 @@ private fun ReviewerTopChrome(
         StudyTimerBar(
             cardKey = cardKey,
             sessionKey = sessionKey,
+            timerKind = timerKind,
             enabled = timerEnabled,
             durationSec = timerDurationSec,
             onToggleEnabled = onToggleTimer,
             onSelectDuration = onSelectTimerDuration,
+            onRestoreDefault = onRestoreTimerDefault,
             isAnswerRevealed = isAnswerRevealed,
-            onTimerExpired = onTimerExpired
+            onTimerExpired = onTimerExpired,
+            onExpiredStateChanged = onTimerExpiredStateChanged
         )
 
         LinearProgressIndicator(

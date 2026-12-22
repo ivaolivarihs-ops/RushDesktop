@@ -68,6 +68,7 @@ app__src__main__java__com__rush__flashcards__domain__InteractiveMoveSession.kt	a
 app__src__main__java__com__rush__flashcards__domain__NoteOutlineManager.kt	app/src/main/java/com/rush/flashcards/domain/NoteOutlineManager.kt
 app__src__main__java__com__rush__flashcards__domain__SessionNavigationController.kt	app/src/main/java/com/rush/flashcards/domain/SessionNavigationController.kt
 app__src__main__java__com__rush__flashcards__domain__StudyEventHook.kt	app/src/main/java/com/rush/flashcards/domain/StudyEventHook.kt
+app__src__main__java__com__rush__flashcards__domain__StudyTimerConfig.kt	app/src/main/java/com/rush/flashcards/domain/StudyTimerConfig.kt
 app__src__main__java__com__rush__flashcards__domain__UndoRedoManager.kt	app/src/main/java/com/rush/flashcards/domain/UndoRedoManager.kt
 app__src__main__java__com__rush__flashcards__domain__util__RushJson.kt	app/src/main/java/com/rush/flashcards/domain/util/RushJson.kt
 app__src__main__java__com__rush__flashcards__ui__RushViewModel.kt	app/src/main/java/com/rush/flashcards/ui/RushViewModel.kt
@@ -167,6 +168,7 @@ app__src__main__res__mipmap-xxhdpi__ic_launcher_round.png	app/src/main/res/mipma
 app__src__main__res__mipmap-xxxhdpi__ic_launcher.png	app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
 app__src__main__res__mipmap-xxxhdpi__ic_launcher_foreground.png	app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png
 app__src__main__res__mipmap-xxxhdpi__ic_launcher_round.png	app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
+app__src__main__res__raw__timer_expire_pop.mp3	app/src/main/res/raw/timer_expire_pop.mp3
 app__src__main__res__values__strings.xml	app/src/main/res/values/strings.xml
 app__src__main__res__values__themes.xml	app/src/main/res/values/themes.xml
 app__src__main__res__xml__file_paths.xml	app/src/main/res/xml/file_paths.xml
@@ -196,6 +198,7 @@ app__src__test__java__com__rush__flashcards__NoteOutlineManagerTest.kt	app/src/t
 app__src__test__java__com__rush__flashcards__QuizletImporterTest.kt	app/src/test/java/com/rush/flashcards/QuizletImporterTest.kt
 app__src__test__java__com__rush__flashcards__RushSyncMetadataTest.kt	app/src/test/java/com/rush/flashcards/RushSyncMetadataTest.kt
 app__src__test__java__com__rush__flashcards__SessionNavigationControllerTest.kt	app/src/test/java/com/rush/flashcards/SessionNavigationControllerTest.kt
+app__src__test__java__com__rush__flashcards__StudyTimerConfigTest.kt	app/src/test/java/com/rush/flashcards/StudyTimerConfigTest.kt
 app__src__test__java__com__rush__flashcards__ThemeTest.kt	app/src/test/java/com/rush/flashcards/ThemeTest.kt
 app__src__test__java__com__rush__flashcards__UndoRedoManagerTest.kt	app/src/test/java/com/rush/flashcards/UndoRedoManagerTest.kt
 app__src__test__java__com__rush__flashcards__ui__components__MarkdownInlineVisualTransformationTest.kt	app/src/test/java/com/rush/flashcards/ui/components/MarkdownInlineVisualTransformationTest.kt

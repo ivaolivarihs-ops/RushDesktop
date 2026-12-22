@@ -61,7 +61,15 @@ import com.rush.flashcards.data.drive.DriveBackupStatus
 import com.rush.flashcards.data.drive.GoogleDriveLinkParser
 import java.text.DateFormat
 import java.util.Date
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Timer
+import com.rush.flashcards.domain.StudyTimerConfig
+import com.rush.flashcards.domain.StudyTimerKind
+import com.rush.flashcards.domain.StudyTimerPreferences
 import com.rush.flashcards.ui.components.RushDialog
+import com.rush.flashcards.ui.components.StudyTimerDurationDialog
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -70,6 +78,10 @@ fun SettingsScreen(
     onSetThemeMode: (String) -> Unit,
     textScale: Float = 1.0f,
     onSetTextScale: (Float) -> Unit = {},
+    timerPreferences: StudyTimerPreferences = StudyTimerPreferences(),
+    onToggleTimer: (StudyTimerKind, Boolean) -> Unit = { _, _ -> },
+    onSelectTimerDuration: (StudyTimerKind, Int) -> Unit = { _, _ -> },
+    onResetTimerDuration: (StudyTimerKind) -> Unit = {},
     driveStatus: DriveBackupStatus,
     onConnectDriveFolder: (String) -> Unit,
     onDisconnectDriveFolder: () -> Unit,
@@ -359,6 +371,158 @@ fun SettingsScreen(
                                 labelColor = MaterialTheme.colorScheme.onSurface
                             )
                         )
+                    }
+                }
+            }
+        }
+
+        var editingTimerKind by remember { mutableStateOf<StudyTimerKind?>(null) }
+        editingTimerKind?.let { kind ->
+            val pref = timerPreferences.forKind(kind)
+            StudyTimerDurationDialog(
+                kind = kind,
+                currentDurationSec = pref.durationSec,
+                onDismiss = { editingTimerKind = null },
+                onSave = { sec -> onSelectTimerDuration(kind, sec) },
+                onRestoreDefault = { onResetTimerDuration(kind) }
+            )
+        }
+
+        RushModernCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Timer,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Study Timers",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            "Independent countdown settings for Flashcards and Multiple Choice. Disabling keeps your saved duration.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                StudyTimerKind.entries.forEachIndexed { idx, kind ->
+                    if (idx > 0) HorizontalDivider()
+                    val pref = timerPreferences.forKind(kind)
+                    var menuExpanded by remember(kind) { mutableStateOf(false) }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = kind.displayName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (pref.enabled) {
+                                        "On • ${StudyTimerConfig.formatDurationLabel(pref.durationSec)} per item"
+                                    } else {
+                                        "Off • Saved: ${StudyTimerConfig.formatDurationLabel(pref.durationSec)}"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = pref.enabled,
+                                onCheckedChange = { enabled -> onToggleTimer(kind, enabled) }
+                            )
+                        }
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Box(modifier = Modifier.align(Alignment.CenterVertically)) {
+                                FilledTonalButton(
+                                    onClick = { menuExpanded = true },
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = "Duration: ${StudyTimerConfig.formatDurationLabel(pref.durationSec)}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = menuExpanded,
+                                    onDismissRequest = { menuExpanded = false }
+                                ) {
+                                    kind.presetsSec.forEach { sec ->
+                                        DropdownMenuItem(
+                                            text = { Text(StudyTimerConfig.formatDurationLabel(sec)) },
+                                            trailingIcon = if (sec == pref.durationSec) {
+                                                {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Check,
+                                                        contentDescription = "Selected",
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                            onClick = {
+                                                menuExpanded = false
+                                                onSelectTimerDuration(kind, sec)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = { editingTimerKind = kind },
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.align(Alignment.CenterVertically)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Edit,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text("Custom", style = MaterialTheme.typography.labelMedium)
+                            }
+                            TextButton(
+                                onClick = { onResetTimerDuration(kind) },
+                                enabled = pref.durationSec != kind.defaultDurationSec,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.align(Alignment.CenterVertically)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.RestartAlt,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    "Reset (${StudyTimerConfig.formatDurationLabel(kind.defaultDurationSec)})",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        }
                     }
                 }
             }

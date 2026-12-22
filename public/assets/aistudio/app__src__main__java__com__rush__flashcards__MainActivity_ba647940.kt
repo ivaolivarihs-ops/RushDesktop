@@ -691,11 +691,16 @@ fun RushAppShell(vm: RushViewModel) {
                     )
                 }
                 composable(RushRoutes.SETTINGS) {
+                    val timerPreferences by vm.timerPreferences.collectAsState()
                     SettingsScreen(
                         themeMode = themeMode,
                         onSetThemeMode = vm::setThemeMode,
                         textScale = textScale,
                         onSetTextScale = vm::setTextScale,
+                        timerPreferences = timerPreferences,
+                        onToggleTimer = vm::setTimerEnabled,
+                        onSelectTimerDuration = vm::setTimerDurationSec,
+                        onResetTimerDuration = vm::resetTimerDuration,
                         driveStatus = driveStatus,
                         onConnectDriveFolder = vm::connectGoogleDriveFolder,
                         onDisconnectDriveFolder = vm::disconnectGoogleDriveFolder,
@@ -873,8 +878,7 @@ fun RushAppShell(vm: RushViewModel) {
                 ) { entry ->
                     val deckId = entry.arguments?.getString("deckId") ?: return@composable
                     val cardFilter = parseStudyCardFilter(entry.arguments?.getString("cardType"))
-                    val timerEnabled by vm.timerEnabled.collectAsState()
-                    val timerDurationSec by vm.timerDurationSec.collectAsState()
+                    val timerPreferences by vm.timerPreferences.collectAsState()
                     var refreshTick by remember { mutableIntStateOf(0) }
                     val queueResult by produceState<Pair<List<CardEntity>, Long?>?>(
                         initialValue = null,
@@ -903,10 +907,10 @@ fun RushAppShell(vm: RushViewModel) {
                             imagesByCard = imagesByCard,
                             imageFileProvider = vm::getImageFile,
                             previewProvider = vm::previewIntervals,
-                            timerEnabled = timerEnabled,
-                            timerDurationSec = timerDurationSec,
+                            timerPreferences = timerPreferences,
                             onToggleTimer = vm::setTimerEnabled,
                             onSelectTimerDuration = vm::setTimerDurationSec,
+                            onResetTimerDuration = vm::resetTimerDuration,
                             onRecordReview = vm::recordReview,
                             onRecordOrReplaceReview = vm::recordOrReplaceReview,
                             onRecordCramPractice = { c -> vm.recordCramPractice(c.id) },
@@ -939,8 +943,7 @@ fun RushAppShell(vm: RushViewModel) {
                 ) { entry ->
                     val mainDeckId = entry.arguments?.getString("deckId") ?: return@composable
                     val cardFilter = parseStudyCardFilter(entry.arguments?.getString("cardType"))
-                    val timerEnabled by vm.timerEnabled.collectAsState()
-                    val timerDurationSec by vm.timerDurationSec.collectAsState()
+                    val timerPreferences by vm.timerPreferences.collectAsState()
                     var refreshTick by remember { mutableIntStateOf(0) }
                     val queueResult by produceState<Pair<List<CardEntity>, Long?>?>(
                         initialValue = null,
@@ -969,10 +972,10 @@ fun RushAppShell(vm: RushViewModel) {
                             imagesByCard = imagesByCard,
                             imageFileProvider = vm::getImageFile,
                             previewProvider = vm::previewIntervals,
-                            timerEnabled = timerEnabled,
-                            timerDurationSec = timerDurationSec,
+                            timerPreferences = timerPreferences,
                             onToggleTimer = vm::setTimerEnabled,
                             onSelectTimerDuration = vm::setTimerDurationSec,
+                            onResetTimerDuration = vm::resetTimerDuration,
                             onRecordReview = vm::recordReview,
                             onRecordOrReplaceReview = vm::recordOrReplaceReview,
                             onRecordCramPractice = { c -> vm.recordCramPractice(c.id) },
@@ -1016,8 +1019,7 @@ fun RushAppShell(vm: RushViewModel) {
                     val filterSet = CramSessionEngine.parseDifficultyFilterArg(filterStr)
 
                     val cramState by vm.activeMcqCramSession.collectAsState()
-                    val timerEnabled by vm.timerEnabled.collectAsState()
-                    val timerDurationSec by vm.timerDurationSec.collectAsState()
+                    val timerPreferences by vm.timerPreferences.collectAsState()
                     val expectedFilterKey = CramSessionEngine.canonicalDifficultyFilterKey(filterSet)
                     val expectedCardFilterKey = CramSessionEngine.canonicalCardFilterKey(cardFilter)
                     var consumedInitialReset by rememberSaveable(deckId, filterStr, expectedCardFilterKey, resetRequested) {
@@ -1042,10 +1044,10 @@ fun RushAppShell(vm: RushViewModel) {
                             imagesByCard = cramState.imagesByCard,
                             imageFileProvider = vm::getImageFile,
                             previewProvider = vm::previewIntervals,
-                            timerEnabled = timerEnabled,
-                            timerDurationSec = timerDurationSec,
+                            timerPreferences = timerPreferences,
                             onToggleTimer = vm::setTimerEnabled,
                             onSelectTimerDuration = vm::setTimerDurationSec,
+                            onResetTimerDuration = vm::resetTimerDuration,
                             onRecordReview = vm::recordReview,
                             onRecordCramPractice = { c -> vm.recordCramPractice(c.id) },
                             cramSessionState = cramState,
