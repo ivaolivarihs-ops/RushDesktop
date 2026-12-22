@@ -25,12 +25,31 @@ object GuideTargets {
     const val TOP_REDO = "top_redo"
     const val TOP_SEARCH = "top_search"
 
+    // Navigation Drawer destinations (MainActivity)
+    const val DRAWER_HOME = "drawer_home"
+    const val DRAWER_CATEGORIES = "drawer_categories"
+    const val DRAWER_HISTORY = "drawer_history"
+    const val DRAWER_IMPORT = "drawer_import"
+    const val DRAWER_CREATE = "drawer_create"
+    const val DRAWER_EXPORT = "drawer_export"
+    const val DRAWER_SETTINGS = "drawer_settings"
+
     val globalTargets: Set<String> = setOf(
         TOP_MENU,
         TOP_SYNC_STATUS,
         TOP_UNDO,
         TOP_REDO,
         TOP_SEARCH
+    )
+
+    val drawerTargets: Set<String> = setOf(
+        DRAWER_HOME,
+        DRAWER_CATEGORIES,
+        DRAWER_HISTORY,
+        DRAWER_IMPORT,
+        DRAWER_CREATE,
+        DRAWER_EXPORT,
+        DRAWER_SETTINGS
     )
 
     // Home screen
@@ -71,13 +90,25 @@ object GuideTargets {
 
     // Settings screen
     const val SETTINGS_DRIVE_CARD = "settings_drive_card"
+
+    fun drawerTargetFor(route: String?): String? = when {
+        route == null -> null
+        GuideCatalog.matchesRouteTemplate(route, RushRoutes.HOME) -> DRAWER_HOME
+        GuideCatalog.matchesRouteTemplate(route, RushRoutes.CATEGORIES) -> DRAWER_CATEGORIES
+        GuideCatalog.matchesRouteTemplate(route, RushRoutes.HISTORY) -> DRAWER_HISTORY
+        GuideCatalog.matchesRouteTemplate(route, RushRoutes.IMPORT) -> DRAWER_IMPORT
+        GuideCatalog.matchesRouteTemplate(route, RushRoutes.CREATE) -> DRAWER_CREATE
+        GuideCatalog.matchesRouteTemplate(route, RushRoutes.EXPORT) -> DRAWER_EXPORT
+        GuideCatalog.matchesRouteTemplate(route, RushRoutes.SETTINGS) -> DRAWER_SETTINGS
+        else -> null
+    }
 }
 
 /**
- * Defines a single step inside an interactive walkthrough.
+ * Defines a single step inside an interactive feature walkthrough.
  *
  * @param matchRoutes Route templates where this step's target is valid (defaults to `setOf(route)`).
- * @param autoAdvanceOnRoutes Exact base route templates that auto-advance this step when the user navigates there.
+ * @param autoAdvanceOnRoutes Exact route templates that auto-advance this step when the user navigates there.
  */
 data class GuideStep(
     val id: String,
@@ -92,21 +123,22 @@ data class GuideStep(
 )
 
 /**
- * Complete definition of one interactive feature guide.
+ * Complete definition of one major-feature interactive guide.
  */
 data class GuideDefinition(
     val id: String,
     val title: String,
     val summary: String,
     val learns: String,
+    val intro: String,
     val category: GuideCategory,
     val startRoute: String,
     val steps: List<GuideStep>
 )
 
 /**
- * Pure catalog, route-matching, and completion-persistence helpers for all 11 interactive RUSH guides.
- * Stores completed guide IDs in `app_settings` using a compact CSV key (no DB migration needed).
+ * Pure catalog, route-matching, label, and completion-persistence helpers for the 9 major RUSH guides.
+ * Preserves existing guide IDs where matched so earned completion checkmarks remain intact without DB migration.
  */
 object GuideCatalog {
     const val COMPLETED_GUIDES_SETTING_KEY = "completed_guides_csv"
@@ -126,240 +158,164 @@ object GuideCatalog {
         GuideDefinition(
             id = "home_deck_org",
             title = "Home & Deck Organization",
-            summary = "Navigate decks, counters, favorites, and multi-select.",
-            learns = "Long-press selection, bulk Move/Delete, drag reorder, and card counters.",
+            summary = "Navigate decks, counters, selection, reordering, and search.",
+            learns = "Deck counters, zero-shift selection, drag reorder, Move Mode, and Search.",
+            intro = "Learn how to browse, select, move, and find your decks on Home.",
             category = GuideCategory.GETTING_STARTED,
             startRoute = RushRoutes.HOME,
             steps = listOf(
                 GuideStep(
-                    id = "home_menu",
-                    title = "Navigation Menu",
-                    instruction = "Tap Menu to open Home, Decks, Categories, Favorites, Recent Activity, Stats, Import, Create, Export, Trash, or Settings.",
-                    route = RushRoutes.HOME,
-                    targetId = GuideTargets.TOP_MENU
-                ),
-                GuideStep(
                     id = "home_grid",
-                    title = "Deck Cards & Selection",
-                    instruction = "Cards show New / Learning / Review counts. Long-press any deck to select it without resizing, or hold and drag to reorder.",
+                    title = "Deck Cards & Counters",
+                    instruction = "Each deck shows New, Learning, and Review counts. Long-press a deck to select it without resizing, or hold and drag to reorder.",
                     route = RushRoutes.HOME,
                     targetId = GuideTargets.HOME_DECKS_GRID,
-                    fallbackHint = "Create or import a deck first to see it here, then tap Next."
+                    fallbackHint = "Create or import a deck first to see deck cards here, then tap Next."
                 ),
                 GuideStep(
-                    id = "home_actions",
-                    title = "Quick Actions",
-                    instruction = "Use Import, Create, or Export on Home to add or back up decks. Tap Create now to jump straight in, or tap Next.",
+                    id = "home_move",
+                    title = "Selection & Move Mode",
+                    instruction = "When decks are selected, use the floating top bar to Move or Delete multiple decks at once without shifting the grid.",
                     route = RushRoutes.HOME,
-                    targetId = GuideTargets.HOME_CREATE_BTN,
-                    allowInteraction = true,
-                    autoAdvanceOnRoutes = setOf(RushRoutes.CREATE)
+                    targetId = GuideTargets.HOME_DECKS_GRID,
+                    fallbackHint = "Long-press any deck whenever you want to multi-select or move it."
                 ),
                 GuideStep(
                     id = "home_search",
                     title = "Global Search",
-                    instruction = "Tap Search anytime to find decks, subdecks, or flashcards instantly.",
+                    instruction = "Tap Search anytime to locate decks, subdecks, or specific flashcards instantly.",
                     route = RushRoutes.HOME,
                     targetId = GuideTargets.TOP_SEARCH
-                )
-            )
-        ),
-        GuideDefinition(
-            id = "create_decks_cards",
-            title = "Creating Decks, Subdecks & Cards",
-            summary = "Create folders, decks, Cloze blanks, and Multiple Choice.",
-            learns = "Main vs Subdecks, 3-tier categories, highlight-to-cloze, and Swap.",
-            category = GuideCategory.GETTING_STARTED,
-            startRoute = RushRoutes.HOME,
-            steps = listOf(
-                GuideStep(
-                    id = "create_open",
-                    title = "Open Create",
-                    instruction = "Tap Create to add a new Main Deck, Subdeck, or Standard deck.",
-                    route = RushRoutes.HOME,
-                    targetId = GuideTargets.HOME_CREATE_BTN,
-                    allowInteraction = true,
-                    autoAdvanceOnRoutes = setOf(RushRoutes.CREATE)
                 ),
                 GuideStep(
-                    id = "create_types",
-                    title = "Deck Type & Categories",
-                    instruction = "Choose Main Deck (folder), Subdeck, or Standard deck, then optionally assign a Program, Course, and Topic.",
-                    route = RushRoutes.CREATE,
-                    targetId = GuideTargets.CREATE_MAIN_SECTION
-                ),
-                GuideStep(
-                    id = "create_cloze",
-                    title = "Adding Cards Inside a Deck",
-                    instruction = "After creating or opening a deck, add Basic, Cloze, or Multiple Choice cards. Highlight text and tap Cloze for {{c1::blanks}}, use **bold**/*italic*/__underline__, or Swap Front & Back.",
-                    route = RushRoutes.DECK_DETAIL,
-                    targetId = null,
-                    fallbackHint = "Card editing lives inside each Deck Detail screen, not on Create."
-                )
-            )
-        ),
-        GuideDefinition(
-            id = "categories_move",
-            title = "3-Tier Categories & Move Mode",
-            summary = "Organize Program → Course → Topic and move items safely.",
-            learns = "Filtering category tiers, adding categories, and Move Mode.",
-            category = GuideCategory.GETTING_STARTED,
-            startRoute = RushRoutes.CATEGORIES,
-            steps = listOf(
-                GuideStep(
-                    id = "cat_overview",
-                    title = "Category Search & Tiers",
-                    instruction = "Filter by All, Programs, Courses, or Topics here, and tap + to build your subject hierarchy for Statistics.",
-                    route = RushRoutes.CATEGORIES,
-                    targetId = GuideTargets.CATEGORIES_SECTION,
-                    fallbackHint = "Return to All Major Categories to search and filter category tiers."
-                ),
-                GuideStep(
-                    id = "cat_move",
-                    title = "Interactive Move Mode",
-                    instruction = "Long-press decks on Home (or open a deck's ⋮ menu) and choose Move to drop them into any Main Deck.",
-                    route = RushRoutes.HOME,
-                    targetId = GuideTargets.HOME_DECKS_GRID,
-                    fallbackHint = "Once you have decks, long-press one and tap Move."
-                ),
-                GuideStep(
-                    id = "cat_undo",
-                    title = "Instant Undo / Redo",
-                    instruction = "Moved or edited the wrong item? Tap Undo or Redo in the top bar to revert safely.",
+                    id = "home_undo_redo",
+                    title = "Undo & Redo Deck Changes",
+                    instruction = "Made an accidental move, edit, or delete? Use Undo and Redo in the top bar to revert safely.",
                     route = RushRoutes.HOME,
                     targetId = GuideTargets.TOP_UNDO
                 )
             )
         ),
         GuideDefinition(
+            id = "create_decks_cards",
+            title = "Creating Decks & Cards",
+            summary = "Build folders, subdecks, Basic, Cloze, and MCQ cards.",
+            learns = "Main vs Subdecks, category assignment, highlight-to-cloze, and Swap.",
+            intro = "Learn how to create structured decks and rich flashcards.",
+            category = GuideCategory.GETTING_STARTED,
+            startRoute = RushRoutes.CREATE,
+            steps = listOf(
+                GuideStep(
+                    id = "create_types",
+                    title = "Choose Deck Type & Categories",
+                    instruction = "Pick Main Deck (folder), Subdeck, or Standard deck. Optionally assign a Program, Course, and Topic before creating.",
+                    route = RushRoutes.CREATE,
+                    targetId = GuideTargets.CREATE_MAIN_SECTION
+                ),
+                GuideStep(
+                    id = "create_cloze",
+                    title = "Adding Cards Inside a Deck",
+                    instruction = "Open any deck to add Basic, Cloze, or Multiple Choice cards. Highlight text and tap Cloze for {{c1::blanks}}, use **bold**/*italic*/__underline__, or Swap Front & Back.",
+                    route = RushRoutes.CREATE,
+                    targetId = null
+                )
+            )
+        ),
+        GuideDefinition(
+            id = "categories_move",
+            title = "Categories",
+            summary = "Organize decks with Program → Course → Topic tiers.",
+            learns = "Searching, tier filters, and creating subject hierarchies for Statistics.",
+            intro = "Keep subjects structured so progress tracking stays accurate.",
+            category = GuideCategory.GETTING_STARTED,
+            startRoute = RushRoutes.CATEGORIES,
+            steps = listOf(
+                GuideStep(
+                    id = "cat_overview",
+                    title = "Search & Filter Tiers",
+                    instruction = "Filter by All, Programs, Courses, or Topics here to browse your subject hierarchy.",
+                    route = RushRoutes.CATEGORIES,
+                    targetId = GuideTargets.CATEGORIES_SECTION,
+                    fallbackHint = "Return to All Major Categories to search and filter tiers."
+                ),
+                GuideStep(
+                    id = "cat_add",
+                    title = "Build Your Hierarchy",
+                    instruction = "Tap the + button to add Programs, Courses, and Topics. Assign them when creating or editing decks so Statistics tracks each subject cleanly.",
+                    route = RushRoutes.CATEGORIES,
+                    targetId = null
+                )
+            )
+        ),
+        GuideDefinition(
             id = "study_modes",
-            title = "Recall & Cram Study Modes",
-            summary = "Pick Flashcards or MCQ and study with Recall or Cram.",
-            learns = "Format selector, FSRS Recall vs Cram scoring, and Undo navigation.",
+            title = "Studying: Flashcards, MCQ, Recall & Cram",
+            summary = "Run Recall (FSRS) or Cram with built-in card timers.",
+            learns = "Format selector, FSRS ratings, Cram scoring, single-button timer, and card Undo.",
+            intro = "Master the complete RUSH study flow from deck setup to card review.",
             category = GuideCategory.STUDYING,
             startRoute = RushRoutes.HOME,
             steps = listOf(
                 GuideStep(
                     id = "study_open_deck",
                     title = "Open a Deck",
-                    instruction = "Tap a deck on Home to open its study options and card list.",
+                    instruction = "Tap any deck card on Home to open its study options and card list.",
                     route = RushRoutes.HOME,
                     targetId = GuideTargets.HOME_DECKS_GRID,
                     allowInteraction = true,
                     autoAdvanceOnRoutes = setOf(RushRoutes.DECK_DETAIL),
-                    fallbackHint = "Create a deck with cards first, or tap Next to review the controls."
+                    fallbackHint = "Create a deck with cards first, or tap Next to review the study options."
                 ),
                 GuideStep(
                     id = "study_format",
-                    title = "Choose Format",
-                    instruction = "Pick Flashcards (Basic/Cloze) or Multiple Choice first — card counts update separately.",
+                    title = "Choose Flashcards or MCQ",
+                    instruction = "Select Flashcards (Basic/Cloze) or Multiple Choice first — due counts update separately for each format.",
                     route = RushRoutes.DECK_DETAIL,
                     targetId = GuideTargets.DECK_FORMAT_SELECTOR,
-                    fallbackHint = "Open a deck with cards to see the Flashcards and Multiple Choice selector."
+                    fallbackHint = "Open a deck with cards to choose Flashcards or Multiple Choice."
                 ),
                 GuideStep(
                     id = "study_mode",
-                    title = "Launch Recall or Cram",
-                    instruction = "Recall schedules reviews with FSRS. Cram lets you practice by difficulty and tracks Right, Wrong, and Skipped.",
+                    title = "Start Recall or Cram",
+                    instruction = "Recall schedules future reviews with FSRS. Cram lets you practice freely by difficulty and scores Right, Wrong, and Skipped.",
                     route = RushRoutes.DECK_DETAIL,
                     targetId = GuideTargets.DECK_STUDY_MODE,
                     fallbackHint = "Pick Recall for spaced repetition or Cram for rapid practice."
                 ),
                 GuideStep(
-                    id = "study_prev_next",
-                    title = "Revisit Previous Cards",
-                    instruction = "While studying, tap the top-bar Undo arrow to step back to earlier cards without losing progress.",
-                    route = RushRoutes.REVIEWER,
-                    matchRoutes = REVIEWER_ROUTES,
-                    targetId = GuideTargets.TOP_UNDO,
-                    fallbackHint = "Start a Recall or Cram session to use the top-bar Undo arrow to step back."
-                )
-            )
-        ),
-        GuideDefinition(
-            id = "timer_controls",
-            title = "Study Timer Controls",
-            summary = "Toggle and edit timers directly on the study screen.",
-            learns = "Tap on/off, long-press duration menu, independent modes, and pop alert.",
-            category = GuideCategory.STUDYING,
-            startRoute = RushRoutes.HOME,
-            steps = listOf(
-                GuideStep(
-                    id = "timer_tap",
-                    title = "Tap to Enable or Disable",
-                    instruction = "Inside Recall or Cram, tap the timer button right on the card screen to turn it on or off without erasing your saved duration.",
-                    route = RushRoutes.REVIEWER,
-                    matchRoutes = REVIEWER_ROUTES,
-                    targetId = GuideTargets.REVIEWER_TIMER_BTN,
-                    fallbackHint = "Open any deck and start Recall or Cram to edit the timer right on the card screen."
-                ),
-                GuideStep(
-                    id = "timer_longpress",
-                    title = "Long-Press for Duration",
-                    instruction = "Long-press that same timer button to pick a preset, enter a custom time (1–600s), or restore the default.",
-                    route = RushRoutes.REVIEWER,
-                    matchRoutes = REVIEWER_ROUTES,
-                    targetId = GuideTargets.REVIEWER_TIMER_BTN,
-                    fallbackHint = "When time reaches 0, the red edge border and pop sound trigger together."
-                ),
-                GuideStep(
-                    id = "timer_independent",
-                    title = "Independent Mode Timers",
-                    instruction = "Flashcards (default 15s) and Multiple Choice (default 40s) save separate durations right from the reviewer — no Settings trip needed.",
-                    route = RushRoutes.REVIEWER,
-                    matchRoutes = REVIEWER_ROUTES,
-                    targetId = null
-                )
-            )
-        ),
-        GuideDefinition(
-            id = "fsrs_controls",
-            title = "FSRS Scheduling & Review Controls",
-            summary = "Understand ratings, intervals, and safe Undo/Redo.",
-            learns = "Again/Hard/Good/Easy scheduling, reversing a rating, and edit history.",
-            category = GuideCategory.STUDYING,
-            startRoute = RushRoutes.HOME,
-            steps = listOf(
-                GuideStep(
-                    id = "fsrs_ratings",
-                    title = "Reveal & Rate Honestly",
-                    instruction = "In Recall, tap Show Answer, then rate Again, Hard, Good, or Easy. FSRS schedules your next review from memory stability.",
+                    id = "study_ratings",
+                    title = "Reveal & Rate Cards",
+                    instruction = "In Recall, tap Show Answer, then rate Again, Hard, Good, or Easy. FSRS calculates your next review interval automatically.",
                     route = RushRoutes.REVIEWER,
                     matchRoutes = RECALL_REVIEWER_ROUTES,
                     targetId = GuideTargets.REVIEWER_CONTROLS,
                     allowInteraction = true,
-                    fallbackHint = "Open a deck in Recall mode to reveal an answer and rate it with FSRS."
+                    fallbackHint = "Start a Recall session to reveal an answer and rate it with FSRS."
                 ),
                 GuideStep(
-                    id = "fsrs_reverse",
-                    title = "Undo a Card Rating",
-                    instruction = "Picked the wrong rating? While studying, tap the Undo arrow in the top bar to step back and re-rate that card.",
+                    id = "study_timer",
+                    title = "Card Timer & Previous Card",
+                    instruction = "Tap the timer button to toggle on/off, or long-press it to set independent Flashcard (15s) and MCQ (40s) durations. Tap the top-bar Undo arrow to revisit your previous card.",
                     route = RushRoutes.REVIEWER,
                     matchRoutes = REVIEWER_ROUTES,
-                    targetId = GuideTargets.TOP_UNDO,
-                    fallbackHint = "Inside any study session, the top-bar Undo arrow lets you revisit your previous card."
-                ),
-                GuideStep(
-                    id = "fsrs_redo",
-                    title = "Global Undo & Redo",
-                    instruction = "Outside the reviewer, Undo and Redo cover deck/card edits, favorites, moves, deletes, and category updates.",
-                    route = RushRoutes.HOME,
-                    targetId = GuideTargets.TOP_REDO
+                    targetId = GuideTargets.REVIEWER_TIMER_BTN,
+                    fallbackHint = "Inside Recall or Cram, tap the timer to toggle or long-press to adjust duration."
                 )
             )
         ),
         GuideDefinition(
             id = "weekly_diagnostic",
             title = "Smart Weekly Diagnostic",
-            summary = "Spot weak categories automatically each week.",
-            learns = "45/30/25 question mix, 60s timer, weakness labels, and recommendations.",
+            summary = "Measure weekly readiness and spot weak categories.",
+            learns = "45/30/25 question mix, isolated 60s timer, and Results weakness tags.",
+            intro = "See how RUSH identifies your weakest topics without affecting FSRS.",
             category = GuideCategory.ASSESSMENT_INSIGHTS,
             startRoute = RushRoutes.HOME,
             steps = listOf(
                 GuideStep(
                     id = "diag_card",
-                    title = "Weekly Diagnostic Card",
-                    instruction = "When due, this card highlights with a red alert edge. Tap it to open your diagnostic or latest results.",
+                    title = "Open the Weekly Diagnostic",
+                    instruction = "When due, this card highlights with a red edge. Tap it to start your diagnostic or view your latest results.",
                     route = RushRoutes.HOME,
                     targetId = GuideTargets.HOME_DIAGNOSTIC_CARD,
                     allowInteraction = true,
@@ -370,17 +326,17 @@ object GuideCatalog {
                 ),
                 GuideStep(
                     id = "diag_mix",
-                    title = "Smart Question Mix",
-                    instruction = "Picks up to 20 Multiple Choice cards: 45% Difficult, 30% Moderate, and 25% Never Taken — without altering FSRS schedules.",
+                    title = "Adaptive Question Mix",
+                    instruction = "Selects up to 20 Multiple Choice cards: 45% Difficult, 30% Moderate, and 25% Never Taken — without changing normal FSRS schedules.",
                     route = RushRoutes.DIAGNOSTIC_INTRO,
                     matchRoutes = setOf(RushRoutes.DIAGNOSTIC_INTRO, RushRoutes.DIAGNOSTIC_RESULTS),
                     targetId = GuideTargets.DIAGNOSTIC_INTRO_CARD,
-                    fallbackHint = "If you already completed this week's diagnostic, results appear here until the next cycle."
+                    fallbackHint = "Completed diagnostics display your latest results here until next week."
                 ),
                 GuideStep(
                     id = "diag_results",
-                    title = "60s Timer & Weaknesses",
-                    instruction = "Each question uses an isolated 60s timer. After finishing, Results highlight weak categories and let you tag uncategorized cards.",
+                    title = "60s Timer & Weak Categories",
+                    instruction = "Each question uses an isolated 60-second timer. After finishing, Results highlight weak categories and let you tag uncategorized cards.",
                     route = RushRoutes.DIAGNOSTIC_INTRO,
                     matchRoutes = setOf(RushRoutes.DIAGNOSTIC_INTRO, RushRoutes.DIAGNOSTIC_RESULTS),
                     targetId = null
@@ -389,32 +345,24 @@ object GuideCatalog {
         ),
         GuideDefinition(
             id = "stats_progress",
-            title = "Statistics & Categorical Progress",
-            summary = "Read heatmaps, Programs/Courses tabs, and deck health.",
-            learns = "Activity heatmap, Program → Course → Deck drill-down, and sorting.",
+            title = "Statistics & Learning Progress",
+            summary = "Track study activity, Programs, Courses, and deck health.",
+            learns = "Programs vs Courses tabs, drill-down without double-counting, and sorting.",
+            intro = "Learn how to open Statistics and read your categorical progress.",
             category = GuideCategory.ASSESSMENT_INSIGHTS,
-            startRoute = RushRoutes.HOME,
+            startRoute = RushRoutes.HISTORY,
             steps = listOf(
-                GuideStep(
-                    id = "stats_heatmap",
-                    title = "Open Full Statistics",
-                    instruction = "Tap the Study Activity title here on Home anytime to jump straight into Statistics.",
-                    route = RushRoutes.HOME,
-                    targetId = GuideTargets.HOME_HEATMAP,
-                    allowInteraction = true,
-                    autoAdvanceOnRoutes = setOf(RushRoutes.HISTORY)
-                ),
                 GuideStep(
                     id = "stats_tabs",
                     title = "Programs & Courses Tabs",
-                    instruction = "Switch between Programs and Courses. Tap a tile to drill down to its Courses and direct Decks without double-counting.",
+                    instruction = "Switch between Programs and Courses. Tap any tile to drill down to its Courses and direct Decks without double-counting.",
                     route = RushRoutes.HISTORY,
                     targetId = GuideTargets.STATS_CATEGORY_TABS
                 ),
                 GuideStep(
                     id = "stats_cards",
-                    title = "Categorical Progress & Sorting",
-                    instruction = "Use the sort arrow beside Categorical Learning Progress to jump to your lowest- or highest-progress areas first.",
+                    title = "Sort Progress & Shortcut",
+                    instruction = "Use the sort arrow beside Categorical Learning Progress to surface your lowest- or highest-progress areas first. Tip: you can also tap the Study Activity title on Home anytime.",
                     route = RushRoutes.HISTORY,
                     targetId = GuideTargets.STATS_CATEGORICAL_SECTION
                 )
@@ -422,16 +370,17 @@ object GuideCatalog {
         ),
         GuideDefinition(
             id = "deck_notes",
-            title = "Deck Notes & Document Viewer",
-            summary = "Attach study notes, DOCX files, and view PDFs inline.",
-            learns = "Book icon access, read-only vs Edit mode, rich blocks, and PDF viewer.",
+            title = "Deck Notes & Documents",
+            summary = "Attach study notes, DOCX files, and inline PDFs to decks.",
+            learns = "Book icon access, Add Note / Upload File, and read-only protection.",
+            intro = "Keep offline study notes and handouts organized inside each deck.",
             category = GuideCategory.NOTES_MEDIA,
             startRoute = RushRoutes.HOME,
             steps = listOf(
                 GuideStep(
                     id = "notes_pick_deck",
                     title = "Open Any Deck",
-                    instruction = "Tap a deck on Home first to access the offline notes attached to it.",
+                    instruction = "Tap a deck on Home to access its attached offline notes and files.",
                     route = RushRoutes.HOME,
                     targetId = GuideTargets.HOME_DECKS_GRID,
                     allowInteraction = true,
@@ -441,7 +390,7 @@ object GuideCatalog {
                 GuideStep(
                     id = "notes_entry",
                     title = "Open Deck Notes",
-                    instruction = "Tap the Book icon below the ⋮ menu to view or create offline notes for this deck.",
+                    instruction = "Tap the Book icon below the ⋮ menu to open offline notes for this deck.",
                     route = RushRoutes.DECK_DETAIL,
                     targetId = GuideTargets.DECK_NOTES_BTN,
                     allowInteraction = true,
@@ -459,39 +408,40 @@ object GuideCatalog {
                 GuideStep(
                     id = "notes_edit",
                     title = "Read-Only Protection",
-                    instruction = "Notes open read-only so you never edit by accident. Inside a note, tap ⋮ → Edit to start writing.",
+                    instruction = "Notes open read-only so you never edit by accident. Inside a note, tap ⋮ → Edit when you are ready to write.",
                     route = RushRoutes.DECK_NOTES,
                     targetId = GuideTargets.NOTES_MORE_MENU,
-                    fallbackHint = "Open any note from the list to see its top-right ⋮ → Edit menu."
+                    fallbackHint = "Open any note from the list to find its top-right ⋮ → Edit menu."
                 )
             )
         ),
         GuideDefinition(
             id = "import_export",
-            title = "Import & Export (.rush, .apkg, Quizlet)",
-            summary = "Move decks in or out with full media and progress intact.",
-            learns = "Quizlet links/folders, bulk paste, .apkg categories, and native .rush.",
+            title = "Import & Export",
+            summary = "Move decks via Quizlet, .rush, .apkg, or text paste.",
+            learns = "Import sources, category/duplicate prompts, and full .rush archives.",
+            intro = "Bring decks into RUSH or export complete backups with media and progress.",
             category = GuideCategory.DATA_SYNC,
             startRoute = RushRoutes.IMPORT,
             steps = listOf(
                 GuideStep(
                     id = "imp_sources",
                     title = "Choose an Import Source",
-                    instruction = "Pick Quizlet (single, folder, or bulk links), File (.rush, .apkg, .apkj), or Text paste.",
+                    instruction = "Select Quizlet (single link, folder, or bulk), File (.rush, .apkg, .apkj), or Text paste.",
                     route = RushRoutes.IMPORT,
                     targetId = GuideTargets.IMPORT_SOURCE_TABS
                 ),
                 GuideStep(
                     id = "imp_apkg",
-                    title = "Category & Duplicate Handling",
-                    instruction = "When an .apkg includes categories, RUSH asks whether to include or skip them, and flags duplicate notes safely.",
+                    title = "Categories & Duplicate Safety",
+                    instruction = "When importing an .apkg with categories, RUSH asks whether to include or skip them, and flags duplicate notes safely.",
                     route = RushRoutes.IMPORT,
                     targetId = null
                 ),
                 GuideStep(
                     id = "exp_rush",
-                    title = "Export Native .rush Archives",
-                    instruction = "Choose .rush to keep cards, images, categories, notes, attachments, and optional FSRS/Cram progress in one file.",
+                    title = "Export Archives",
+                    instruction = "Choose .rush to keep decks, images, categories, notes, attachments, and optional FSRS/Cram progress in a single file.",
                     route = RushRoutes.EXPORT,
                     targetId = GuideTargets.EXPORT_SECTION
                 )
@@ -499,16 +449,17 @@ object GuideCatalog {
         ),
         GuideDefinition(
             id = "drive_sync",
-            title = "Google Drive Sync & Backups",
-            summary = "Understand rolling sync vs manual backup snapshots.",
-            learns = "RUSH/Sync vs RUSH/Backups folders, status icon, and safe restoring.",
+            title = "Google Drive Sync & Backup",
+            summary = "Set up rolling sync and manual backup snapshots safely.",
+            learns = "RUSH/Sync vs RUSH/Backups folders, cloud status icon, and restore modes.",
+            intro = "Connect your Google Drive folder and understand sync versus backups.",
             category = GuideCategory.DATA_SYNC,
             startRoute = RushRoutes.SETTINGS,
             steps = listOf(
                 GuideStep(
                     id = "drive_connect",
                     title = "Connect Google Drive",
-                    instruction = "Paste your folder link here. RUSH separates rolling auto-sync (RUSH/Sync) from manual backups (RUSH/Backups).",
+                    instruction = "Paste your Drive folder link here. RUSH separates rolling auto-sync (RUSH/Sync) from manual backups (RUSH/Backups).",
                     route = RushRoutes.SETTINGS,
                     targetId = GuideTargets.SETTINGS_DRIVE_CARD,
                     fallbackHint = "Scroll to Google Drive Backup & Sync in Settings to connect your folder."
@@ -516,13 +467,14 @@ object GuideCatalog {
                 GuideStep(
                     id = "drive_status",
                     title = "Top-Bar Sync Indicator",
-                    instruction = "Tap the cloud icon anytime to inspect sync state, pull remote updates, or confirm your latest upload.",
-                    route = RushRoutes.HOME,
+                    instruction = "Tap the cloud icon in the top bar anytime to inspect sync state, pull remote changes, or confirm uploads.",
+                    route = RushRoutes.SETTINGS,
+                    matchRoutes = setOf(RushRoutes.SETTINGS, RushRoutes.HOME),
                     targetId = GuideTargets.TOP_SYNC_STATUS
                 ),
                 GuideStep(
                     id = "drive_restore",
-                    title = "Restore or Mass Import",
+                    title = "Safe Restore & Mass Import",
                     instruction = "Manual backups never overwrite auto-sync. Choose Merge or Restore & Replace when recovering a snapshot.",
                     route = RushRoutes.SETTINGS,
                     targetId = GuideTargets.SETTINGS_DRIVE_CARD
@@ -539,6 +491,29 @@ object GuideCatalog {
 
     fun findById(guideId: String): GuideDefinition? =
         guides.firstOrNull { it.id == guideId }
+
+    fun displayNameForRoute(route: String?): String = when {
+        route == null -> "App"
+        matchesRouteTemplate(route, RushRoutes.HOME) -> "Home"
+        matchesRouteTemplate(route, RushRoutes.ALL_DECKS) -> "Decks"
+        matchesRouteTemplate(route, RushRoutes.CATEGORIES) -> "Categories"
+        matchesRouteTemplate(route, RushRoutes.FAVORITES) -> "Favorites"
+        matchesRouteTemplate(route, RushRoutes.RECENTLY_STUDIED) -> "Recent Activity"
+        matchesRouteTemplate(route, RushRoutes.HISTORY) -> "Stats"
+        matchesRouteTemplate(route, RushRoutes.IMPORT) -> "Import"
+        matchesRouteTemplate(route, RushRoutes.CREATE) -> "Create"
+        matchesRouteTemplate(route, RushRoutes.EXPORT) -> "Export"
+        matchesRouteTemplate(route, RushRoutes.TRASH) -> "Trash"
+        matchesRouteTemplate(route, RushRoutes.SETTINGS) -> "Settings"
+        matchesRouteTemplate(route, RushRoutes.SEARCH) -> "Search"
+        matchesRouteTemplate(route, RushRoutes.DECK_DETAIL) -> "Deck"
+        matchesRouteTemplate(route, RushRoutes.DECK_NOTES) -> "Deck Notes"
+        matchesRouteTemplate(route, RushRoutes.DIAGNOSTIC_INTRO) -> "Diagnostic"
+        matchesRouteTemplate(route, RushRoutes.DIAGNOSTIC_SESSION) -> "Diagnostic"
+        matchesRouteTemplate(route, RushRoutes.DIAGNOSTIC_RESULTS) -> "Diagnostic Results"
+        REVIEWER_ROUTES.any { matchesRouteTemplate(route, it) } -> "Reviewer"
+        else -> "RUSH"
+    }
 
     /**
      * Exact segment-by-segment route template comparison (ignoring query parameters) so

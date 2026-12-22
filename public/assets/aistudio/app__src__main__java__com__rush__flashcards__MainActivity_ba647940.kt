@@ -142,18 +142,8 @@ fun RushAppShell(vm: RushViewModel) {
     val canRedo by vm.canRedo.collectAsState()
     val driveStatus by vm.driveBackupStatus.collectAsState()
     val homeDiagnosticState by vm.homeDiagnosticState.collectAsState()
-    val guideController = remember(navController) {
+    val guideController = remember {
         GuideController(
-            onNavigateToRoute = { targetRoute ->
-                if (navController.currentDestination?.route != targetRoute) {
-                    navController.navigate(targetRoute) {
-                        launchSingleTop = true
-                    }
-                }
-            },
-            onReturnToOrigin = { origin ->
-                navController.popBackStack(origin, inclusive = false)
-            },
             onGuideCompleted = { completedId ->
                 vm.markGuideCompleted(completedId)
             }
@@ -276,6 +266,16 @@ fun RushAppShell(vm: RushViewModel) {
 
     val themeTokens = LocalRushThemeTokens.current
 
+    val isDrawerTargetOpen = drawerState.targetValue == DrawerValue.Open
+    val isDrawerSettledOpen = drawerState.currentValue == DrawerValue.Open && !drawerState.isAnimationRunning
+
+    LaunchedEffect(isDrawerTargetOpen, isDrawerSettledOpen) {
+        guideController.onDrawerStateChanged(
+            targetOpen = isDrawerTargetOpen,
+            settledOpen = isDrawerSettledOpen
+        )
+    }
+
     LaunchedEffect(currentRoute) {
         guideController.onRouteChanged(currentRoute)
     }
@@ -312,6 +312,7 @@ fun RushAppShell(vm: RushViewModel) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 Spacer(Modifier.height(8.dp))
                 drawerItems.forEach { (route, label, icon) ->
+                    val drawerGuideTarget = GuideTargets.drawerTargetFor(route)
                     NavigationDrawerItem(
                         icon = { Icon(icon, contentDescription = null) },
                         label = { Text(label) },
@@ -330,7 +331,15 @@ fun RushAppShell(vm: RushViewModel) {
                             scope.launch { drawerState.close() }
                             navController.navigate(route) { launchSingleTop = true }
                         },
-                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                        modifier = Modifier
+                            .padding(NavigationDrawerItemDefaults.ItemPadding)
+                            .then(
+                                if (drawerGuideTarget != null) {
+                                    Modifier.guideTarget(drawerGuideTarget)
+                                } else {
+                                    Modifier
+                                }
+                            )
                     )
                 }
             }

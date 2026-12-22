@@ -1165,12 +1165,12 @@ private fun InteractiveGuideRow(
                     }
                 }
                 Text(
-                    text = guide.summary,
+                    text = guide.intro,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "Learn: ${guide.learns} (${guide.steps.size} steps)",
+                    text = "${guide.steps.size} steps • ${guide.learns}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
                 )

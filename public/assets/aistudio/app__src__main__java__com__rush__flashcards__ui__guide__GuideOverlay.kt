@@ -1,13 +1,18 @@
 package com.rush.flashcards.ui.guide
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -44,16 +49,23 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.rush.flashcards.ui.theme.LocalRushThemeTokens
+import kotlin.math.PI
+import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sin
+
+private val NaturalPointerEasing = CubicBezierEasing(0.4f, 0.0f, 0.2f, 1.0f)
 
 /**
- * Lightweight root-level walkthrough overlay drawn above Scaffold/NavHost ONLY when a guide is active.
- * Uses 4 flat scrim rectangles (no offscreen saveLayer), respects edge-to-edge safeDrawing insets,
- * consumes drags on non-interactive bands, and keeps the instruction card scrollable at large text scales.
+ * Lightweight root-level walkthrough overlay drawn above ModalNavigationDrawer/Scaffold/NavHost
+ * ONLY when a guide is active. Uses 4 flat scrim rectangles (no offscreen saveLayer), respects
+ * edge-to-edge safeDrawing insets, consumes drags outside interactive cutouts, and glides the
+ * pointer smoothly along a gentle curve across steps and screens.
  */
 @Composable
 fun GuideOverlay(
@@ -61,7 +73,7 @@ fun GuideOverlay(
     modifier: Modifier = Modifier
 ) {
     val guide = controller.activeGuide ?: return
-    val step = controller.currentStep
+    val prompt = controller.currentPrompt()
     val isComplete = controller.isShowingCompletion
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
@@ -71,7 +83,7 @@ fun GuideOverlay(
         if (controller.stepIndex > 0 || isComplete) {
             controller.previousStep()
         } else {
-            controller.exitGuide(returnToOrigin = true)
+            controller.exitGuide()
         }
     }
 
@@ -115,38 +127,101 @@ fun GuideOverlay(
         }
     }
 
-    val scrimColor = Color.Black.copy(alpha = 0.62f)
+    val scrimColor = Color.Black.copy(alpha = 0.60f)
     val accentColor = MaterialTheme.colorScheme.primary
 
-    // Animated pointer glides between targets on the same screen and snaps cleanly across route changes.
-    val pointerX = remember { Animatable(0f) }
-    val pointerY = remember { Animatable(0f) }
-    var pointerInitialized by remember(guide.id, controller.routeEpoch) { mutableStateOf(false) }
+    // Continuous curved pointer flight state — never snaps across routes.
+    val flightProgress = remember { Animatable(1f) }
+    var startOffset by remember { mutableStateOf(Offset.Zero) }
+    var endOffset by remember { mutableStateOf(Offset.Zero) }
+    var arcSign by remember { mutableFloatStateOf(1f) }
+    var pointerInitialized by remember(guide.id) { mutableStateOf(false) }
+    var bobDirection by remember { mutableStateOf(Offset(1f, 1f)) }
 
-    LaunchedEffect(spotlightRect, safeLeft, safeTop, safeRight, safeBottom) {
+    // Subtle single expanding ring drawn on pointer arrival or when nudging a required nav step.
+    val arrivalRing = remember { Animatable(1f) }
+
+    LaunchedEffect(controller.nudgeToken) {
+        if (controller.nudgeToken > 0 && spotlightRect != null) {
+            arrivalRing.snapTo(0f)
+            arrivalRing.animateTo(1f, tween(460, easing = FastOutSlowInEasing))
+        }
+    }
+
+    LaunchedEffect(spotlightRect, prompt?.isWideDrawerTarget, safeLeft, safeTop, safeRight, safeBottom) {
         if (spotlightRect != null && containerSize.width > 0 && containerSize.height > 0) {
-            // Place the pointer tip just outside the target so interactive buttons stay completely unobstructed.
-            val preferBelow = spotlightRect.bottom + pointerSizePx + 6f <= safeBottom
-            val preferRight = spotlightRect.right + pointerSizePx * 0.7f <= safeRight
-            val targetX = if (preferRight) {
-                spotlightRect.right - pointerSizePx * 0.18f
+            val isWide = prompt?.isWideDrawerTarget == true ||
+                spotlightRect.width > containerSize.width * 0.62f
+
+            val targetX: Float
+            val targetY: Float
+            val dirX: Float
+            val dirY: Float
+
+            if (isWide && prompt?.isWideDrawerTarget == true) {
+                // On full-width drawer rows, point cleanly near the label area without leaving the drawer.
+                targetX = (spotlightRect.left + spotlightRect.width * 0.42f)
+                    .coerceIn(safeLeft, (safeRight - pointerSizePx).coerceAtLeast(safeLeft))
+                val spaceBelow = safeBottom - spotlightRect.bottom
+                if (spaceBelow >= pointerSizePx + 6f) {
+                    targetY = (spotlightRect.bottom - pointerSizePx * 0.14f)
+                        .coerceIn(safeTop, (safeBottom - pointerSizePx).coerceAtLeast(safeTop))
+                    dirX = 0.6f
+                    dirY = 1f
+                } else {
+                    targetY = (spotlightRect.top - pointerSizePx * 0.85f)
+                        .coerceIn(safeTop, (safeBottom - pointerSizePx).coerceAtLeast(safeTop))
+                    dirX = 0.6f
+                    dirY = -1f
+                }
             } else {
-                (spotlightRect.left - pointerSizePx * 0.85f).coerceAtLeast(safeLeft)
-            }.coerceIn(safeLeft, (safeRight - pointerSizePx).coerceAtLeast(safeLeft))
-            val targetY = if (preferBelow) {
-                spotlightRect.bottom - pointerSizePx * 0.15f
-            } else {
-                (spotlightRect.top - pointerSizePx * 0.85f).coerceAtLeast(safeTop)
-            }.coerceIn(safeTop, (safeBottom - pointerSizePx).coerceAtLeast(safeTop))
+                val preferBelow = spotlightRect.bottom + pointerSizePx + 6f <= safeBottom
+                val preferRight = spotlightRect.right + pointerSizePx * 0.7f <= safeRight
+                targetX = if (preferRight) {
+                    spotlightRect.right - pointerSizePx * 0.18f
+                } else {
+                    (spotlightRect.left - pointerSizePx * 0.85f).coerceAtLeast(safeLeft)
+                }.coerceIn(safeLeft, (safeRight - pointerSizePx).coerceAtLeast(safeLeft))
+                targetY = if (preferBelow) {
+                    spotlightRect.bottom - pointerSizePx * 0.15f
+                } else {
+                    (spotlightRect.top - pointerSizePx * 0.85f).coerceAtLeast(safeTop)
+                }.coerceIn(safeTop, (safeBottom - pointerSizePx).coerceAtLeast(safeTop))
+                dirX = if (preferRight) 1f else -1f
+                dirY = if (preferBelow) 1f else -1f
+            }
+
+            bobDirection = Offset(dirX, dirY)
+            val destination = Offset(targetX, targetY)
 
             if (!pointerInitialized) {
-                pointerX.snapTo(targetX)
-                pointerY.snapTo(targetY)
+                // Gentle entrance glide from slightly lower-right instead of popping onto the control.
+                val entryOffset = Offset(
+                    (targetX + with(density) { 48.dp.toPx() }).coerceIn(safeLeft, (safeRight - pointerSizePx).coerceAtLeast(safeLeft)),
+                    (targetY + with(density) { 56.dp.toPx() }).coerceIn(safeTop, (safeBottom - pointerSizePx).coerceAtLeast(safeTop))
+                )
+                startOffset = entryOffset
+                endOffset = destination
+                arcSign = 1f
                 pointerInitialized = true
+                flightProgress.snapTo(0f)
+                flightProgress.animateTo(1f, tween(560, easing = NaturalPointerEasing))
             } else {
-                pointerX.animateTo(targetX, tween(320, easing = FastOutSlowInEasing))
-                pointerY.animateTo(targetY, tween(320, easing = FastOutSlowInEasing))
+                val currentPos = curvedPosition(startOffset, endOffset, flightProgress.value, arcSign)
+                val dist = hypot(destination.x - currentPos.x, destination.y - currentPos.y)
+                if (dist > 2f) {
+                    startOffset = currentPos
+                    endOffset = destination
+                    arcSign = if (destination.x >= currentPos.x) -1f else 1f
+                    // Distance-aware natural pace (550ms–850ms) so users can follow every movement comfortably.
+                    val durationMs = (550f + dist * 0.28f).roundToInt().coerceIn(550, 850)
+                    flightProgress.snapTo(0f)
+                    flightProgress.animateTo(1f, tween(durationMs, easing = NaturalPointerEasing))
+                }
             }
+
+            arrivalRing.snapTo(0f)
+            arrivalRing.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
         }
     }
 
@@ -155,7 +230,7 @@ fun GuideOverlay(
             .fillMaxSize()
             .onSizeChanged { containerSize = it }
     ) {
-        // 4 flat scrim bands with spotlight border (zero offscreen saveLayer).
+        // 4 flat scrim bands with spotlight border + arrival pulse ring (zero offscreen saveLayer).
         Canvas(modifier = Modifier.fillMaxSize()) {
             if (spotlightRect == null) {
                 drawRect(color = scrimColor)
@@ -188,7 +263,20 @@ fun GuideOverlay(
                         size = Size(size.width - spotlightRect.right, spotlightRect.height)
                     )
                 }
+
                 val cornerPx = 14.dp.toPx()
+                val ringProgress = arrivalRing.value
+                if (ringProgress in 0.01f..0.99f) {
+                    val expand = ringProgress * 14.dp.toPx()
+                    drawRoundRect(
+                        color = accentColor.copy(alpha = (1f - ringProgress) * 0.65f),
+                        topLeft = Offset(spotlightRect.left - expand, spotlightRect.top - expand),
+                        size = Size(spotlightRect.width + expand * 2f, spotlightRect.height + expand * 2f),
+                        cornerRadius = CornerRadius(cornerPx + expand * 0.6f, cornerPx + expand * 0.6f),
+                        style = Stroke(width = 2.dp.toPx())
+                    )
+                }
+
                 drawRoundRect(
                     color = accentColor,
                     topLeft = Offset(spotlightRect.left, spotlightRect.top),
@@ -199,7 +287,7 @@ fun GuideOverlay(
             }
         }
 
-        // Consume BOTH taps and drags outside the spotlight so background lists cannot scroll underneath.
+        // Consume BOTH taps and drags outside the spotlight so background lists/drawers stay put.
         if (spotlightRect == null) {
             Box(modifier = Modifier.fillMaxSize().swallowAllGestures())
         } else if (containerSize.width > 0 && containerSize.height > 0) {
@@ -240,7 +328,7 @@ fun GuideOverlay(
                         .swallowAllGestures()
                 )
             }
-            if (step?.allowInteraction != true) {
+            if (prompt?.allowInteraction != true) {
                 Box(
                     Modifier
                         .offset(x = lDp, y = tDp)
@@ -251,11 +339,13 @@ fun GuideOverlay(
             }
         }
 
-        // Pointer animation exists ONLY while a target spotlight is visible (zero idle ticks).
-        if (spotlightRect != null && !isComplete) {
+        // Pointer badge rendered only when a spotlight target is visible (zero idle ticks on completion/hidden).
+        if (spotlightRect != null && !isComplete && pointerInitialized) {
             GuidePointerBadge(
-                xProvider = { pointerX.value },
-                yProvider = { pointerY.value },
+                positionProvider = {
+                    curvedPosition(startOffset, endOffset, flightProgress.value, arcSign)
+                },
+                bobDirection = bobDirection,
                 accentColor = accentColor,
                 sizeDp = pointerSizeDp
             )
@@ -272,7 +362,7 @@ fun GuideOverlay(
         } else {
             val spaceBelow = safeBottom - spotlightRect.bottom - gapPx
             val spaceAbove = spotlightRect.top - safeTop - gapPx
-            val estimatedH = if (tooltipSize.height > 0) tooltipSize.height.toFloat() else with(density) { 200.dp.toPx() }
+            val estimatedH = if (tooltipSize.height > 0) tooltipSize.height.toFloat() else with(density) { 210.dp.toPx() }
             val placeBelow = spaceBelow >= estimatedH || spaceBelow >= spaceAbove
             val rawY = if (placeBelow) {
                 spotlightRect.bottom + gapPx
@@ -360,19 +450,19 @@ fun GuideOverlay(
                                 Text("Repeat")
                             }
                             Button(
-                                onClick = { controller.exitGuide(returnToOrigin = true) },
+                                onClick = { controller.exitGuide() },
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text("Done")
                             }
                         }
                     }
-                } else if (step != null) {
+                } else if (prompt != null) {
                     val totalSteps = guide.steps.size
                     val currentNum = controller.stepIndex + 1
                     val progress = (currentNum.toFloat() / totalSteps.coerceAtLeast(1)).coerceIn(0f, 1f)
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
                         modifier = Modifier
                             .verticalScroll(rememberScrollState())
                             .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 14.dp)
@@ -396,13 +486,13 @@ fun GuideOverlay(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
-                                if (step.allowInteraction) {
+                                if (prompt.allowInteraction) {
                                     Surface(
                                         color = accentColor.copy(alpha = 0.14f),
                                         shape = RoundedCornerShape(6.dp)
                                     ) {
                                         Text(
-                                            text = "Try it",
+                                            text = if (prompt.isNavigationCue) "Navigate" else "Try it",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = accentColor,
@@ -412,7 +502,7 @@ fun GuideOverlay(
                                 }
                             }
                             IconButton(
-                                onClick = { controller.exitGuide(returnToOrigin = true) },
+                                onClick = { controller.exitGuide() },
                                 modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
@@ -432,35 +522,52 @@ fun GuideOverlay(
                                 .height(3.dp)
                                 .clip(RoundedCornerShape(2.dp))
                         )
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier
-                                .padding(end = 8.dp)
-                                .semantics { liveRegion = LiveRegionMode.Polite }
-                        ) {
+                        if (!prompt.locationLabel.isNullOrBlank()) {
                             Text(
-                                text = step.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                text = prompt.locationLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(end = 8.dp)
                             )
-                            Text(
-                                text = step.instruction,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (spotlightRect == null && !step.fallbackHint.isNullOrBlank()) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = step.fallbackHint,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                                    )
+                        }
+                        AnimatedContent(
+                            targetState = prompt,
+                            transitionSpec = {
+                                fadeIn(tween(190)) togetherWith fadeOut(tween(120))
+                            },
+                            label = "guide_step_text"
+                        ) { activePrompt ->
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .padding(end = 8.dp)
+                                    .semantics { liveRegion = LiveRegionMode.Polite }
+                            ) {
+                                Text(
+                                    text = activePrompt.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = activePrompt.instruction,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (spotlightRect == null && !activePrompt.fallbackHint.isNullOrBlank()) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = activePrompt.fallbackHint,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -477,8 +584,14 @@ fun GuideOverlay(
                                 }
                             }
                             Spacer(Modifier.weight(1f))
-                            Button(onClick = { controller.nextStep() }) {
-                                Text(if (currentNum == totalSteps) "Finish" else "Next")
+                            if (prompt.isNavigationCue) {
+                                OutlinedButton(onClick = { controller.nextStep() }) {
+                                    Text("Follow highlight")
+                                }
+                            } else {
+                                Button(onClick = { controller.nextStep() }) {
+                                    Text(if (currentNum == totalSteps) "Finish" else "Next")
+                                }
                             }
                         }
                     }
@@ -488,19 +601,34 @@ fun GuideOverlay(
     }
 }
 
+private fun curvedPosition(start: Offset, end: Offset, t: Float, arcSign: Float): Offset {
+    val clamped = t.coerceIn(0f, 1f)
+    val dx = end.x - start.x
+    val dy = end.y - start.y
+    val dist = hypot(dx, dy)
+    val baseX = start.x + dx * clamped
+    val baseY = start.y + dy * clamped
+    if (dist < 1f) return Offset(baseX, baseY)
+    val arcHeight = (dist * 0.14f).coerceAtMost(48f)
+    val bump = sin(clamped * PI).toFloat() * arcHeight * arcSign
+    val nx = -dy / dist
+    val ny = dx / dist
+    return Offset(baseX + nx * bump, baseY + ny * bump)
+}
+
 @Composable
 private fun GuidePointerBadge(
-    xProvider: () -> Float,
-    yProvider: () -> Float,
+    positionProvider: () -> Offset,
+    bobDirection: Offset,
     accentColor: Color,
-    sizeDp: androidx.compose.ui.unit.Dp
+    sizeDp: Dp
 ) {
     val pulseTransition = rememberInfiniteTransition(label = "guide_pointer_pulse")
-    val pulseOffset by pulseTransition.animateFloat(
+    val pulseAmount by pulseTransition.animateFloat(
         initialValue = 0f,
-        targetValue = 6f,
+        targetValue = 5.5f,
         animationSpec = infiniteRepeatable(
-            animation = tween(700, easing = FastOutSlowInEasing),
+            animation = tween(820, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "pointer_bob"
@@ -509,9 +637,10 @@ private fun GuidePointerBadge(
     Box(
         modifier = Modifier
             .offset {
+                val base = positionProvider()
                 IntOffset(
-                    (xProvider() + pulseOffset).roundToInt(),
-                    (yProvider() + pulseOffset).roundToInt()
+                    (base.x + bobDirection.x * pulseAmount).roundToInt(),
+                    (base.y + bobDirection.y * pulseAmount).roundToInt()
                 )
             }
             .graphicsLayer { rotationZ = -90f }

@@ -3,6 +3,7 @@ package com.rush.flashcards
 import com.rush.flashcards.domain.GuideCatalog
 import com.rush.flashcards.domain.GuideCategory
 import com.rush.flashcards.domain.GuideTargets
+import com.rush.flashcards.ui.guide.GuideController
 import com.rush.flashcards.ui.navigation.RushRoutes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,15 +14,17 @@ import org.junit.Test
 class GuideCatalogTest {
 
     @Test
-    fun catalog_containsElevenUniqueGuidesWithSteps() {
+    fun catalog_containsNineFocusedMajorGuides() {
         val guides = GuideCatalog.guides
-        assertEquals(11, guides.size)
+        assertEquals(9, guides.size)
         assertEquals(guides.size, guides.map { it.id }.toSet().size)
         guides.forEach { guide ->
             assertTrue("Guide ${guide.id} must have title", guide.title.isNotBlank())
+            assertTrue("Guide ${guide.id} must have intro", guide.intro.isNotBlank())
             assertTrue("Guide ${guide.id} must have steps", guide.steps.isNotEmpty())
             assertEquals(guide.steps.size, guide.steps.map { it.id }.toSet().size)
             assertFalse("startRoute must be directly navigable for ${guide.id}", guide.startRoute.contains('{'))
+            assertNotNull(GuideTargets.drawerTargetFor(guide.startRoute))
             assertNotNull(GuideCatalog.findById(guide.id))
         }
     }
@@ -34,7 +37,7 @@ class GuideCatalogTest {
     }
 
     @Test
-    fun matchesRouteTemplate_usesExactPathWithoutPrefixCollisions() {
+    fun matchesRouteTemplate_usesExactSegmentsWithoutPrefixCollisions() {
         assertTrue(GuideCatalog.matchesRouteTemplate("deck/abc", RushRoutes.DECK_DETAIL))
         assertTrue(GuideCatalog.matchesRouteTemplate("deck/{deckId}", RushRoutes.DECK_DETAIL))
         assertFalse(GuideCatalog.matchesRouteTemplate("deck/{deckId}/notes", RushRoutes.DECK_DETAIL))
@@ -45,18 +48,48 @@ class GuideCatalogTest {
     }
 
     @Test
-    fun timerGuide_pointsDirectlyToReviewerAndNeverToSettings() {
-        val timerGuide = GuideCatalog.findById("timer_controls")
-        assertNotNull(timerGuide)
-        assertEquals(RushRoutes.HOME, timerGuide!!.startRoute)
-        assertTrue(timerGuide.steps.none { it.route == RushRoutes.SETTINGS })
-        assertTrue(timerGuide.steps.any { it.targetId == GuideTargets.REVIEWER_TIMER_BTN })
+    fun guidedNavigation_teachesMenuAndDrawerInsteadOfTeleporting() {
+        val controller = GuideController(onGuideCompleted = {})
+        controller.onRouteChanged(RushRoutes.SETTINGS)
+        controller.startGuide("stats_progress")
+
+        val menuPrompt = controller.currentPrompt()!!
+        assertTrue(menuPrompt.isNavigationCue)
+        assertEquals(GuideTargets.TOP_MENU, menuPrompt.targetId)
+        assertTrue(menuPrompt.allowInteraction)
+
+        // Tapping Next during a required navigation step never teleports.
+        controller.nextStep()
+        assertEquals(0, controller.stepIndex)
+        assertEquals(RushRoutes.SETTINGS, controller.currentRoute)
+
+        // Opening the drawer shifts the cue to the Stats menu row once settled.
+        controller.onDrawerStateChanged(targetOpen = true, settledOpen = true)
+        val drawerPrompt = controller.currentPrompt()!!
+        assertTrue(drawerPrompt.isNavigationCue)
+        assertEquals(GuideTargets.DRAWER_HISTORY, drawerPrompt.targetId)
+        assertTrue(drawerPrompt.isWideDrawerTarget)
+
+        // Reaching Stats transitions smoothly into the real feature steps.
+        controller.onDrawerStateChanged(targetOpen = false, settledOpen = false)
+        controller.onRouteChanged(RushRoutes.HISTORY)
+        val featurePrompt = controller.currentPrompt()!!
+        assertFalse(featurePrompt.isNavigationCue)
+        assertEquals(GuideTargets.STATS_CATEGORY_TABS, featurePrompt.targetId)
     }
 
     @Test
-    fun dynamicRouteSteps_provideFallbackHintsAndValidMatches() {
-        val allGuides = GuideCatalog.guides
-        allGuides.forEach { guide ->
+    fun studyGuide_bundlesTimersAndFsrsAndExcludesRetiredStandaloneGuides() {
+        assertEquals(null, GuideCatalog.findById("timer_controls"))
+        assertEquals(null, GuideCatalog.findById("fsrs_controls"))
+        val studyGuide = GuideCatalog.findById("study_modes")!!
+        assertTrue(studyGuide.steps.any { it.targetId == GuideTargets.REVIEWER_TIMER_BTN })
+        assertTrue(studyGuide.steps.any { it.targetId == GuideTargets.REVIEWER_CONTROLS })
+    }
+
+    @Test
+    fun dynamicRouteSteps_provideFallbackHints() {
+        GuideCatalog.guides.forEach { guide ->
             guide.steps.forEach { step ->
                 assertTrue("Step ${step.id} must have matchRoutes", step.matchRoutes.isNotEmpty())
                 assertTrue("Step ${step.id} route must be in matchRoutes", step.route in step.matchRoutes)
@@ -68,25 +101,15 @@ class GuideCatalogTest {
                 }
             }
         }
-        val deckNotesGuide = GuideCatalog.findById("deck_notes")!!
-        assertFalse("deck_notes first step must be directly navigable", deckNotesGuide.steps.first().route.contains('{'))
     }
 
     @Test
-    fun completionPersistence_roundTripsFiltersUnknownAndAllowsRepeat() {
-        val initial = GuideCatalog.parseCompletedIds(null)
-        assertTrue(initial.isEmpty())
+    fun completionPersistence_roundTripsFiltersRetiredIdsAndAllowsRepeat() {
+        val parsed = GuideCatalog.parseCompletedIds("home_deck_org,timer_controls,fsrs_controls,study_modes, ")
+        assertEquals(setOf("home_deck_org", "study_modes"), parsed)
 
-        val step1 = GuideCatalog.markCompleted(initial, "home_deck_org")
-        val step2 = GuideCatalog.markCompleted(step1, "timer_controls")
-        val ignored = GuideCatalog.markCompleted(step2, "nonexistent_guide")
-        assertEquals(setOf("home_deck_org", "timer_controls"), ignored)
-
-        val encoded = GuideCatalog.encodeCompletedIds(ignored)
-        val parsed = GuideCatalog.parseCompletedIds("$encoded,bogus_id, ")
-        assertEquals(setOf("home_deck_org", "timer_controls"), parsed)
-
-        // Marking an already-completed guide remains idempotent (repeating never breaks state).
-        assertEquals(parsed, GuideCatalog.markCompleted(parsed, "timer_controls"))
+        val encoded = GuideCatalog.encodeCompletedIds(parsed)
+        assertEquals("home_deck_org,study_modes", encoded)
+        assertEquals(parsed, GuideCatalog.markCompleted(parsed, "study_modes"))
     }
 }
