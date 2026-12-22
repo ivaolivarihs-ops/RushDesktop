@@ -2,11 +2,25 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { CardEntity, DeckEntity, RushCollection } from '../types/rush';
 import {
+  applyUndoAction,
+  createActionHistoryState,
+  pushActionHistory,
+} from './actionHistory';
+import {
+  buildAgainCountsByCard,
   buildCategoryProgress,
   buildCourseTopicProgressItems,
   buildDeckMetrics,
+  buildProgramCourseProgressItems,
   buildStreakStats,
   buildStudyHeatmap,
+  buildYearlyHeatmapGrid,
+  classifyCardBucket,
+  computeYearlyHeatmapStats,
+  resolveCategoryDeckHierarchy,
+  resolveCourseEntitiesForProgram,
+  resolveHeatmapIntensityLevel,
+  sortCategoryProgress,
 } from './analyticsEngine';
 import {
   buildDiagnosticQueue,
@@ -262,5 +276,166 @@ describe('diagnosticEngine parity', () => {
     assert.equal(report.correctCount, 3);
     assert.equal(report.wrongCount, 1);
     assert.equal(report.accuracyPercent, 75);
+  });
+});
+
+describe('yearly StudyHeatmap parity', () => {
+  it('matches Android intensity thresholds (0, 1-4, 5-14, 15-29, 30+)', () => {
+    assert.equal(resolveHeatmapIntensityLevel(0), 0);
+    assert.equal(resolveHeatmapIntensityLevel(1), 1);
+    assert.equal(resolveHeatmapIntensityLevel(4), 1);
+    assert.equal(resolveHeatmapIntensityLevel(5), 2);
+    assert.equal(resolveHeatmapIntensityLevel(14), 2);
+    assert.equal(resolveHeatmapIntensityLevel(15), 3);
+    assert.equal(resolveHeatmapIntensityLevel(29), 3);
+    assert.equal(resolveHeatmapIntensityLevel(30), 4);
+    assert.equal(resolveHeatmapIntensityLevel(120), 4);
+  });
+
+  it('builds a full-year Monday-Sunday grid with out-of-year and future cell flags', () => {
+    const now = new Date(2026, 5, 15, 12, 0, 0).getTime(); // Jun 15, 2026
+    const yesterday = new Date(2026, 5, 14, 12, 0, 0).getTime();
+    const reviewHistory = [
+      { id: 'h1', cardId: 'c1', deckId: 'd1', rating: 'GOOD' as const, previousIntervalDays: 0, newIntervalDays: 1, dueAt: now + 86400_000, difficultyAfter: 5, stabilityAfter: 1, reviewedAt: now, sessionId: 's', durationMs: 1000, deletedAt: null, reviewType: 'SCHEDULED' as const },
+      { id: 'h2', cardId: 'c2', deckId: 'd1', rating: 'GOOD' as const, previousIntervalDays: 0, newIntervalDays: 1, dueAt: now + 86400_000, difficultyAfter: 5, stabilityAfter: 1, reviewedAt: yesterday, sessionId: 's', durationMs: 1000, deletedAt: null, reviewType: 'SCHEDULED' as const },
+      { id: 'h3', cardId: 'c3', deckId: 'd1', rating: 'GOOD' as const, previousIntervalDays: 0, newIntervalDays: 1, dueAt: now + 86400_000, difficultyAfter: 5, stabilityAfter: 1, reviewedAt: yesterday, sessionId: 's', durationMs: 1000, deletedAt: null, reviewType: 'SCHEDULED' as const },
+    ];
+
+    const grid = buildYearlyHeatmapGrid(reviewHistory, 2026, now);
+    assert.equal(grid.year, 2026);
+    assert.ok(grid.weeks.length >= 52 && grid.weeks.length <= 54);
+    assert.ok(grid.weeks.every((w) => w.length === 7));
+    assert.ok(grid.monthLabels.some((m) => m.label === 'Jan'));
+    assert.ok(grid.monthLabels.some((m) => m.label === 'Jun'));
+
+    // Dec 2026 is in the future relative to Jun 15, 2026
+    const futureCell = grid.weeks.flat().find((c) => c.dateKey === '2026-12-20');
+    assert.equal(futureCell?.level, -1);
+
+    const stats = computeYearlyHeatmapStats(reviewHistory, 42, 2026, now);
+    assert.equal(stats.year, 2026);
+    assert.equal(stats.totalCards, 42);
+    assert.equal(stats.activeDays, 2);
+    assert.equal(stats.currentStreak, 2);
+    assert.equal(stats.totalStudied, 3);
+  });
+});
+
+describe('Program / Course / Mastery hierarchy parity', () => {
+  it('classifies Learned, Difficult, Needs Review, and Unstudied cards matching Android', () => {
+    const learned = makeMcqCard('learned', 'd1', { status: 'REVIEW', reviewCount: 4, stability: 5.2, intervalDays: 6 });
+    const difficultByAgain = makeMcqCard('diff-again', 'd1', { status: 'REVIEW', reviewCount: 3, stability: 4, intervalDays: 4 });
+    const needsReview = makeMcqCard('nr', 'd1', { status: 'LEARNING', reviewCount: 1, stability: 1, intervalDays: 0.2 });
+    const unstudied = makeMcqCard('un', 'd1', { status: 'NEW', reviewCount: 0, cramReviewCount: 0 });
+    const againMap = buildAgainCountsByCard([
+      { id: 'a1', cardId: 'diff-again', deckId: 'd1', rating: 'AGAIN', previousIntervalDays: 1, newIntervalDays: 0.01, dueAt: 0, difficultyAfter: 7, stabilityAfter: 0.5, reviewedAt: 1, sessionId: 's', durationMs: 100, deletedAt: null },
+      { id: 'a2', cardId: 'diff-again', deckId: 'd1', rating: 'AGAIN', previousIntervalDays: 1, newIntervalDays: 0.01, dueAt: 0, difficultyAfter: 7, stabilityAfter: 0.5, reviewedAt: 2, sessionId: 's', durationMs: 100, deletedAt: null },
+    ]);
+
+    assert.equal(classifyCardBucket(learned, againMap), 'LEARNED');
+    assert.equal(classifyCardBucket(difficultByAgain, againMap), 'DIFFICULT');
+    assert.equal(classifyCardBucket(needsReview, againMap), 'NEEDS_REVIEW');
+    assert.equal(classifyCardBucket(unstudied, againMap), 'UNSTUDIED');
+  });
+
+  it('scopes Courses inside Program and resolves Primary Deck + Subdecks without duplicates', () => {
+    const collection = makeBaseCollection({
+      categories: [
+        { id: 'p1', name: 'Medicine', level: 'PROGRAM', parentCategoryId: null, description: '', colorHex: '#2563eb', sortOrder: 0, createdAt: 1, updatedAt: 1, deletedAt: null },
+        { id: 'p2', name: 'Pharmacy', level: 'PROGRAM', parentCategoryId: null, description: '', colorHex: '#7c3aed', sortOrder: 1, createdAt: 1, updatedAt: 1, deletedAt: null },
+        { id: 'c1', name: 'Anatomy', level: 'COURSE', parentCategoryId: 'p1', description: '', colorHex: '#16a34a', sortOrder: 0, createdAt: 1, updatedAt: 1, deletedAt: null },
+        { id: 'c2', name: 'Pharmacology', level: 'COURSE', parentCategoryId: 'p2', description: '', colorHex: '#dc2626', sortOrder: 0, createdAt: 1, updatedAt: 1, deletedAt: null },
+      ],
+      decks: [
+        makeDeck({ id: 'main', title: 'Gross Anatomy', programCategoryId: 'p1', courseCategoryId: 'c1', isMainDeck: true, parentDeckId: null }),
+        makeDeck({ id: 'sub1', title: 'Upper Limb', programCategoryId: 'p1', courseCategoryId: 'c1', isMainDeck: false, parentDeckId: 'main' }),
+        makeDeck({ id: 'other', title: 'Autonomics', programCategoryId: 'p2', courseCategoryId: 'c2', isMainDeck: true, parentDeckId: null }),
+      ],
+      cards: [
+        makeMcqCard('k1', 'main', { status: 'REVIEW', reviewCount: 3, stability: 4, intervalDays: 5 }),
+        makeMcqCard('k2', 'sub1', { status: 'NEW', reviewCount: 0 }),
+      ],
+    });
+
+    const p1Courses = resolveCourseEntitiesForProgram(collection, 'p1');
+    assert.deepEqual(p1Courses.map((c) => c.id), ['c1']);
+
+    const courseItems = buildProgramCourseProgressItems(collection, 'p1');
+    assert.equal(courseItems.length, 1);
+    assert.equal(courseItems[0].learnedCards, 1);
+    assert.equal(courseItems[0].totalCards, 2);
+    assert.equal(courseItems[0].progressPercent, 50);
+
+    const hierarchy = resolveCategoryDeckHierarchy(collection, 'c1', 'p1');
+    assert.equal(hierarchy.primaryDeck?.id, 'main');
+    assert.deepEqual(hierarchy.subdecks.map((d) => d.id), ['sub1']);
+    assert.equal(hierarchy.allDecks.length, 2);
+
+    const sortedAsc = sortCategoryProgress(
+      [
+        { ...courseItems[0], progressPercent: 80 },
+        { ...courseItems[0], category: { ...courseItems[0].category, id: 'c2', name: 'Biochem' }, progressPercent: 20 },
+      ],
+      'LOWEST_FIRST',
+    );
+    assert.equal(sortedAsc[0].progressPercent, 20);
+  });
+});
+
+describe('action-based Undo/Redo isolation', () => {
+  it('undoes card edits and moves without overwriting unrelated review history or settings', () => {
+    const base = makeBaseCollection({
+      decks: [makeDeck({ id: 'd1', title: 'Deck 1' }), makeDeck({ id: 'd2', title: 'Deck 2' })],
+      cards: [makeMcqCard('card-1', 'd1', { front: 'Original Question' })],
+    });
+
+    let history = createActionHistoryState();
+    const moveAction = {
+      kind: 'card_move' as const,
+      label: 'Move card',
+      cardId: 'card-1',
+      fromDeckId: 'd1',
+      toDeckId: 'd2',
+      beforeUpdatedAt: 1_000,
+      afterUpdatedAt: 2_000,
+    };
+    history = pushActionHistory(history, moveAction);
+    let state = applyUndoAction(base, moveAction, 'redo');
+    assert.equal(state.cards[0].deckId, 'd2');
+
+    // Simulate a concurrent review log + settings change AFTER the move
+    state = {
+      ...state,
+      reviewHistory: [
+        {
+          id: 'rev-concurrent',
+          cardId: 'card-1',
+          deckId: 'd2',
+          rating: 'GOOD',
+          previousIntervalDays: 0,
+          newIntervalDays: 1,
+          dueAt: 99_999,
+          difficultyAfter: 5,
+          stabilityAfter: 1,
+          reviewedAt: 3_000,
+          sessionId: 's',
+          durationMs: 1200,
+          deletedAt: null,
+        },
+      ],
+      settings: { ...state.settings, timerFlashcardSeconds: 25 },
+    };
+
+    // Undo the card move: deckId must revert, while reviewHistory & settings stay intact!
+    const undone = applyUndoAction(state, moveAction, 'undo');
+    assert.equal(undone.cards[0].deckId, 'd1');
+    assert.equal(undone.reviewHistory.length, 1);
+    assert.equal(undone.reviewHistory[0].id, 'rev-concurrent');
+    assert.equal(undone.settings.timerFlashcardSeconds, 25);
+
+    // Redo restores the move cleanly
+    const redone = applyUndoAction(undone, moveAction, 'redo');
+    assert.equal(redone.cards[0].deckId, 'd2');
+    assert.equal(redone.reviewHistory.length, 1);
   });
 });

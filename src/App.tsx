@@ -29,7 +29,15 @@ import {
   type Route,
   type RushCollection,
   type RushThemeKey,
+  type StudyCardFilter,
 } from './types/rush';
+import {
+  applyUndoAction,
+  createActionHistoryState,
+  pushActionHistory,
+  type ActionHistoryState,
+  type UndoAction,
+} from './utils/actionHistory';
 import { isWeeklyDiagnosticDue, type DiagnosticReport } from './utils/diagnosticEngine';
 import {
   getActiveFsrsParameterSet,
@@ -45,6 +53,7 @@ import {
 import {
   resolveSchedulingSettings,
   resolveStudyTimerPreferences,
+  TIMER_BOUNDS,
   upsertTimerAndroidSettings,
 } from './utils/studyTimer';
 import {
@@ -85,8 +94,6 @@ interface PendingConflictState {
   onAfterResolve?: (merged: RushCollection) => Promise<void>;
 }
 
-const MAX_UNDO_SNAPSHOTS = 25;
-
 export default function App() {
   const [collection, setCollection] = useState<RushCollection | null>(null);
   const [route, setRoute] = useState<Route>({ name: 'home' });
@@ -96,10 +103,14 @@ export default function App() {
   const [newDeckDesc, setNewDeckDesc] = useState('');
   const [newDeckCatId, setNewDeckCatId] = useState('');
 
-  // Undo / Redo snapshot stacks for library mutations
-  const pastRef = useRef<RushCollection[]>([]);
-  const futureRef = useRef<RushCollection[]>([]);
-  const [historyCounts, setHistoryCounts] = useState({ past: 0, future: 0 });
+  // Action-based Undo / Redo command history (never reverts unrelated review logs or sync state)
+  const historyRef = useRef<ActionHistoryState>(createActionHistoryState());
+  const [historyMeta, setHistoryMeta] = useState<{
+    pastCount: number;
+    futureCount: number;
+    nextUndoLabel: string | null;
+    nextRedoLabel: string | null;
+  }>({ pastCount: 0, futureCount: 0, nextUndoLabel: null, nextRedoLabel: null });
 
   // Cross-device sync state (persisted metadata, access token kept in memory only)
   const [syncMeta, setSyncMeta] = useState<PersistedSyncMetadata>(() => loadSyncMetadata());
@@ -129,27 +140,27 @@ export default function App() {
     });
   }, []);
 
-  const syncHistoryCounts = useCallback(() => {
-    setHistoryCounts({ past: pastRef.current.length, future: futureRef.current.length });
+  const syncHistoryMeta = useCallback(() => {
+    const h = historyRef.current;
+    setHistoryMeta({
+      pastCount: h.undoStack.length,
+      futureCount: h.redoStack.length,
+      nextUndoLabel: h.undoStack.length > 0 ? h.undoStack[h.undoStack.length - 1].label : null,
+      nextRedoLabel: h.redoStack.length > 0 ? h.redoStack[0].label : null,
+    });
   }, []);
 
   const commit = useCallback(
     (
       updater: (prev: RushCollection) => RushCollection,
-      options?: { markPendingSync?: boolean; recordUndo?: boolean },
+      options?: { markPendingSync?: boolean },
     ) => {
       const markPendingSync = options?.markPendingSync ?? true;
-      const recordUndo = options?.recordUndo ?? true;
 
       setCollection((prev) => {
         if (!prev) return prev;
         const next = updater(prev);
         if (next === prev) return prev;
-        if (recordUndo) {
-          pastRef.current = [...pastRef.current.slice(-(MAX_UNDO_SNAPSHOTS - 1)), prev];
-          futureRef.current = [];
-          setHistoryCounts({ past: pastRef.current.length, future: 0 });
-        }
         saveCollectionToStorage(next);
         return next;
       });
@@ -161,29 +172,40 @@ export default function App() {
     [updateSyncMeta],
   );
 
+  const executeUndoableAction = useCallback(
+    (action: UndoAction) => {
+      historyRef.current = pushActionHistory(historyRef.current, action);
+      syncHistoryMeta();
+      commit((prev) => applyUndoAction(prev, action, 'redo'), { markPendingSync: true });
+    },
+    [commit, syncHistoryMeta],
+  );
+
   const handleUndo = useCallback(() => {
-    const current = collectionRef.current;
-    if (!current || pastRef.current.length === 0) return;
-    const previous = pastRef.current[pastRef.current.length - 1];
-    pastRef.current = pastRef.current.slice(0, -1);
-    futureRef.current = [current, ...futureRef.current.slice(0, MAX_UNDO_SNAPSHOTS - 1)];
-    setCollection(previous);
-    saveCollectionToStorage(previous);
-    syncHistoryCounts();
-    notify('Undid last change');
-  }, [notify, syncHistoryCounts]);
+    const h = historyRef.current;
+    if (h.undoStack.length === 0) return;
+    const action = h.undoStack[h.undoStack.length - 1];
+    historyRef.current = {
+      undoStack: h.undoStack.slice(0, -1),
+      redoStack: [action, ...h.redoStack],
+    };
+    syncHistoryMeta();
+    commit((prev) => applyUndoAction(prev, action, 'undo'), { markPendingSync: true });
+    notify(`Undid: ${action.label}`);
+  }, [commit, notify, syncHistoryMeta]);
 
   const handleRedo = useCallback(() => {
-    const current = collectionRef.current;
-    if (!current || futureRef.current.length === 0) return;
-    const restored = futureRef.current[0];
-    futureRef.current = futureRef.current.slice(1);
-    pastRef.current = [...pastRef.current.slice(-(MAX_UNDO_SNAPSHOTS - 1)), current];
-    setCollection(restored);
-    saveCollectionToStorage(restored);
-    syncHistoryCounts();
-    notify('Redid change');
-  }, [notify, syncHistoryCounts]);
+    const h = historyRef.current;
+    if (h.redoStack.length === 0) return;
+    const action = h.redoStack[0];
+    historyRef.current = {
+      undoStack: [...h.undoStack, action],
+      redoStack: h.redoStack.slice(1),
+    };
+    syncHistoryMeta();
+    commit((prev) => applyUndoAction(prev, action, 'redo'), { markPendingSync: true });
+    notify(`Redid: ${action.label}`);
+  }, [commit, notify, syncHistoryMeta]);
 
   // Bootstrap collection from Windows desktop filesystem (Electron) or localStorage + IndexedDB
   useEffect(() => {
@@ -327,7 +349,7 @@ export default function App() {
         ...prev,
         settings: { ...prev.settings, themeKey: key },
       }),
-      { markPendingSync: false, recordUndo: false },
+      { markPendingSync: false },
     );
   };
 
@@ -343,8 +365,32 @@ export default function App() {
           androidSettings: nextAndroidSettings,
         };
       },
-      { markPendingSync: true, recordUndo: false },
+      { markPendingSync: true },
     );
+  };
+
+  const handleToggleTimer = (kind: StudyCardFilter, enabled: boolean) => {
+    if (kind === 'MCQ') {
+      handleUpdateSettings({ timerMcqEnabled: enabled });
+    } else {
+      handleUpdateSettings({ timerFlashcardEnabled: enabled });
+    }
+  };
+
+  const handleSelectTimerDuration = (kind: StudyCardFilter, seconds: number) => {
+    if (kind === 'MCQ') {
+      handleUpdateSettings({ timerMcqSeconds: seconds });
+    } else {
+      handleUpdateSettings({ timerFlashcardSeconds: seconds });
+    }
+  };
+
+  const handleRestoreTimerDefault = (kind: StudyCardFilter) => {
+    if (kind === 'MCQ') {
+      handleUpdateSettings({ timerMcqSeconds: TIMER_BOUNDS.mcqDefaultSec });
+    } else {
+      handleUpdateSettings({ timerFlashcardSeconds: TIMER_BOUNDS.flashcardDefaultSec });
+    }
   };
 
   const handleCreateDeckSubmit = (e: React.FormEvent) => {
@@ -370,7 +416,7 @@ export default function App() {
       lastStudiedAt: null,
       deletedAt: null,
     };
-    commit((prev) => ({ ...prev, decks: [...prev.decks, deck] }));
+    executeUndoableAction({ kind: 'deck_add', label: `Create deck "${deck.title}"`, deck });
     setNewDeckTitle('');
     setNewDeckDesc('');
     setNewDeckCatId('');
@@ -417,7 +463,7 @@ export default function App() {
           ],
         };
       },
-      { markPendingSync: true, recordUndo: false },
+      { markPendingSync: true },
     );
   };
 
@@ -443,7 +489,7 @@ export default function App() {
             : d,
         ),
       }),
-      { markPendingSync: true, recordUndo: false },
+      { markPendingSync: true },
     );
   };
 
@@ -480,50 +526,101 @@ export default function App() {
           diagnosticQuestionResults: [...(prev.diagnosticQuestionResults ?? []), ...resultRecords],
         };
       },
-      { markPendingSync: true, recordUndo: false },
+      { markPendingSync: true },
     );
     notify(`Diagnostic saved (${report.correctCount}/${report.totalQuestions}, ${report.accuracyPercent}%)`);
   };
 
   const handleTogglePinDeck = (deckId: string) => {
-    const now = Date.now();
-    commit((prev) => ({
-      ...prev,
-      decks: prev.decks.map((d) => (d.id === deckId ? { ...d, isPinned: !d.isPinned, updatedAt: now } : d)),
-    }));
+    const deck = collectionRef.current?.decks.find((d) => d.id === deckId);
+    if (!deck) return;
+    executeUndoableAction({
+      kind: 'deck_flag',
+      label: deck.isPinned ? `Unpin "${deck.title}"` : `Pin "${deck.title}"`,
+      deckId,
+      field: 'isPinned',
+      before: deck.isPinned,
+      after: !deck.isPinned,
+      beforeUpdatedAt: deck.updatedAt,
+      afterUpdatedAt: Date.now(),
+    });
   };
 
   const handleToggleFavoriteDeck = (deckId: string) => {
-    const now = Date.now();
-    commit((prev) => ({
-      ...prev,
-      decks: prev.decks.map((d) => (d.id === deckId ? { ...d, isFavorite: !d.isFavorite, updatedAt: now } : d)),
-    }));
+    const deck = collectionRef.current?.decks.find((d) => d.id === deckId);
+    if (!deck) return;
+    executeUndoableAction({
+      kind: 'deck_flag',
+      label: deck.isFavorite ? `Unfavorite "${deck.title}"` : `Favorite "${deck.title}"`,
+      deckId,
+      field: 'isFavorite',
+      before: deck.isFavorite,
+      after: !deck.isFavorite,
+      beforeUpdatedAt: deck.updatedAt,
+      afterUpdatedAt: Date.now(),
+    });
   };
 
   const handleToggleArchiveDeck = (deckId: string) => {
-    const now = Date.now();
-    commit((prev) => ({
-      ...prev,
-      decks: prev.decks.map((d) => (d.id === deckId ? { ...d, isArchived: !d.isArchived, updatedAt: now } : d)),
-    }));
+    const deck = collectionRef.current?.decks.find((d) => d.id === deckId);
+    if (!deck) return;
+    executeUndoableAction({
+      kind: 'deck_flag',
+      label: deck.isArchived ? `Unarchive "${deck.title}"` : `Archive "${deck.title}"`,
+      deckId,
+      field: 'isArchived',
+      before: deck.isArchived,
+      after: !deck.isArchived,
+      beforeUpdatedAt: deck.updatedAt,
+      afterUpdatedAt: Date.now(),
+    });
   };
 
   const handleDeleteDeckToTrash = (deckId: string) => {
+    const deck = collectionRef.current?.decks.find((d) => d.id === deckId);
+    if (!deck) return;
     const now = Date.now();
-    commit((prev) => ({
-      ...prev,
-      decks: prev.decks.map((d) => (d.id === deckId ? { ...d, deletedAt: now, updatedAt: now } : d)),
-    }));
+    executeUndoableAction({
+      kind: 'deck_soft_delete',
+      label: `Delete deck "${deck.title}"`,
+      deckId,
+      beforeDeletedAt: deck.deletedAt ?? null,
+      afterDeletedAt: now,
+      beforeUpdatedAt: deck.updatedAt,
+      afterUpdatedAt: now,
+    });
     notify('Moved deck to Trash');
   };
 
   const handleToggleFavoriteCard = (cardId: string) => {
-    const now = Date.now();
-    commit((prev) => ({
-      ...prev,
-      cards: prev.cards.map((c) => (c.id === cardId ? { ...c, isFavorite: !c.isFavorite, updatedAt: now } : c)),
-    }));
+    const card = collectionRef.current?.cards.find((c) => c.id === cardId);
+    if (!card) return;
+    executeUndoableAction({
+      kind: 'card_favorite',
+      label: card.isFavorite ? 'Unstar card' : 'Star card',
+      cardId,
+      before: card.isFavorite,
+      after: !card.isFavorite,
+      beforeUpdatedAt: card.updatedAt,
+      afterUpdatedAt: Date.now(),
+    });
+  };
+
+  const handleMoveCard = (cardId: string, toDeckId: string) => {
+    const current = collectionRef.current;
+    const card = current?.cards.find((c) => c.id === cardId);
+    const targetDeck = current?.decks.find((d) => d.id === toDeckId);
+    if (!card || !targetDeck || card.deckId === toDeckId) return;
+    executeUndoableAction({
+      kind: 'card_move',
+      label: `Move card to "${targetDeck.title}"`,
+      cardId,
+      fromDeckId: card.deckId,
+      toDeckId,
+      beforeUpdatedAt: card.updatedAt,
+      afterUpdatedAt: Date.now(),
+    });
+    notify(`Moved card to "${targetDeck.title}"`);
   };
 
   const finalizeConflictResolution = async (choices: Record<string, SyncResolutionChoice>) => {
@@ -599,8 +696,8 @@ export default function App() {
       heading: 'System',
       items: [
         { id: 'sync', label: 'Sync', icon: <Cloud className="w-4 h-4" /> },
-        { id: 'export', label: 'Export', icon: <Download className="w-4 h-4" /> },
-        { id: 'import', label: 'Import', icon: <Upload className="w-4 h-4" /> },
+        { id: 'export', label: 'Export', icon: <Upload className="w-4 h-4" /> },
+        { id: 'import', label: 'Import', icon: <Download className="w-4 h-4" /> },
         { id: 'trash', label: 'Trash', icon: <Trash2 className="w-4 h-4" />, badge: trashCount > 0 ? trashCount : undefined },
         { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" /> },
       ],
@@ -674,31 +771,59 @@ export default function App() {
         <TrashView
           collection={collection}
           onRestoreDeck={(id) => {
-            commit((prev) => ({
-              ...prev,
-              decks: prev.decks.map((d) => (d.id === id ? { ...d, deletedAt: null, updatedAt: now } : d)),
-            }));
+            const deck = collection.decks.find((d) => d.id === id);
+            if (!deck) return;
+            executeUndoableAction({
+              kind: 'deck_restore',
+              label: `Restore deck "${deck.title}"`,
+              deckId: id,
+              beforeDeletedAt: deck.deletedAt ?? null,
+              afterDeletedAt: null,
+              beforeUpdatedAt: deck.updatedAt,
+              afterUpdatedAt: now,
+            });
             notify('Deck restored');
           }}
           onRestoreCard={(id) => {
-            commit((prev) => ({
-              ...prev,
-              cards: prev.cards.map((c) => (c.id === id ? { ...c, deletedAt: null, updatedAt: now } : c)),
-            }));
+            const card = collection.cards.find((c) => c.id === id);
+            if (!card) return;
+            executeUndoableAction({
+              kind: 'card_restore',
+              label: 'Restore card',
+              cardId: id,
+              beforeDeletedAt: card.deletedAt ?? null,
+              afterDeletedAt: null,
+              beforeUpdatedAt: card.updatedAt,
+              afterUpdatedAt: now,
+            });
             notify('Card restored');
           }}
           onRestoreCategory={(id) => {
-            commit((prev) => ({
-              ...prev,
-              categories: prev.categories.map((c) => (c.id === id ? { ...c, deletedAt: null, updatedAt: now } : c)),
-            }));
+            const cat = collection.categories.find((c) => c.id === id);
+            if (!cat) return;
+            executeUndoableAction({
+              kind: 'category_restore',
+              label: `Restore category "${cat.name}"`,
+              categoryId: id,
+              beforeDeletedAt: cat.deletedAt ?? null,
+              afterDeletedAt: null,
+              beforeUpdatedAt: cat.updatedAt,
+              afterUpdatedAt: now,
+            });
             notify('Category restored');
           }}
           onRestoreNote={(id) => {
-            commit((prev) => ({
-              ...prev,
-              deckNotes: prev.deckNotes.map((n) => (n.id === id ? { ...n, deletedAt: null, updatedAt: now } : n)),
-            }));
+            const note = collection.deckNotes.find((n) => n.id === id);
+            if (!note) return;
+            executeUndoableAction({
+              kind: 'note_restore',
+              label: `Restore note "${note.title}"`,
+              noteId: id,
+              beforeDeletedAt: note.deletedAt ?? null,
+              afterDeletedAt: null,
+              beforeUpdatedAt: note.updatedAt,
+              afterUpdatedAt: now,
+            });
             notify('Note restored');
           }}
           onPurgeDeck={(id) => {
@@ -761,6 +886,7 @@ export default function App() {
       return (
         <DeckDetailView
           deck={deck}
+          allDecks={collection.decks}
           cards={collection.cards.filter((c) => !c.deletedAt && c.deckId === deck.id)}
           noteCount={collection.deckNotes.filter((n) => !n.deletedAt && n.deckId === deck.id).length}
           categories={collection.categories}
@@ -771,22 +897,29 @@ export default function App() {
             setRoute({ name: 'review', deckId: deck.id, mode, filter, cramFilter })
           }
           onAddCard={(card) => {
-            commit((prev) => ({ ...prev, cards: [...prev.cards, card] }));
+            executeUndoableAction({ kind: 'card_add', label: 'Add card', card });
             notify('Card added');
           }}
           onUpdateCard={(card) => {
-            commit((prev) => ({
-              ...prev,
-              cards: prev.cards.map((c) => (c.id === card.id ? card : c)),
-            }));
+            const before = collection.cards.find((c) => c.id === card.id);
+            if (!before) return;
+            executeUndoableAction({ kind: 'card_update', label: 'Edit card', before, after: card });
             notify('Card updated');
           }}
+          onMoveCard={handleMoveCard}
           onDeleteCard={(cardId) => {
+            const card = collection.cards.find((c) => c.id === cardId);
+            if (!card) return;
             const now = Date.now();
-            commit((prev) => ({
-              ...prev,
-              cards: prev.cards.map((c) => (c.id === cardId ? { ...c, deletedAt: now, updatedAt: now } : c)),
-            }));
+            executeUndoableAction({
+              kind: 'card_soft_delete',
+              label: 'Delete card',
+              cardId,
+              beforeDeletedAt: card.deletedAt ?? null,
+              afterDeletedAt: now,
+              beforeUpdatedAt: card.updatedAt,
+              afterUpdatedAt: now,
+            });
             notify('Card moved to Trash');
           }}
           onToggleFavoriteCard={handleToggleFavoriteCard}
@@ -794,10 +927,12 @@ export default function App() {
           onTogglePinDeck={() => handleTogglePinDeck(deck.id)}
           onToggleArchiveDeck={() => handleToggleArchiveDeck(deck.id)}
           onUpdateDeck={(updated) => {
-            commit((prev) => ({
-              ...prev,
-              decks: prev.decks.map((d) => (d.id === updated.id ? updated : d)),
-            }));
+            executeUndoableAction({
+              kind: 'deck_update',
+              label: `Edit deck "${updated.title}"`,
+              before: deck,
+              after: updated,
+            });
             notify('Deck updated');
           }}
           onDeleteDeck={() => {
@@ -817,22 +952,31 @@ export default function App() {
           notes={collection.deckNotes.filter((n) => !n.deletedAt && n.deckId === deck.id)}
           onBack={() => setRoute({ name: 'deck', deckId: deck.id })}
           onAddNote={(note: DeckNoteEntity) => {
-            commit((prev) => ({ ...prev, deckNotes: [...prev.deckNotes, note] }));
+            executeUndoableAction({ kind: 'note_add', label: `Create note "${note.title}"`, note });
           }}
           onUpdateNote={(note: DeckNoteEntity) => {
-            commit((prev) => ({
-              ...prev,
-              deckNotes: prev.deckNotes.map((n) => (n.id === note.id ? note : n)),
-            }));
+            const before = collection.deckNotes.find((n) => n.id === note.id);
+            if (!before) return;
+            executeUndoableAction({
+              kind: 'note_update',
+              label: `Edit note "${note.title}"`,
+              before,
+              after: note,
+            });
           }}
           onDeleteNote={(noteId: string) => {
+            const note = collection.deckNotes.find((n) => n.id === noteId);
+            if (!note) return;
             const now = Date.now();
-            commit((prev) => ({
-              ...prev,
-              deckNotes: prev.deckNotes.map((n) =>
-                n.id === noteId ? { ...n, deletedAt: now, updatedAt: now } : n,
-              ),
-            }));
+            executeUndoableAction({
+              kind: 'note_soft_delete',
+              label: `Delete note "${note.title}"`,
+              noteId,
+              beforeDeletedAt: note.deletedAt ?? null,
+              afterDeletedAt: now,
+              beforeUpdatedAt: note.updatedAt,
+              afterUpdatedAt: now,
+            });
           }}
           onNotify={notify}
         />
@@ -852,6 +996,9 @@ export default function App() {
           fsrsParameterSets={collection.fsrsParameterSets}
           schedulingSettings={resolveSchedulingSettings(collection.settings)}
           timerPrefs={resolveStudyTimerPreferences(collection.settings, collection.androidSettings)}
+          onToggleTimer={handleToggleTimer}
+          onSelectTimerDuration={handleSelectTimerDuration}
+          onRestoreTimerDefault={handleRestoreTimerDefault}
           onRateCard={(cardId, rating) =>
             handleRateCard(cardId, rating, route.mode === 'CRAM' ? 'CRAM' : 'SCHEDULED')
           }
@@ -867,24 +1014,43 @@ export default function App() {
         <CategoriesView
           collection={collection}
           onAddCategory={(cat: CategoryEntity) => {
-            commit((prev) => ({ ...prev, categories: [...prev.categories, cat] }));
+            executeUndoableAction({
+              kind: 'category_add',
+              label: `Create category "${cat.name}"`,
+              category: cat,
+            });
             notify(`Added "${cat.name}"`);
           }}
           onUpdateCategory={(cat: CategoryEntity) => {
-            commit((prev) => ({
-              ...prev,
-              categories: prev.categories.map((c) => (c.id === cat.id ? cat : c)),
-            }));
+            const before = collection.categories.find((c) => c.id === cat.id);
+            if (!before) return;
+            executeUndoableAction({
+              kind: 'category_update',
+              label: `Edit category "${cat.name}"`,
+              before,
+              after: cat,
+            });
             notify(`Updated "${cat.name}"`);
           }}
           onDeleteCategory={(id) => {
+            const cat = collection.categories.find((c) => c.id === id);
+            if (!cat) return;
             const now = Date.now();
-            commit((prev) => ({
-              ...prev,
-              categories: prev.categories.map((c) => (c.id === id ? { ...c, deletedAt: now, updatedAt: now } : c)),
-              decks: prev.decks.map((d) => (d.categoryId === id ? { ...d, categoryId: null, updatedAt: now } : d)),
-              cards: prev.cards.map((c) => (c.categoryId === id ? { ...c, categoryId: null, updatedAt: now } : c)),
-            }));
+            executeUndoableAction({
+              kind: 'category_soft_delete',
+              label: `Delete category "${cat.name}"`,
+              categoryId: id,
+              beforeDeletedAt: cat.deletedAt ?? null,
+              afterDeletedAt: now,
+              beforeUpdatedAt: cat.updatedAt,
+              afterUpdatedAt: now,
+              affectedDecks: collection.decks
+                .filter((d) => d.categoryId === id)
+                .map((d) => ({ id: d.id, prevCategoryId: d.categoryId, prevUpdatedAt: d.updatedAt })),
+              affectedCards: collection.cards
+                .filter((c) => c.categoryId === id)
+                .map((c) => ({ id: c.id, prevCategoryId: c.categoryId, prevUpdatedAt: c.updatedAt })),
+            });
             notify('Category moved to Trash');
           }}
         />
@@ -1000,9 +1166,9 @@ export default function App() {
           <div className="flex items-center gap-0.5 shrink-0">
             <button
               type="button"
-              disabled={historyCounts.past === 0}
+              disabled={historyMeta.pastCount === 0}
               onClick={handleUndo}
-              title="Undo (Ctrl+Z)"
+              title={historyMeta.nextUndoLabel ? `Undo: ${historyMeta.nextUndoLabel} (Ctrl+Z)` : 'Undo (Ctrl+Z)'}
               aria-label="Undo"
               className="p-1.5 rounded-lg disabled:opacity-30 hover:opacity-80"
             >
@@ -1010,9 +1176,9 @@ export default function App() {
             </button>
             <button
               type="button"
-              disabled={historyCounts.future === 0}
+              disabled={historyMeta.futureCount === 0}
               onClick={handleRedo}
-              title="Redo (Ctrl+Y)"
+              title={historyMeta.nextRedoLabel ? `Redo: ${historyMeta.nextRedoLabel} (Ctrl+Y)` : 'Redo (Ctrl+Y)'}
               aria-label="Redo"
               className="p-1.5 rounded-lg disabled:opacity-30 hover:opacity-80"
             >
@@ -1086,6 +1252,40 @@ export default function App() {
 
       {/* Main content */}
       <div className="flex-1 min-w-0 flex flex-col">
+        {/* Upper editing toolbar with Undo/Redo controls on library/editing routes */}
+        {route.name !== 'review' && (
+          <header
+            className="h-11 border-b px-4 sm:px-6 flex items-center justify-end gap-2 sticky top-0 z-20 rush-sidebar"
+            style={{ borderColor: 'var(--rush-border)' }}
+          >
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                disabled={historyMeta.pastCount === 0}
+                onClick={handleUndo}
+                title={historyMeta.nextUndoLabel ? `Undo: ${historyMeta.nextUndoLabel} (Ctrl+Z)` : 'Undo (Ctrl+Z)'}
+                aria-label="Undo last action"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium disabled:opacity-35 hover:opacity-85 transition-opacity"
+                style={{ backgroundColor: 'var(--rush-surface-2)' }}
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Undo</span>
+              </button>
+              <button
+                type="button"
+                disabled={historyMeta.futureCount === 0}
+                onClick={handleRedo}
+                title={historyMeta.nextRedoLabel ? `Redo: ${historyMeta.nextRedoLabel} (Ctrl+Y)` : 'Redo (Ctrl+Y)'}
+                aria-label="Redo last undone action"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium disabled:opacity-35 hover:opacity-85 transition-opacity"
+                style={{ backgroundColor: 'var(--rush-surface-2)' }}
+              >
+                <Redo2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Redo</span>
+              </button>
+            </div>
+          </header>
+        )}
         <main className="flex-1 min-w-0">{renderMain()}</main>
 
         {/* Mobile bottom nav */}

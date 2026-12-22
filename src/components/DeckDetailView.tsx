@@ -4,7 +4,7 @@ import {
   ArrowLeft,
   BookOpen,
   Copy,
-  Download,
+  FolderInput,
   Layers,
   ListChecks,
   Pencil,
@@ -15,6 +15,8 @@ import {
   Settings2,
   Star,
   Trash2,
+  Upload,
+  X,
   Zap,
 } from 'lucide-react';
 import type {
@@ -28,10 +30,10 @@ import type {
 import { buildDeckCategorizationLabel } from '../utils/analyticsEngine';
 import { resolveEffectiveCardType } from '../utils/noteCodec';
 import { createUuid } from '../utils/sha256';
-import { RushExportIconBadge } from './RushSurface';
 
 interface DeckDetailViewProps {
   deck: DeckEntity;
+  allDecks?: DeckEntity[];
   cards: CardEntity[];
   noteCount: number;
   categories: CategoryEntity[];
@@ -41,6 +43,7 @@ interface DeckDetailViewProps {
   onStartStudy: (mode: 'RECALL' | 'CRAM', filter: StudyCardFilter, cramFilter?: CramDifficulty | 'ALL') => void;
   onAddCard: (card: CardEntity) => void;
   onUpdateCard: (card: CardEntity) => void;
+  onMoveCard?: (cardId: string, toDeckId: string) => void;
   onDeleteCard: (cardId: string) => void;
   onToggleFavoriteCard: (cardId: string) => void;
   onToggleFavoriteDeck: () => void;
@@ -52,6 +55,7 @@ interface DeckDetailViewProps {
 
 export function DeckDetailView({
   deck,
+  allDecks = [],
   cards,
   noteCount,
   categories,
@@ -61,6 +65,7 @@ export function DeckDetailView({
   onStartStudy,
   onAddCard,
   onUpdateCard,
+  onMoveCard,
   onDeleteCard,
   onToggleFavoriteCard,
   onToggleFavoriteDeck,
@@ -74,8 +79,15 @@ export function DeckDetailView({
   const [cardQuery, setCardQuery] = useState('');
   const [cardTypeFilter, setCardTypeFilter] = useState<'ALL' | 'BASIC' | 'CLOZE' | 'MULTIPLE_CHOICE'>('ALL');
   const [editingCard, setEditingCard] = useState<CardEntity | null>(null);
+  const [movingCard, setMovingCard] = useState<CardEntity | null>(null);
+  const [moveTargetDeckId, setMoveTargetDeckId] = useState('');
   const [showCardModal, setShowCardModal] = useState(false);
   const [showEditDeck, setShowEditDeck] = useState(false);
+
+  const otherDecks = useMemo(
+    () => allDecks.filter((d) => !d.deletedAt && d.id !== deck.id),
+    [allDecks, deck.id],
+  );
 
   const activeCategories = useMemo(
     () => categories.filter((c) => !c.deletedAt),
@@ -225,9 +237,8 @@ export function DeckDetailView({
             className="min-h-[38px] inline-flex items-center gap-2 px-3.5 rounded-xl text-sm font-medium whitespace-nowrap"
             style={{ backgroundColor: 'var(--rush-surface-2)' }}
           >
-            <RushExportIconBadge size={18} label="Export icon" />
+            <Upload className="w-4 h-4" style={{ color: 'var(--rush-primary)' }} />
             <span>Export</span>
-            <Download className="w-3.5 h-3.5 opacity-70" />
           </button>
           <button
             type="button"
@@ -420,6 +431,20 @@ export function DeckDetailView({
                   >
                     <Copy className="w-4 h-4" style={{ color: 'var(--rush-on-muted)' }} />
                   </button>
+                  {onMoveCard && otherDecks.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMovingCard(card);
+                        setMoveTargetDeckId(otherDecks[0].id);
+                      }}
+                      aria-label="Move card to another deck"
+                      title="Move to deck"
+                      className="p-2 rounded-lg hover:opacity-75"
+                    >
+                      <FolderInput className="w-4 h-4" style={{ color: 'var(--rush-on-muted)' }} />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -475,6 +500,69 @@ export function DeckDetailView({
             setShowEditDeck(false);
           }}
         />
+      )}
+
+      {movingCard && onMoveCard && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setMovingCard(null)}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!moveTargetDeckId) return;
+              onMoveCard(movingCard.id, moveTargetDeckId);
+              setMovingCard(null);
+            }}
+            className="w-full max-w-sm rounded-2xl p-5 rush-card space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold">Move Card to Deck</h2>
+              <button
+                type="button"
+                onClick={() => setMovingCard(null)}
+                aria-label="Close move card dialog"
+                className="p-1 rounded-lg hover:opacity-75"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs line-clamp-2" style={{ color: 'var(--rush-on-muted)' }}>
+              {movingCard.front}
+            </p>
+            <select
+              value={moveTargetDeckId}
+              onChange={(e) => setMoveTargetDeckId(e.target.value)}
+              aria-label="Destination deck"
+              className="w-full px-3.5 py-2.5 rounded-xl border bg-transparent text-sm outline-none"
+              style={{ borderColor: 'var(--rush-border)' }}
+            >
+              {otherDecks.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.title}
+                </option>
+              ))}
+            </select>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setMovingCard(null)}
+                className="px-4 py-2 rounded-xl text-xs font-medium"
+                style={{ backgroundColor: 'var(--rush-surface-2)' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl text-xs font-semibold"
+                style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
+              >
+                Move Card
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );

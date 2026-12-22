@@ -4,7 +4,6 @@ import {
   ArrowRight,
   BookOpen,
   Check,
-  Clock,
   Cloud,
   Download,
   FolderPlus,
@@ -14,7 +13,6 @@ import {
   Sliders,
   Trash2,
   Upload,
-  Volume2,
   X,
 } from 'lucide-react';
 import { RUSH_THEMES } from '../data/themes';
@@ -26,25 +24,14 @@ import type {
   RushCollection,
   RushThemeKey,
 } from '../types/rush';
-import {
-  buildDeckCategorizationLabel,
-  buildStreakStats,
-  buildStudyHeatmap,
-} from '../utils/analyticsEngine';
+import { buildDeckCategorizationLabel } from '../utils/analyticsEngine';
 import {
   getEligibleDiagnosticMcqs,
   isWeeklyDiagnosticDue,
 } from '../utils/diagnosticEngine';
 import { createUuid } from '../utils/sha256';
-import {
-  clampTimerSeconds,
-  formatTimerLabel,
-  playTimerPopSound,
-  resolveStudyTimerPreferences,
-  TIMER_BOUNDS,
-} from '../utils/studyTimer';
-import { RushBrandIcon, RushExportIconBadge } from './RushSurface';
-import { StudyHeatmapGrid } from './StatisticsView';
+import { RushBrandIcon } from './RushSurface';
+import { StudyHeatmap } from './StudyHeatmap';
 
 const CATEGORY_SWATCHES = [
   '#A53860',
@@ -89,8 +76,6 @@ export function HomeView({
     () => activeCards.filter((c) => !c.dueAt || c.dueAt <= Date.now()).length,
     [activeCards],
   );
-  const streaks = useMemo(() => buildStreakStats(collection), [collection]);
-  const heatmap = useMemo(() => buildStudyHeatmap(collection, 84), [collection]);
   const diagnosticDue = useMemo(() => isWeeklyDiagnosticDue(collection), [collection]);
   const eligibleMcqCount = useMemo(() => getEligibleDiagnosticMcqs(collection).length, [collection]);
 
@@ -122,28 +107,15 @@ export function HomeView({
         </button>
       </div>
 
-      {/* Overview row: Compact Study Heatmap + Weekly Diagnostic card */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <button
-          type="button"
-          onClick={() => onNavigate('stats')}
-          className="lg:col-span-2 rounded-2xl p-5 rush-card text-left space-y-3.5 hover:-translate-y-[1px] transition-transform"
-        >
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold">Study Activity</h2>
-              <p className="text-xs tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
-                {streaks.currentStreak}d streak · {streaks.reviewedToday} reviewed today ·{' '}
-                {streaks.overallAccuracy !== null ? `${streaks.overallAccuracy}% accuracy` : 'No Recall reviews yet'}
-              </p>
-            </div>
-            <span className="inline-flex items-center gap-1 text-xs font-medium" style={{ color: 'var(--rush-primary)' }}>
-              <span>Statistics</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </span>
-          </div>
-          <StudyHeatmapGrid days={heatmap} compact />
-        </button>
+      {/* Overview row: Exact Android Yearly Study Heatmap + Weekly Diagnostic card */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
+        <div className="lg:col-span-2 min-w-0">
+          <StudyHeatmap
+            collection={collection}
+            titleLabel="Study Activity"
+            onTitleClick={() => onNavigate('stats')}
+          />
+        </div>
 
         <button
           type="button"
@@ -208,14 +180,18 @@ export function HomeView({
           onClick={() => onNavigate('export')}
           className="rounded-2xl p-4 rush-card text-left flex items-center gap-3 hover:-translate-y-[1px] transition-transform"
         >
-          <RushExportIconBadge size={34} label="Export icon" />
+          <div
+            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+            style={{ backgroundColor: 'var(--rush-surface-2)', color: 'var(--rush-primary)' }}
+          >
+            <Upload className="w-4 h-4" />
+          </div>
           <div className="min-w-0 flex-1">
             <div className="text-sm font-semibold">Export</div>
             <div className="text-xs truncate" style={{ color: 'var(--rush-on-muted)' }}>
               .rush &amp; .apkg
             </div>
           </div>
-          <Download className="w-4 h-4 shrink-0 opacity-60 hidden sm:block" />
         </button>
 
         <button
@@ -223,14 +199,18 @@ export function HomeView({
           onClick={() => onNavigate('import')}
           className="rounded-2xl p-4 rush-card text-left flex items-center gap-3 hover:-translate-y-[1px] transition-transform"
         >
-          <RushExportIconBadge size={34} label="Import icon" />
+          <div
+            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+            style={{ backgroundColor: 'var(--rush-surface-2)', color: 'var(--rush-primary)' }}
+          >
+            <Download className="w-4 h-4" />
+          </div>
           <div className="min-w-0 flex-1">
             <div className="text-sm font-semibold">Import</div>
             <div className="text-xs truncate" style={{ color: 'var(--rush-on-muted)' }}>
               Restore backups
             </div>
           </div>
-          <Upload className="w-4 h-4 shrink-0 opacity-60 hidden sm:block" />
         </button>
 
         <button
@@ -796,7 +776,6 @@ export function SettingsView({
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
 }) {
   const { settings } = collection;
-  const timerPrefs = resolveStudyTimerPreferences(settings, collection.androidSettings);
   const desiredRetention = settings.desiredRetention ?? 0.9;
   const maxIntervalDays = settings.maxIntervalDays ?? 36500;
   const reviewOrder = settings.reviewOrder ?? 'DUE_FIRST';
@@ -806,153 +785,9 @@ export function SettingsView({
       <div className="space-y-1">
         <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
         <p className="text-sm" style={{ color: 'var(--rush-on-muted)' }}>
-          Appearance, independent study timers, and FSRS-6 scheduling. Changes apply immediately and sync with Android.
+          Appearance and FSRS-6 scheduling. Adjust study timers directly from the flashcard screen.
         </p>
       </div>
-
-      {/* Independent Study Timers (matching Android StudyTimerConfig.kt) */}
-      <section className="rounded-2xl p-5 rush-card space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <Clock className="w-5 h-5" style={{ color: 'var(--rush-primary)' }} />
-            <div>
-              <h2 className="text-base font-semibold">Study Timers</h2>
-              <p className="text-xs" style={{ color: 'var(--rush-on-muted)' }}>
-                Flashcards and Multiple Choice timers are saved independently. Toggling off keeps your duration.
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
-              <input
-                type="checkbox"
-                checked={timerPrefs.soundEnabled}
-                onChange={(e) => onUpdateSettings({ timerSoundEnabled: e.target.checked })}
-              />
-              <span>Pop sound</span>
-            </label>
-            <button
-              type="button"
-              onClick={() => playTimerPopSound(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border hover:opacity-80"
-              style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
-            >
-              <Volume2 className="w-3.5 h-3.5" />
-              <span>Test</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Flashcards Timer */}
-        <div className="p-4 rounded-xl border space-y-3" style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}>
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <div className="text-sm font-semibold">Flashcards Timer (Basic &amp; Cloze)</div>
-              <div className="text-xs tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
-                Default 15s · Current: {formatTimerLabel(timerPrefs.flashcard.durationSec)}
-              </div>
-            </div>
-            <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
-              <input
-                type="checkbox"
-                checked={timerPrefs.flashcard.enabled}
-                onChange={(e) => onUpdateSettings({ timerFlashcardEnabled: e.target.checked })}
-              />
-              <span>{timerPrefs.flashcard.enabled ? 'Enabled' : 'Disabled'}</span>
-            </label>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {TIMER_BOUNDS.flashcardPresets.map((sec) => {
-              const active = timerPrefs.flashcard.durationSec === sec;
-              return (
-                <button
-                  key={sec}
-                  type="button"
-                  onClick={() => onUpdateSettings({ timerFlashcardSeconds: sec })}
-                  className="px-2.5 py-1 rounded-lg text-xs font-medium tabular-nums border"
-                  style={{
-                    backgroundColor: active ? 'var(--rush-primary)' : 'transparent',
-                    color: active ? 'var(--rush-on-primary)' : 'var(--rush-on-muted)',
-                    borderColor: active ? 'var(--rush-primary)' : 'var(--rush-border)',
-                  }}
-                >
-                  {formatTimerLabel(sec)}
-                </button>
-              );
-            })}
-            <input
-              type="number"
-              min={TIMER_BOUNDS.minSec}
-              max={TIMER_BOUNDS.maxSec}
-              value={timerPrefs.flashcard.durationSec}
-              onChange={(e) =>
-                onUpdateSettings({
-                  timerFlashcardSeconds: clampTimerSeconds(Number(e.target.value), TIMER_BOUNDS.flashcardDefaultSec),
-                })
-              }
-              aria-label="Custom flashcard timer seconds"
-              className="w-20 px-2.5 py-1 rounded-lg border bg-transparent text-xs tabular-nums outline-none ml-auto"
-              style={{ borderColor: 'var(--rush-border)' }}
-            />
-          </div>
-        </div>
-
-        {/* Multiple Choice Timer */}
-        <div className="p-4 rounded-xl border space-y-3" style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}>
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <div className="text-sm font-semibold">Multiple Choice Timer (MCQ)</div>
-              <div className="text-xs tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
-                Default 40s · Current: {formatTimerLabel(timerPrefs.multipleChoice.durationSec)}
-              </div>
-            </div>
-            <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
-              <input
-                type="checkbox"
-                checked={timerPrefs.multipleChoice.enabled}
-                onChange={(e) => onUpdateSettings({ timerMcqEnabled: e.target.checked })}
-              />
-              <span>{timerPrefs.multipleChoice.enabled ? 'Enabled' : 'Disabled'}</span>
-            </label>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {TIMER_BOUNDS.mcqPresets.map((sec) => {
-              const active = timerPrefs.multipleChoice.durationSec === sec;
-              return (
-                <button
-                  key={sec}
-                  type="button"
-                  onClick={() => onUpdateSettings({ timerMcqSeconds: sec })}
-                  className="px-2.5 py-1 rounded-lg text-xs font-medium tabular-nums border"
-                  style={{
-                    backgroundColor: active ? 'var(--rush-primary)' : 'transparent',
-                    color: active ? 'var(--rush-on-primary)' : 'var(--rush-on-muted)',
-                    borderColor: active ? 'var(--rush-primary)' : 'var(--rush-border)',
-                  }}
-                >
-                  {formatTimerLabel(sec)}
-                </button>
-              );
-            })}
-            <input
-              type="number"
-              min={TIMER_BOUNDS.minSec}
-              max={TIMER_BOUNDS.maxSec}
-              value={timerPrefs.multipleChoice.durationSec}
-              onChange={(e) =>
-                onUpdateSettings({
-                  timerMcqSeconds: clampTimerSeconds(Number(e.target.value), TIMER_BOUNDS.mcqDefaultSec),
-                })
-              }
-              aria-label="Custom MCQ timer seconds"
-              className="w-20 px-2.5 py-1 rounded-lg border bg-transparent text-xs tabular-nums outline-none ml-auto"
-              style={{ borderColor: 'var(--rush-border)' }}
-            />
-          </div>
-        </div>
-      </section>
 
       {/* FSRS-6 Scheduling */}
       <section className="rounded-2xl p-5 rush-card space-y-4">

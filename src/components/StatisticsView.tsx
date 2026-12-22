@@ -1,91 +1,66 @@
 import React, { useMemo, useState } from 'react';
-import { FolderOpen, X } from 'lucide-react';
-import type { CategoryLevel, RushCollection } from '../types/rush';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  ChevronRight,
+  FolderOpen,
+  Layers,
+  X,
+} from 'lucide-react';
+import type { RushCollection } from '../types/rush';
 import {
   buildCategoryProgress,
+  buildCollectionLearningOverview,
   buildCourseTopicProgressItems,
   buildDeckMetrics,
+  buildProgramCourseProgressItems,
   buildStreakStats,
-  buildStudyHeatmap,
+  resolveCategoryDeckHierarchy,
+  sortCategoryProgress,
   type CategoryProgressItem,
-  type HeatmapDay,
+  type CategoryProgressSortOrder,
 } from '../utils/analyticsEngine';
+import { StudyHeatmap } from './StudyHeatmap';
 
-export function StudyHeatmapGrid({
-  days,
-  compact = false,
+function SegmentedProgressBar({
+  learnedPercent,
+  needsReviewPercent,
+  difficultPercent,
+  ariaValue,
 }: {
-  days: HeatmapDay[];
-  compact?: boolean;
+  learnedPercent: number;
+  needsReviewPercent: number;
+  difficultPercent: number;
+  ariaValue: number;
 }) {
-  const weeks = useMemo(() => {
-    const cols: HeatmapDay[][] = [];
-    for (let i = 0; i < days.length; i += 7) {
-      cols.push(days.slice(i, i + 7));
-    }
-    return cols;
-  }, [days]);
-
-  const cellOpacity = (level: HeatmapDay['level']) => {
-    if (level === 0) return 0.1;
-    if (level === 1) return 0.3;
-    if (level === 2) return 0.52;
-    if (level === 3) return 0.76;
-    return 1.0;
-  };
-
-  return (
-    <div className="space-y-2.5 overflow-x-auto">
-      <div className="inline-flex gap-1.5" role="img" aria-label="12-week study activity heatmap">
-        {weeks.map((week, wi) => (
-          <div key={wi} className="flex flex-col gap-1.5">
-            {week.map((day) => (
-              <div
-                key={day.dateKey}
-                title={`${day.dateKey}: ${day.count} review${day.count === 1 ? '' : 's'}`}
-                className={compact ? 'w-3 h-3 rounded-[4px]' : 'w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-[4px]'}
-                style={{
-                  backgroundColor: 'var(--rush-primary)',
-                  opacity: cellOpacity(day.level),
-                }}
-              />
-            ))}
-          </div>
-        ))}
-      </div>
-      <div className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--rush-on-muted)' }}>
-        <span>Less</span>
-        {([0, 1, 2, 3, 4] as const).map((lvl) => (
-          <span
-            key={lvl}
-            className="w-2.5 h-2.5 rounded-[3px] inline-block"
-            style={{ backgroundColor: 'var(--rush-primary)', opacity: cellOpacity(lvl) }}
-          />
-        ))}
-        <span>More</span>
-      </div>
-    </div>
-  );
-}
-
-function SegmentedProgressBar({ item }: { item: CategoryProgressItem }) {
-  const total = Math.max(1, item.totalCards);
-  const learnedPct = (item.learnedCards / total) * 100;
-  const reviewPct = (item.needsReviewCards / total) * 100;
-  const diffPct = (item.difficultCards / total) * 100;
-
   return (
     <div
       className="h-2 rounded-full overflow-hidden flex"
       style={{ backgroundColor: 'var(--rush-surface-3)' }}
       role="progressbar"
-      aria-valuenow={item.progressPercent}
+      aria-valuenow={ariaValue}
       aria-valuemin={0}
       aria-valuemax={100}
     >
-      {learnedPct > 0 && <div className="h-full" style={{ width: `${learnedPct}%`, backgroundColor: '#16a34a' }} />}
-      {reviewPct > 0 && <div className="h-full" style={{ width: `${reviewPct}%`, backgroundColor: '#d97706' }} />}
-      {diffPct > 0 && <div className="h-full" style={{ width: `${diffPct}%`, backgroundColor: '#dc2626' }} />}
+      {learnedPercent > 0 && (
+        <div
+          className="h-full transition-all"
+          style={{ width: `${learnedPercent}%`, backgroundColor: '#16a34a' }}
+        />
+      )}
+      {needsReviewPercent > 0 && (
+        <div
+          className="h-full transition-all"
+          style={{ width: `${needsReviewPercent}%`, backgroundColor: '#d97706' }}
+        />
+      )}
+      {difficultPercent > 0 && (
+        <div
+          className="h-full transition-all"
+          style={{ width: `${difficultPercent}%`, backgroundColor: '#dc2626' }}
+        />
+      )}
     </div>
   );
 }
@@ -97,21 +72,75 @@ export function StatisticsView({
   collection: RushCollection;
   onOpenDeck: (deckId: string) => void;
 }) {
-  const [catFilter, setCatFilter] = useState<'ALL' | CategoryLevel>('ALL');
+  // Primary tabs strictly match Android: Programs and Courses ONLY
+  const [activeTier, setActiveTier] = useState<'PROGRAM' | 'COURSE'>('PROGRAM');
+  const [sortOrder, setSortOrder] = useState<CategoryProgressSortOrder>('HIGHEST_FIRST');
+  const [selectedProgramId, setSelectedProgramId] = useState<string | null>(null);
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
 
-  const heatmap = useMemo(() => buildStudyHeatmap(collection, 84), [collection]);
   const streaks = useMemo(() => buildStreakStats(collection), [collection]);
+  const overview = useMemo(() => buildCollectionLearningOverview(collection), [collection]);
   const deckMetrics = useMemo(() => buildDeckMetrics(collection), [collection]);
   const categoryProgress = useMemo(() => buildCategoryProgress(collection), [collection]);
 
-  const filteredCategories = useMemo(() => {
-    if (catFilter === 'ALL') {
-      // Hide course-owned topics in default All view (matching Android LearningHistoryScreen)
-      return categoryProgress.filter((item) => item.level !== 'TOPIC');
-    }
-    return categoryProgress.filter((item) => item.level === catFilter);
-  }, [categoryProgress, catFilter]);
+  const visibleCategories = useMemo(() => {
+    const scoped = categoryProgress.filter((item) => item.level === activeTier);
+    return sortCategoryProgress(scoped, sortOrder);
+  }, [activeTier, categoryProgress, sortOrder]);
+
+  const selectedProgram = useMemo(
+    () =>
+      selectedProgramId
+        ? collection.categories.find((c) => !c.deletedAt && c.id === selectedProgramId) ?? null
+        : null,
+    [collection.categories, selectedProgramId],
+  );
+
+  const selectedProgramItem = useMemo(
+    () =>
+      selectedProgramId
+        ? categoryProgress.find((i) => i.category.id === selectedProgramId) ?? null
+        : null,
+    [categoryProgress, selectedProgramId],
+  );
+
+  const selectedProgramCourses = useMemo(
+    () =>
+      selectedProgramId
+        ? sortCategoryProgress(
+            buildProgramCourseProgressItems(collection, selectedProgramId),
+            sortOrder,
+          )
+        : [],
+    [collection, selectedProgramId, sortOrder],
+  );
+
+  const selectedCourse = useMemo(
+    () =>
+      selectedCourseId
+        ? collection.categories.find((c) => !c.deletedAt && c.id === selectedCourseId) ?? null
+        : null,
+    [collection.categories, selectedCourseId],
+  );
+
+  const selectedCourseHierarchy = useMemo(
+    () =>
+      selectedCourseId
+        ? resolveCategoryDeckHierarchy(collection, selectedCourseId, selectedProgramId)
+        : null,
+    [collection, selectedCourseId, selectedProgramId],
+  );
+
+  const selectedCourseTopics = useMemo(
+    () =>
+      selectedCourseId
+        ? sortCategoryProgress(
+            buildCourseTopicProgressItems(collection, selectedCourseId),
+            sortOrder,
+          )
+        : [],
+    [collection, selectedCourseId, sortOrder],
+  );
 
   const leastReviewed = useMemo(
     () =>
@@ -147,25 +176,34 @@ export function StatisticsView({
     [collection.reviewHistory],
   );
 
-  const selectedCourse = useMemo(
-    () => (selectedCourseId ? collection.categories.find((c) => c.id === selectedCourseId) ?? null : null),
-    [collection.categories, selectedCourseId],
+  const deckById = useMemo(
+    () => new Map(collection.decks.map((d) => [d.id, d])),
+    [collection.decks],
   );
-
-  const selectedCourseTopics = useMemo(
-    () => (selectedCourseId ? buildCourseTopicProgressItems(collection, selectedCourseId) : []),
-    [collection, selectedCourseId],
+  const cardById = useMemo(
+    () => new Map(collection.cards.map((c) => [c.id, c])),
+    [collection.cards],
   );
+  const cardCountByDeckId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const c of collection.cards) {
+      if (c.deletedAt != null) continue;
+      map.set(c.deckId, (map.get(c.deckId) ?? 0) + 1);
+    }
+    return map;
+  }, [collection.cards]);
 
-  const deckById = useMemo(() => new Map(collection.decks.map((d) => [d.id, d])), [collection.decks]);
-  const cardById = useMemo(() => new Map(collection.cards.map((c) => [c.id, c])), [collection.cards]);
+  const closeAllDialogs = () => {
+    setSelectedCourseId(null);
+    setSelectedProgramId(null);
+  };
 
   return (
     <div className="px-4 sm:px-6 lg:px-8 py-6 max-w-6xl mx-auto space-y-6 pb-24">
       <div className="space-y-1">
         <h1 className="text-2xl font-bold tracking-tight">Statistics &amp; Progress</h1>
         <p className="text-sm" style={{ color: 'var(--rush-on-muted)' }}>
-          Study consistency, deck coverage, accuracy, and 3-tier categorical progress.
+          Study activity, mastery breakdown, and Program / Course learning progress.
         </p>
       </div>
 
@@ -181,7 +219,7 @@ export function StatisticsView({
             sub: 'Scheduled FSRS-6',
           },
         ].map((kpi) => (
-          <div key={kpi.label} className="rounded-2xl p-4 rush-card space-y-1">
+          <div key={kpi.label} className="rounded-[18px] p-4 rush-card space-y-1">
             <div className="text-xs font-medium" style={{ color: 'var(--rush-on-muted)' }}>
               {kpi.label}
             </div>
@@ -193,51 +231,110 @@ export function StatisticsView({
         ))}
       </div>
 
-      {/* Study Heatmap */}
-      <section className="rounded-2xl p-5 rush-card space-y-4">
+      {/* Exact Android Yearly Study Heatmap */}
+      <StudyHeatmap collection={collection} titleLabel="Study Activity" />
+
+      {/* Collection-wide Learning Progress Overview (Android AnalyticsEngine formula) */}
+      <section className="rounded-[18px] p-5 rush-card space-y-3.5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-base font-semibold">Study Activity (Last 12 Weeks)</h2>
-          <span className="text-xs tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
-            {streaks.totalReviews} recorded reviews
+          <div>
+            <h2 className="text-base font-semibold">Learning Progress</h2>
+            <p className="text-xs tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
+              {overview.studiedCards}/{overview.totalCards} studied · {overview.unstudiedCards} unstudied
+            </p>
+          </div>
+          <span className="text-xl font-bold tabular-nums">{overview.learnedPercent}%</span>
+        </div>
+        <SegmentedProgressBar
+          learnedPercent={overview.learnedPercent}
+          needsReviewPercent={overview.needsReviewPercent}
+          difficultPercent={overview.difficultPercent}
+          ariaValue={overview.learnedPercent}
+        />
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs tabular-nums">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-[3px] bg-emerald-600" />
+            <span>Learned {overview.learnedCards} ({overview.learnedPercent}%)</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-[3px] bg-amber-600" />
+            <span>Needs Review {overview.needsReviewCards} ({overview.needsReviewPercent}%)</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-[3px] bg-red-600" />
+            <span>Difficult {overview.difficultCards} ({overview.difficultPercent}%)</span>
           </span>
         </div>
-        <StudyHeatmapGrid days={heatmap} />
       </section>
 
-      {/* Categorical Learning Progress */}
-      <section className="rounded-2xl p-5 rush-card space-y-4">
+      {/* Categorical Learning Progress — Programs and Courses ONLY */}
+      <section className="rounded-[18px] p-5 rush-card space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold">Categorical Learning Progress</h2>
             <p className="text-xs" style={{ color: 'var(--rush-on-muted)' }}>
-              Select any Course to open its two-column Topic Organizer.
+              {activeTier === 'PROGRAM'
+                ? 'Open a Program to view its associated Courses.'
+                : 'Open a Course to view its decks, subdecks, and topics.'}
             </p>
           </div>
-          <div
-            className="inline-flex items-center gap-1 p-1 rounded-xl"
-            style={{ backgroundColor: 'var(--rush-surface-2)' }}
-          >
-            {(
-              [
-                { id: 'ALL', label: 'All' },
-                { id: 'PROGRAM', label: 'Programs' },
-                { id: 'COURSE', label: 'Courses' },
-                { id: 'TOPIC', label: 'Topics' },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setCatFilter(tab.id)}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors"
-                style={{
-                  backgroundColor: catFilter === tab.id ? 'var(--rush-primary)' : 'transparent',
-                  color: catFilter === tab.id ? 'var(--rush-on-primary)' : 'var(--rush-on-muted)',
-                }}
-              >
-                {tab.label}
-              </button>
-            ))}
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Sort toggle matching Android Highest/Lowest arrows */}
+            <button
+              type="button"
+              onClick={() =>
+                setSortOrder((prev) =>
+                  prev === 'HIGHEST_FIRST' ? 'LOWEST_FIRST' : 'HIGHEST_FIRST',
+                )
+              }
+              title={sortOrder === 'HIGHEST_FIRST' ? 'Sorted highest first' : 'Sorted lowest first'}
+              aria-label={`Sort ${sortOrder === 'HIGHEST_FIRST' ? 'lowest first' : 'highest first'}`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium border hover:opacity-85"
+              style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
+            >
+              {sortOrder === 'HIGHEST_FIRST' ? (
+                <>
+                  <ArrowDown className="w-3.5 h-3.5" />
+                  <span>Highest</span>
+                </>
+              ) : (
+                <>
+                  <ArrowUp className="w-3.5 h-3.5" />
+                  <span>Lowest</span>
+                </>
+              )}
+            </button>
+
+            {/* Primary tabs: Programs & Courses ONLY */}
+            <div
+              className="inline-flex items-center gap-1 p-1 rounded-xl"
+              style={{ backgroundColor: 'var(--rush-surface-2)' }}
+              role="tablist"
+              aria-label="Categorical learning progress tier"
+            >
+              {(
+                [
+                  { id: 'PROGRAM', label: 'Programs' },
+                  { id: 'COURSE', label: 'Courses' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTier === tab.id}
+                  onClick={() => setActiveTier(tab.id)}
+                  className="px-3.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors"
+                  style={{
+                    backgroundColor: activeTier === tab.id ? 'var(--rush-primary)' : 'transparent',
+                    color: activeTier === tab.id ? 'var(--rush-on-primary)' : 'var(--rush-on-muted)',
+                  }}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -253,41 +350,53 @@ export function StatisticsView({
           </span>
         </div>
 
-        {filteredCategories.length === 0 ? (
-          <p className="text-sm py-6 text-center" style={{ color: 'var(--rush-on-muted)' }}>
-            No categories in this tier yet. Organize decks from the Categories view.
+        {visibleCategories.length === 0 ? (
+          <p className="text-sm py-8 text-center" style={{ color: 'var(--rush-on-muted)' }}>
+            No {activeTier === 'PROGRAM' ? 'Programs' : 'Courses'} yet. Organize decks from the Categories view.
           </p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {filteredCategories.map((item) => {
-              const isCourse = item.level === 'COURSE';
-              const topicsCount = isCourse
-                ? buildCourseTopicProgressItems(collection, item.category.id).length
-                : 0;
+            {visibleCategories.map((item) => {
+              const subtitle =
+                activeTier === 'PROGRAM'
+                  ? `${buildProgramCourseProgressItems(collection, item.category.id).length} course(s) · ${item.deckCount} deck${item.deckCount === 1 ? '' : 's'}`
+                  : `${item.deckCount} deck${item.deckCount === 1 ? '' : 's'}`;
               return (
                 <button
                   key={item.category.id}
                   type="button"
                   onClick={() => {
-                    if (isCourse) setSelectedCourseId(item.category.id);
-                    else if (item.deckIds.length === 1) onOpenDeck(item.deckIds[0]);
+                    if (activeTier === 'PROGRAM') {
+                      setSelectedProgramId(item.category.id);
+                      setSelectedCourseId(null);
+                    } else {
+                      setSelectedProgramId(null);
+                      setSelectedCourseId(item.category.id);
+                    }
                   }}
-                  className="text-left p-4 rounded-xl border space-y-2.5 transition-transform hover:-translate-y-[1px]"
+                  className="text-left p-4 rounded-2xl border space-y-2.5 transition-transform hover:-translate-y-[1px]"
                   style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
                 >
-                  <div className="flex items-baseline justify-between gap-2">
+                  <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="text-sm font-semibold truncate">{item.category.name}</div>
                       <div className="text-[11px] tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
-                        {item.level.charAt(0) + item.level.slice(1).toLowerCase()} · {item.deckCount} deck{item.deckCount === 1 ? '' : 's'}
-                        {isCourse && topicsCount > 0 ? ` · View ${topicsCount} topic${topicsCount === 1 ? '' : 's'}` : ''}
+                        {subtitle}
                       </div>
                     </div>
-                    <span className="text-sm font-bold tabular-nums">{item.progressPercent}%</span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span className="text-sm font-bold tabular-nums">{item.progressPercent}%</span>
+                      <ChevronRight className="w-3.5 h-3.5 opacity-60" />
+                    </div>
                   </div>
-                  <SegmentedProgressBar item={item} />
+                  <SegmentedProgressBar
+                    learnedPercent={item.learnedPercent}
+                    needsReviewPercent={item.needsReviewPercent}
+                    difficultPercent={item.difficultPercent}
+                    ariaValue={item.progressPercent}
+                  />
                   <div className="text-[11px] tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
-                    {item.studiedCards}/{item.totalCards} studied · {item.learnedCards} learned · {item.difficultCards} difficult
+                    {item.learnedCards}/{item.totalCards} learned · {item.needsReviewCards} review · {item.difficultCards} difficult
                   </div>
                 </button>
               );
@@ -298,7 +407,7 @@ export function StatisticsView({
 
       {/* Coverage & Frequency Battery-Health Grids */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <section className="rounded-2xl p-5 rush-card space-y-3">
+        <section className="rounded-[18px] p-5 rush-card space-y-3">
           <h2 className="text-base font-semibold">Least Reviewed Decks</h2>
           <p className="text-xs" style={{ color: 'var(--rush-on-muted)' }}>
             Ordered by study coverage so unstudied decks surface first.
@@ -333,7 +442,7 @@ export function StatisticsView({
           </div>
         </section>
 
-        <section className="rounded-2xl p-5 rush-card space-y-3">
+        <section className="rounded-[18px] p-5 rush-card space-y-3">
           <h2 className="text-base font-semibold">Most Repeated Decks</h2>
           <p className="text-xs" style={{ color: 'var(--rush-on-muted)' }}>
             Normalized study frequency across Recall and Cram sessions.
@@ -374,7 +483,7 @@ export function StatisticsView({
 
       {/* Accuracy Ranking (min 3 Recall reviews) */}
       {performanceDecks.length > 0 && (
-        <section className="rounded-2xl p-5 rush-card space-y-3">
+        <section className="rounded-[18px] p-5 rush-card space-y-3">
           <h2 className="text-base font-semibold">Recommended to Review (Accuracy)</h2>
           <div className="divide-y" style={{ borderColor: 'var(--rush-border)' }}>
             {performanceDecks.map((m) => (
@@ -411,7 +520,7 @@ export function StatisticsView({
       )}
 
       {/* Review History Table */}
-      <section className="rounded-2xl p-5 rush-card space-y-3 overflow-x-auto">
+      <section className="rounded-[18px] p-5 rush-card space-y-3 overflow-x-auto">
         <h2 className="text-base font-semibold">Recent Review History</h2>
         {recentHistory.length === 0 ? (
           <p className="text-xs py-6 text-center" style={{ color: 'var(--rush-on-muted)' }}>
@@ -455,65 +564,283 @@ export function StatisticsView({
         )}
       </section>
 
-      {/* Two-Column Course Topic Organizer Modal (matching Android CourseTopicsOrganizerDialog) */}
-      {selectedCourse && (
+      {/* Program -> Courses Organizer Dialog (matching Android ProgramCoursesOrganizerDialog) */}
+      {selectedProgram && !selectedCourse && (
         <div
           className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setSelectedCourseId(null)}
+          onClick={closeAllDialogs}
         >
           <div
             className="w-full max-w-2xl rounded-3xl p-6 rush-card space-y-4 max-h-[85vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-lg font-bold">{selectedCourse.name}</h3>
-                <p className="text-xs" style={{ color: 'var(--rush-on-muted)' }}>
-                  Topic Organizer · {selectedCourseTopics.length} topic{selectedCourseTopics.length === 1 ? '' : 's'}
-                </p>
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--rush-on-muted)' }}>
+                  Program
+                </div>
+                <h3 className="text-lg font-bold truncate">{selectedProgram.name}</h3>
+                {selectedProgramItem && (
+                  <p className="text-xs tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
+                    {selectedProgramCourses.length} course{selectedProgramCourses.length === 1 ? '' : 's'} · {selectedProgramItem.learnedCards}/{selectedProgramItem.totalCards} cards learned ({selectedProgramItem.progressPercent}%)
+                  </p>
+                )}
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedCourseId(null)}
-                aria-label="Close topic organizer"
+                onClick={closeAllDialogs}
+                aria-label="Close program organizer"
                 className="p-2 rounded-xl hover:opacity-75"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {selectedCourseTopics.length === 0 ? (
+            {selectedProgramCourses.length === 0 ? (
               <div className="py-10 text-center space-y-2" style={{ color: 'var(--rush-on-muted)' }}>
                 <FolderOpen className="w-8 h-8 mx-auto opacity-60" />
-                <p className="text-sm">No topics assigned under this course yet.</p>
+                <p className="text-sm">No Courses assigned under this Program yet.</p>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-3">
-                {selectedCourseTopics.map((topic) => (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {selectedProgramCourses.map((course: CategoryProgressItem) => (
                   <button
-                    key={topic.category.id}
+                    key={course.category.id}
                     type="button"
-                    onClick={() => {
-                      if (topic.deckIds.length >= 1) {
-                        setSelectedCourseId(null);
-                        onOpenDeck(topic.deckIds[0]);
-                      }
-                    }}
+                    onClick={() => setSelectedCourseId(course.category.id)}
                     className="text-left p-4 rounded-2xl border space-y-2 hover:opacity-90"
                     style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
                   >
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-sm font-semibold truncate">{topic.category.name}</span>
-                      <span className="text-xs font-bold tabular-nums">{topic.progressPercent}%</span>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-sm font-semibold truncate">{course.category.name}</span>
+                      <span className="text-xs font-bold tabular-nums shrink-0">{course.progressPercent}%</span>
                     </div>
-                    <SegmentedProgressBar item={topic} />
+                    <SegmentedProgressBar
+                      learnedPercent={course.learnedPercent}
+                      needsReviewPercent={course.needsReviewPercent}
+                      difficultPercent={course.difficultPercent}
+                      ariaValue={course.progressPercent}
+                    />
                     <div className="text-[11px] tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
-                      {topic.deckCount} deck{topic.deckCount === 1 ? '' : 's'} · {topic.studiedCards}/{topic.totalCards} studied
+                      {course.deckCount} deck{course.deckCount === 1 ? '' : 's'} · {course.learnedCards}/{course.totalCards} learned
                     </div>
                   </button>
                 ))}
               </div>
             )}
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={closeAllDialogs}
+                className="px-4 py-2 rounded-xl text-xs font-semibold"
+                style={{ backgroundColor: 'var(--rush-surface-2)' }}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Course -> Decks / Subdecks / Topics Organizer Dialog (matching Android CourseDecksOrganizerDialog) */}
+      {selectedCourse && selectedCourseHierarchy && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={closeAllDialogs}
+        >
+          <div
+            className="w-full max-w-2xl rounded-3xl p-6 rush-card space-y-5 max-h-[85vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                {selectedProgram && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCourseId(null)}
+                    aria-label={`Back to ${selectedProgram.name}`}
+                    className="p-1.5 rounded-xl hover:opacity-75 mt-0.5 shrink-0"
+                    style={{ backgroundColor: 'var(--rush-surface-2)' }}
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </button>
+                )}
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider truncate" style={{ color: 'var(--rush-on-muted)' }}>
+                    {selectedProgram ? `${selectedProgram.name} · Course` : 'Course'}
+                  </div>
+                  <h3 className="text-lg font-bold truncate">{selectedCourse.name}</h3>
+                  <p className="text-xs tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
+                    {selectedCourseHierarchy.allDecks.length} deck{selectedCourseHierarchy.allDecks.length === 1 ? '' : 's'}
+                    {selectedCourseTopics.length > 0
+                      ? ` · ${selectedCourseTopics.length} topic${selectedCourseTopics.length === 1 ? '' : 's'}`
+                      : ''}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeAllDialogs}
+                aria-label="Close course organizer"
+                className="p-2 rounded-xl hover:opacity-75"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Decks hierarchy (Primary Deck + Subdecks when applicable, else 2-col top-level grid) */}
+            {selectedCourseHierarchy.allDecks.length === 0 && selectedCourseTopics.length === 0 ? (
+              <div className="py-10 text-center space-y-2" style={{ color: 'var(--rush-on-muted)' }}>
+                <FolderOpen className="w-8 h-8 mx-auto opacity-60" />
+                <p className="text-sm">No decks or topics assigned under this Course yet.</p>
+              </div>
+            ) : (
+              <div className="space-y-5">
+                {selectedCourseHierarchy.primaryDeck ? (
+                  <div className="space-y-3">
+                    <div className="text-xs font-semibold" style={{ color: 'var(--rush-on-muted)' }}>
+                      Primary Deck
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const id = selectedCourseHierarchy.primaryDeck!.id;
+                        closeAllDialogs();
+                        onOpenDeck(id);
+                      }}
+                      className="w-full text-left p-4 rounded-2xl border flex items-center justify-between gap-3 hover:opacity-90"
+                      style={{
+                        borderColor: 'var(--rush-primary)',
+                        backgroundColor: 'var(--rush-primary-container)',
+                        color: 'var(--rush-on-primary-container)',
+                      }}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Layers className="w-5 h-5 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold truncate">
+                            {selectedCourseHierarchy.primaryDeck.title}
+                          </div>
+                          <div className="text-xs opacity-80 tabular-nums">
+                            {cardCountByDeckId.get(selectedCourseHierarchy.primaryDeck.id) ?? 0} cards
+                          </div>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 shrink-0" />
+                    </button>
+
+                    {selectedCourseHierarchy.subdecks.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="text-xs font-semibold tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
+                          Subdecks ({selectedCourseHierarchy.subdecks.length})
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {selectedCourseHierarchy.subdecks.map((sd) => (
+                            <button
+                              key={sd.id}
+                              type="button"
+                              onClick={() => {
+                                closeAllDialogs();
+                                onOpenDeck(sd.id);
+                              }}
+                              className="text-left p-3.5 rounded-2xl border hover:opacity-90 space-y-1"
+                              style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
+                            >
+                              <div className="text-sm font-semibold truncate">{sd.title}</div>
+                              <div className="text-[11px] tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
+                                {cardCountByDeckId.get(sd.id) ?? 0} cards
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  selectedCourseHierarchy.topLevelDecks.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="text-xs font-semibold tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
+                        Decks ({selectedCourseHierarchy.topLevelDecks.length})
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {selectedCourseHierarchy.topLevelDecks.map((d) => {
+                          const childCount = selectedCourseHierarchy.subdecksByParentId.get(d.id)?.length ?? 0;
+                          return (
+                            <button
+                              key={d.id}
+                              type="button"
+                              onClick={() => {
+                                closeAllDialogs();
+                                onOpenDeck(d.id);
+                              }}
+                              className="text-left p-3.5 rounded-2xl border hover:opacity-90 space-y-1"
+                              style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
+                            >
+                              <div className="text-sm font-semibold truncate">{d.title}</div>
+                              <div className="text-[11px] tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
+                                {cardCountByDeckId.get(d.id) ?? 0} cards
+                                {childCount > 0 ? ` · ${childCount} subdeck${childCount === 1 ? '' : 's'}` : ''}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )
+                )}
+
+                {/* Scoped Topics inside the opened Course only (never shown as top-level tab) */}
+                {selectedCourseTopics.length > 0 && (
+                  <div className="space-y-2 pt-2 border-t" style={{ borderColor: 'var(--rush-border)' }}>
+                    <div className="text-xs font-semibold tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
+                      Topics ({selectedCourseTopics.length})
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {selectedCourseTopics.map((topic) => (
+                        <button
+                          key={topic.category.id}
+                          type="button"
+                          onClick={() => {
+                            if (topic.deckIds.length >= 1) {
+                              closeAllDialogs();
+                              onOpenDeck(topic.deckIds[0]);
+                            }
+                          }}
+                          className="text-left p-3.5 rounded-2xl border space-y-2 hover:opacity-90"
+                          style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
+                        >
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="text-sm font-semibold truncate">{topic.category.name}</span>
+                            <span className="text-xs font-bold tabular-nums">{topic.progressPercent}%</span>
+                          </div>
+                          <SegmentedProgressBar
+                            learnedPercent={topic.learnedPercent}
+                            needsReviewPercent={topic.needsReviewPercent}
+                            difficultPercent={topic.difficultPercent}
+                            ariaValue={topic.progressPercent}
+                          />
+                          <div className="text-[11px] tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
+                            {topic.deckCount} deck{topic.deckCount === 1 ? '' : 's'} · {topic.learnedCards}/{topic.totalCards} learned
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={closeAllDialogs}
+                className="px-4 py-2 rounded-xl text-xs font-semibold"
+                style={{ backgroundColor: 'var(--rush-surface-2)' }}
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

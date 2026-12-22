@@ -3,12 +3,13 @@ import {
   AlertCircle,
   CheckCircle2,
   Cloud,
-  Download,
+  FileArchive,
   FolderSync,
   HardDriveUpload,
   RefreshCw,
   ShieldCheck,
   Smartphone,
+  Upload,
 } from 'lucide-react';
 import type { RushCollection } from '../types/rush';
 import {
@@ -39,7 +40,6 @@ import {
   type SyncMergeResult,
   type SyncState,
 } from '../utils/syncEngine';
-import { RushExportIconBadge } from './RushSurface';
 
 interface SyncCenterViewProps {
   collection: RushCollection;
@@ -641,7 +641,12 @@ export function SyncCenterView({
       {/* Direct Android <-> PC smart merge tool */}
       <section className="rounded-2xl p-5 rush-card space-y-4">
         <div className="flex items-start gap-3">
-          <RushExportIconBadge size={34} variant="rush" label="RUSH sync file icon" />
+          <div
+            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+            style={{ backgroundColor: 'var(--rush-surface-2)', color: 'var(--rush-primary)' }}
+          >
+            <FileArchive className="w-5 h-5" />
+          </div>
           <div className="min-w-0 space-y-1">
             <h2 className="text-base font-semibold">Direct Android .rush Smart Merge</h2>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--rush-on-muted)' }}>
@@ -670,7 +675,7 @@ export function SyncCenterView({
             className="min-h-[42px] inline-flex items-center gap-2 px-4 rounded-xl text-sm font-medium border"
             style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
           >
-            <Download className="w-4 h-4" />
+            <Upload className="w-4 h-4" />
             <span>Export {ROLLING_SYNC_FILENAME}</span>
           </button>
 

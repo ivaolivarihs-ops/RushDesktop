@@ -25,7 +25,6 @@ import {
   type RushFileInspectResult,
 } from '../utils/rushfileEngine';
 import { readAttachment, saveAttachment, triggerFileDownload } from '../utils/storage';
-import { RushExportIconBadge } from './RushSurface';
 
 const EXPORT_FORMATS: {
   id: ExportFormat;
@@ -223,11 +222,7 @@ export function ExportView({
                 }}
               >
                 {fmt.usesPackageIcon && (
-                  <RushExportIconBadge
-                    size={18}
-                    variant={fmt.id === 'APKG' ? 'apkg' : 'rush'}
-                    label={`${fmt.label} icon`}
-                  />
+                  <FileArchive className="w-4 h-4 shrink-0" style={{ color: 'var(--rush-primary)' }} />
                 )}
                 <span>{fmt.label}</span>
               </button>
@@ -239,15 +234,16 @@ export function ExportView({
           className="flex items-start gap-3.5 p-4 rounded-xl"
           style={{ backgroundColor: 'var(--rush-surface-2)' }}
         >
-          {selectedMeta.usesPackageIcon ? (
-            <RushExportIconBadge
-              size={36}
-              variant={selectedMeta.id === 'APKG' ? 'apkg' : 'rush'}
-              label={`${selectedMeta.label} icon`}
-            />
-          ) : (
-            <FileArchive className="w-6 h-6 shrink-0 mt-0.5" style={{ color: 'var(--rush-primary)' }} />
-          )}
+          <div
+            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+            style={{ backgroundColor: 'var(--rush-surface)', color: 'var(--rush-primary)' }}
+          >
+            {selectedMeta.usesPackageIcon ? (
+              <FileArchive className="w-5 h-5" />
+            ) : (
+              <Upload className="w-5 h-5" />
+            )}
+          </div>
           <div className="space-y-1 min-w-0">
             <div className="text-sm font-semibold">
               {selectedMeta.label}
@@ -351,7 +347,7 @@ export function ExportView({
             color: 'var(--rush-on-primary)',
           }}
         >
-          <Download className="w-4 h-4" />
+          <Upload className="w-4 h-4" />
           <span>{isExporting ? 'Preparing archive...' : `Export ${selectedMeta.label}`}</span>
         </button>
 
@@ -368,7 +364,12 @@ export function ExportView({
         <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md rounded-2xl p-6 space-y-4 rush-card">
             <div className="flex items-center gap-3">
-              <RushExportIconBadge size={32} variant="apkg" label="APKG icon" />
+              <div
+                className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                style={{ backgroundColor: 'var(--rush-surface-2)', color: 'var(--rush-primary)' }}
+              >
+                <FileArchive className="w-5 h-5" />
+              </div>
               <h2 className="text-lg font-bold">APKG Export Options</h2>
             </div>
 
@@ -573,7 +574,12 @@ export function ImportView({
         }}
       >
         <div className="flex justify-center">
-          <RushExportIconBadge size={44} variant="rush" label="RUSH archive import icon" />
+          <div
+            className="w-12 h-12 rounded-2xl flex items-center justify-center"
+            style={{ backgroundColor: 'var(--rush-surface-2)', color: 'var(--rush-primary)' }}
+          >
+            <Download className="w-6 h-6" />
+          </div>
         </div>
         <div className="space-y-1">
           <h2 className="text-base font-semibold">Select a .rush or .apkg archive</h2>
@@ -591,7 +597,7 @@ export function ImportView({
             color: 'var(--rush-on-primary)',
           }}
         >
-          <Upload className="w-4 h-4" />
+          <Download className="w-4 h-4" />
           <span>{isWorking ? 'Validating...' : 'Choose File'}</span>
         </button>
         <input
@@ -647,11 +653,12 @@ export function ImportView({
       {pending && (
         <section className="rounded-2xl p-5 rush-card space-y-4" data-testid="import-preview-card">
           <div className="flex items-center gap-3">
-            <RushExportIconBadge
-              size={34}
-              variant={pendingRush ? 'rush' : 'apkg'}
-              label="Archive verified icon"
-            />
+            <div
+              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+              style={{ backgroundColor: 'var(--rush-surface-2)', color: 'var(--rush-primary)' }}
+            >
+              <FileArchive className="w-5 h-5" />
+            </div>
             <div>
               <h2 className="text-base font-bold">
                 {pendingRush

@@ -2,12 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   Clock,
   RotateCcw,
   Star,
   Volume2,
   VolumeX,
+  X,
   XCircle,
 } from 'lucide-react';
 import type {
@@ -26,7 +28,9 @@ import {
 } from '../utils/fsrsScheduler';
 import { parseClozeSegments, resolveEffectiveCardType, resolveMcqMetadata } from '../utils/noteCodec';
 import {
+  clampTimerSeconds,
   formatClockMMSS,
+  formatTimerLabel,
   playTimerPopSound,
   TIMER_BOUNDS,
   type StudyTimerPreferences,
@@ -54,6 +58,9 @@ interface ReviewerViewProps {
   fsrsParameterSets?: FsrsParameterSetEntity[];
   schedulingSettings?: SchedulingSettings;
   timerPrefs?: StudyTimerPreferences;
+  onToggleTimer?: (kind: StudyCardFilter, enabled: boolean) => void;
+  onSelectTimerDuration?: (kind: StudyCardFilter, seconds: number) => void;
+  onRestoreTimerDefault?: (kind: StudyCardFilter) => void;
   onRateCard: (cardId: string, rating: ReviewRating) => void;
   onTagCramDifficulty: (cardId: string, difficulty: CramDifficulty) => void;
   onToggleFavoriteCard?: (cardId: string) => void;
@@ -81,6 +88,9 @@ export function ReviewerView({
   fsrsParameterSets,
   schedulingSettings,
   timerPrefs = DEFAULT_TIMER_PREFS,
+  onToggleTimer,
+  onSelectTimerDuration,
+  onRestoreTimerDefault,
   onRateCard,
   onTagCramDifficulty,
   onToggleFavoriteCard,
@@ -110,10 +120,40 @@ export function ReviewerView({
   const [soundMutedSession, setSoundMutedSession] = useState(false);
   const [reviewAnswersOpen, setReviewAnswersOpen] = useState(false);
   const [snapshots, setSnapshots] = useState<Record<number, CardAttemptSnapshot>>({});
+  const [timerMenuOpen, setTimerMenuOpen] = useState(false);
+  const [customTimerOpen, setCustomTimerOpen] = useState(false);
+  const [customTimerInput, setCustomTimerInput] = useState(String(activeTimerConfig.durationSec));
+  const timerMenuRef = useRef<HTMLDivElement | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressTriggeredRef = useRef(false);
 
   // Track which queue indices already fired the pop sound or committed DB writes
   const popFiredRef = useRef<Set<number>>(new Set());
   const committedWritesRef = useRef<Set<number>>(new Set());
+
+  const timerDefaultSec =
+    filter === 'MCQ' ? TIMER_BOUNDS.mcqDefaultSec : TIMER_BOUNDS.flashcardDefaultSec;
+  const timerPresets =
+    filter === 'MCQ' ? TIMER_BOUNDS.mcqPresets : TIMER_BOUNDS.flashcardPresets;
+
+  // Keep remaining time aligned when user changes timer duration from the card control
+  useEffect(() => {
+    if (!revealed && !timerExpired && !snapshots[index]) {
+      setRemainingSec(activeTimerConfig.durationSec);
+    }
+  }, [activeTimerConfig.durationSec, index, revealed, snapshots, timerExpired]);
+
+  // Close timer dropdown on outside click
+  useEffect(() => {
+    if (!timerMenuOpen) return;
+    const onDocClick = (ev: MouseEvent) => {
+      if (timerMenuRef.current && !timerMenuRef.current.contains(ev.target as Node)) {
+        setTimerMenuOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onDocClick);
+    return () => window.removeEventListener('mousedown', onDocClick);
+  }, [timerMenuOpen]);
 
   const card = queue[index];
   const isFinished = queue.length === 0 || index >= queue.length;
@@ -631,18 +671,187 @@ export function ReviewerView({
         />
       </div>
 
-      {/* Independent Study Timer bar */}
-      {activeTimerConfig.enabled && (
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-xs tabular-nums">
-            <span className="inline-flex items-center gap-1.5 font-mono font-semibold" style={{ color: timerColor }}>
-              <Clock className="w-3.5 h-3.5" />
-              <span>{timerExpired ? "Time's up" : formatClockMMSS(remainingSec)}</span>
-            </span>
-            <span style={{ color: 'var(--rush-on-muted)' }}>
-              {revealed && !timerExpired ? 'Paused' : `${filter === 'MCQ' ? 'MCQ' : 'Flashcard'} timer`}
-            </span>
+      {/* Inline Interactive Study Timer Bar (matching Android StudyTimerBar.kt) */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+          <div className="relative" ref={timerMenuRef}>
+            <div
+              className="inline-flex items-center rounded-xl border overflow-hidden"
+              style={{
+                borderColor: timerExpired
+                  ? '#dc2626'
+                  : activeTimerConfig.enabled
+                    ? 'var(--rush-border-strong)'
+                    : 'var(--rush-border)',
+                backgroundColor: timerExpired
+                  ? 'rgba(220, 38, 38, 0.14)'
+                  : 'var(--rush-surface-2)',
+              }}
+            >
+              <button
+                type="button"
+                data-testid="study-timer-toggle"
+                onClick={() => {
+                  if (longPressTriggeredRef.current) {
+                    longPressTriggeredRef.current = false;
+                    return;
+                  }
+                  const nextEnabled = !activeTimerConfig.enabled;
+                  onToggleTimer?.(filter, nextEnabled);
+                  if (nextEnabled && !revealed && !timerExpired && remainingSec <= 0) {
+                    setRemainingSec(activeTimerConfig.durationSec);
+                  }
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setTimerMenuOpen((v) => !v);
+                }}
+                onPointerDown={() => {
+                  longPressTriggeredRef.current = false;
+                  if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
+                  longPressTimerRef.current = window.setTimeout(() => {
+                    longPressTriggeredRef.current = true;
+                    setTimerMenuOpen(true);
+                  }, 480);
+                }}
+                onPointerUp={() => {
+                  if (longPressTimerRef.current) {
+                    window.clearTimeout(longPressTimerRef.current);
+                    longPressTimerRef.current = null;
+                  }
+                }}
+                onPointerLeave={() => {
+                  if (longPressTimerRef.current) {
+                    window.clearTimeout(longPressTimerRef.current);
+                    longPressTimerRef.current = null;
+                  }
+                }}
+                title="Click to toggle timer ON/OFF · Right-click or hold to adjust duration"
+                aria-label={
+                  !activeTimerConfig.enabled
+                    ? 'Timer Off — click to enable'
+                    : timerExpired
+                      ? "Time's up"
+                      : `${formatClockMMSS(remainingSec)} remaining — click to turn off`
+                }
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 font-mono font-semibold hover:opacity-85 transition-opacity"
+                style={{
+                  color: !activeTimerConfig.enabled
+                    ? 'var(--rush-on-muted)'
+                    : timerColor,
+                }}
+              >
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {!activeTimerConfig.enabled
+                    ? 'Timer Off'
+                    : timerExpired
+                      ? "Time's up"
+                      : revealed
+                        ? `${formatClockMMSS(remainingSec)} (Stopped)`
+                        : formatClockMMSS(remainingSec)}
+                </span>
+              </button>
+              <button
+                type="button"
+                data-testid="study-timer-menu-button"
+                onClick={() => setTimerMenuOpen((v) => !v)}
+                aria-label="Adjust study timer duration"
+                title="Adjust timer duration"
+                className="px-1.5 py-1 border-l hover:opacity-80"
+                style={{
+                  borderColor: 'var(--rush-border)',
+                  color: 'var(--rush-on-muted)',
+                }}
+              >
+                <ChevronDown className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {timerMenuOpen && (
+              <div
+                role="menu"
+                className="absolute left-0 mt-1.5 z-40 w-60 rounded-2xl p-2 border shadow-xl rush-card space-y-1.5"
+                style={{ borderColor: 'var(--rush-border-strong)' }}
+              >
+                <div className="px-2 pt-1 pb-0.5 flex items-center justify-between text-[11px]" style={{ color: 'var(--rush-on-muted)' }}>
+                  <span className="font-semibold">
+                    {filter === 'MCQ' ? 'MCQ Timer' : 'Flashcard Timer'}
+                  </span>
+                  <span className="tabular-nums">
+                    {formatTimerLabel(activeTimerConfig.durationSec)}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-1 px-1">
+                  {timerPresets.map((sec) => {
+                    const selected = activeTimerConfig.durationSec === sec;
+                    return (
+                      <button
+                        key={sec}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          onSelectTimerDuration?.(filter, sec);
+                          if (!revealed && !timerExpired) setRemainingSec(sec);
+                          setTimerMenuOpen(false);
+                        }}
+                        className="px-2 py-1.5 rounded-lg text-xs font-medium tabular-nums border transition-colors"
+                        style={{
+                          backgroundColor: selected ? 'var(--rush-primary)' : 'var(--rush-surface-2)',
+                          color: selected ? 'var(--rush-on-primary)' : 'var(--rush-on-surface)',
+                          borderColor: selected ? 'var(--rush-primary)' : 'var(--rush-border)',
+                        }}
+                      >
+                        {formatTimerLabel(sec)}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="border-t pt-1 space-y-0.5" style={{ borderColor: 'var(--rush-border)' }}>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setCustomTimerInput(String(activeTimerConfig.durationSec));
+                      setTimerMenuOpen(false);
+                      setCustomTimerOpen(true);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium hover:opacity-80"
+                    style={{ backgroundColor: 'var(--rush-surface-2)' }}
+                  >
+                    Custom duration...
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onRestoreTimerDefault?.(filter);
+                      if (!revealed && !timerExpired) setRemainingSec(timerDefaultSec);
+                      setTimerMenuOpen(false);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium hover:opacity-80 flex items-center justify-between"
+                    style={{ color: 'var(--rush-on-muted)' }}
+                  >
+                    <span>Restore default</span>
+                    <span className="tabular-nums">{formatTimerLabel(timerDefaultSec)}</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
+
+          <span style={{ color: 'var(--rush-on-muted)' }}>
+            {!activeTimerConfig.enabled
+              ? `Saved: ${formatTimerLabel(activeTimerConfig.durationSec)}`
+              : revealed && !timerExpired
+                ? 'Paused'
+                : `${filter === 'MCQ' ? 'MCQ' : 'Flashcard'} timer`}
+          </span>
+        </div>
+
+        {activeTimerConfig.enabled && (
           <div className="h-1 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--rush-surface-2)' }}>
             <div
               className="h-full rounded-full transition-all duration-300"
@@ -652,8 +861,8 @@ export function ReviewerView({
               }}
             />
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Card surface (with red expiration border when timer hits 0) */}
       <div
@@ -890,6 +1099,78 @@ export function ReviewerView({
               {btn.label} <span className="opacity-65 font-normal text-xs">({btn.key})</span>
             </button>
           ))}
+        </div>
+      )}
+
+      {/* Custom Timer Duration Dialog (1–600s, matching Android StudyTimerBar.kt) */}
+      {customTimerOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setCustomTimerOpen(false)}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const clamped = clampTimerSeconds(Number(customTimerInput), timerDefaultSec);
+              onSelectTimerDuration?.(filter, clamped);
+              if (!revealed && !timerExpired) setRemainingSec(clamped);
+              setCustomTimerOpen(false);
+            }}
+            className="w-full max-w-xs rounded-2xl p-5 rush-card space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold">
+                Custom {filter === 'MCQ' ? 'MCQ' : 'Flashcard'} Timer
+              </h2>
+              <button
+                type="button"
+                onClick={() => setCustomTimerOpen(false)}
+                aria-label="Close custom timer dialog"
+                className="p-1 rounded-lg hover:opacity-75"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              <label
+                htmlFor="custom-timer-seconds"
+                className="block text-xs font-medium"
+                style={{ color: 'var(--rush-on-muted)' }}
+              >
+                Seconds ({TIMER_BOUNDS.minSec}–{TIMER_BOUNDS.maxSec})
+              </label>
+              <input
+                id="custom-timer-seconds"
+                type="number"
+                min={TIMER_BOUNDS.minSec}
+                max={TIMER_BOUNDS.maxSec}
+                autoFocus
+                required
+                value={customTimerInput}
+                onChange={(e) => setCustomTimerInput(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border bg-transparent text-sm tabular-nums outline-none"
+                style={{ borderColor: 'var(--rush-border)' }}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setCustomTimerOpen(false)}
+                className="px-3.5 py-2 rounded-xl text-xs font-medium"
+                style={{ backgroundColor: 'var(--rush-surface-2)' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl text-xs font-semibold"
+                style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
+              >
+                Apply
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
