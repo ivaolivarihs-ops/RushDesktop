@@ -16,10 +16,9 @@ app/
     │   │   │   ├── drive/            # GoogleDriveApiClient, AuthHelper, BackupCoordinator (staged RUSH/Sync + RUSH/Backups), LinkParser, Models, RushSyncMetadata
     │   │   │   ├── export/           # ApkgPackageManager.kt (.rush/.apkg routing + anki2/anki21b), DeckExporter.kt (.rush/.apkg/CSV/TSV/TXT)
     │   │       │   ├── importer/         # QuizletImporter.kt, BulkImporter.kt, NoteDocumentParser.kt (DOCX/DOC/PDF)
-    │   │       │   ├── local/            # RushDatabase.kt (v15), CardImageStorage.kt, NoteAttachmentStorage.kt, dao/* (incl. SyncRecordStateDao), entity/* (incl. SyncRecordStateEntity)
-    │   │       │   └── repository/       # RushRepository.kt (Room transactions, flows, tracked mutations, undo/redo, Cram/Diagnostic, notes, cross-platform sync helpers)
+    │   │       │   ├── local/            # RushDatabase.kt (v14), CardImageStorage.kt, NoteAttachmentStorage.kt, dao/*, entity/*
+    │   │       │   └── repository/       # RushRepository.kt (Room transactions, flows, tracked mutations, undo/redo, Cram/Diagnostic, notes, validateRushArchiveFile)
     │   │       ├── domain/
-    │   │       │   ├── CrossPlatformSyncEngine.kt # Pure-Kotlin 3-way sync, delta builder/applier, conflict planner, media SHA-256 dedup
     │   │       │   ├── AnalyticsEngine.kt        # Dashboard, heatmap, retention & per-deck mastery calculations
     │   │       │   ├── CardTypeDetector.kt       # Automatic & manual BASIC / CLOZE / MULTIPLE_CHOICE, resolveEffectiveCardType & filter matching
     │   │       │   ├── ClozeParser.kt            # {{c1::answer::hint}} parser and prompt/reveal formatter
@@ -45,7 +44,7 @@ app/
 
 ---
 
-## 2. Database Schema (`RushDatabase`, Version 15) & Migrations
+## 2. Database Schema (`RushDatabase`, Version 14) & Migrations
 Database file: `rush_flashcards.db`. Type converters in `Converters.kt` map enums (`DeckSourceType`, `CardStatus`, `ReviewRating`, `CramDifficulty`, `StudyMode`, `CardType`, `ActivityType`, `DiagnosticAssessmentStatus`, `DiagnosticClassification`, `CategoryLevel`, `CramSessionStatus`, `CramEvaluation`) to `String` (with `StudyCardFilter` also defined in `Converters.kt` for study-format filtering: `FLASHCARDS`, `MCQ`).
 
 ### Entities & Relationships
@@ -61,12 +60,11 @@ Database file: `rush_flashcards.db`. Type converters in `Converters.kt` map enum
 10. **`deck_notes` (`DeckNoteEntity`)**: `id` (PK), `deckId` (FK -> `decks.id` `CASCADE`), `title`, `contentJson` (`NoteRichDocument` serialized blocks: headings, paragraphs, lists, tables, images, documents), `plainTextPreview`, `contentHash` (canonical SHA-256 deduplication key), `sortOrder`, `createdAt`, `updatedAt`, `deletedAt`.
 11. **`cram_sessions` (`CramSessionEntity`)** & **`cram_question_states` (`CramQuestionStateEntity`)**: Persistent Flashcard & MCQ Cram session state (`cardFilterKey`, score counters, queue order JSON) and per-card question states (`UNIQUE(sessionId, cardId)`, `selectedChoiceLabel`, `isRationaleRevealed`, `evaluation`, `isSkipped`).
 12. **`fsrs_parameter_sets` (`FsrsParameterSetEntity`)**: Versioned FSRS-6 parameter sets (`default_fsrs6_v1`).
-13. **`sync_record_state` (`SyncRecordStateEntity`)**: Cross-platform 3-way sync baseline ledger with composite PK `(entityType, entityId)`, `updatedAt`, `deletedAt`, `contentHash`, `lastSyncedAt`.
 
 ### Registered DAOs on `RushDatabase`
-`CategoryDao`, `DeckDao`, `CardDao`, `CardImageDao`, `ReviewHistoryDao`, `SettingsDao`, `ActivityLogDao`, `DiagnosticDao`, `NoteDao`, `CramSessionDao`, `FsrsParameterSetDao`, `SyncRecordStateDao`.
+`CategoryDao`, `DeckDao`, `CardDao`, `CardImageDao`, `ReviewHistoryDao`, `SettingsDao`, `ActivityLogDao`, `DiagnosticDao`, `NoteDao`, `CramSessionDao`, `FsrsParameterSetDao`.
 
-### Migration Chain (`MIGRATION_2_3` -> `MIGRATION_14_15`)
+### Migration Chain (`MIGRATION_2_3` -> `MIGRATION_13_14`)
 - **`2 -> 3`**: Adds `decks.parentDeckId` (indexed) and `decks.isMainDeck`.
 - **`3 -> 4`**: Adds `cards.cramDifficulty` (indexed).
 - **`4 -> 5`**: Adds `cards.cramReviewCount` and `cards.lastCramStudiedAt`.
@@ -79,10 +77,6 @@ Database file: `rush_flashcards.db`. Type converters in `Converters.kt` map enum
 - **`11 -> 12`**: Creates `cram_sessions` and `cram_question_states` with `UNIQUE(sessionId, cardId)` and `CASCADE` foreign keys.
 - **`12 -> 13`**: Adds `reviewType`, `schedulerVersion`, and `parameterSetId` columns to `review_history`, creates `fsrs_parameter_sets`, and seeds `default_fsrs6_v1`.
 - **`13 -> 14`**: Adds `categories.level` (default `'GENERAL'`), `decks.{programCategoryId, courseCategoryId, topicCategoryId}` with indexes, and `cram_question_states.isSkipped` (default `0`).
-- **`14 -> 15`**: Additive migration creating `sync_record_state` and indexes for cross-platform 3-way sync baseline tracking (zero changes to existing user tables).
-
-## 2b. Standalone Windows Desktop Module (`desktopApp/`)
-Independent Compose Multiplatform (JVM Desktop) Gradle project (`desktopApp/settings.gradle.kts`, `desktopApp/build.gradle.kts`) reusing pure-Kotlin sources from `../app/src/main/java` (`domain/**`, `data/local/entity/**` via `androidx.room:room-common:2.6.1`, `ApkjFormat.kt`, `GoogleDriveLinkParser.kt`, `RushSyncMetadata.kt`, `data/importer/**`, `DeckExporter.kt`) so Android `:app` CI stays completely isolated. Uses `%LOCALAPPDATA%\RUSH\` for atomic storage (`rush_library.json`, `sync_base_index.json`, `media/`, `attachments/`, `backups/`), RFC 8252 loopback OAuth + PKCE (`RUSH_GOOGLE_DESKTOP_CLIENT_ID` env var or Settings input), Java Sound API timer pop chime, native Windows `FileDialog` import/export, and the same `RUSH/Sync/` (`rush_sync_latest.rush` + `sync_state.json`) & `RUSH/Backups/` layout as Android. Packaged via `jpackage` (`.msi`/`.exe`) in `.github/workflows/windows.yml`.
 
 ---
 

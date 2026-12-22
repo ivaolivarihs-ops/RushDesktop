@@ -18,15 +18,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import com.rush.flashcards.data.backup.ApkjPayload
-import com.rush.flashcards.domain.CrossPlatformSyncEngine
-import com.rush.flashcards.domain.SyncAction
-import com.rush.flashcards.domain.SyncDeviceMeta
-import com.rush.flashcards.domain.SyncDevicePlatform
-import com.rush.flashcards.domain.SyncManifest
-import com.rush.flashcards.domain.SyncPlan
-import com.rush.flashcards.domain.SyncRecordIndexEntry
-import com.rush.flashcards.domain.SyncResolutionChoice
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -57,9 +48,6 @@ class GoogleDriveBackupCoordinator(
         private const val KEY_SYNC_META_FILE_ID = "gdrive_sync_meta_file_id"
         private const val KEY_SYNCED_REMOTE_SIGNATURES = "gdrive_synced_remote_signatures"
         private const val KEY_LAST_REMOTE_CHECK_AT = "gdrive_last_remote_check_at"
-        private const val KEY_DEVICE_ID = "rush_device_id"
-        private const val KEY_SYNC_REVISION = "sync_last_revision"
-        private const val KEY_SYNC_STATE_FILE_ID = "gdrive_sync_state_file_id"
 
         const val RUSH_ROOT_FOLDER_NAME = "RUSH"
         const val RUSH_SYNC_FOLDER_NAME = "Sync"
@@ -224,19 +212,8 @@ class GoogleDriveBackupCoordinator(
     private val _events = MutableStateFlow<String?>(null)
     val events: StateFlow<String?> = _events.asStateFlow()
 
-    private data class PendingCrossPlatformConflictData(
-        val plan: SyncPlan,
-        val localPayload: ApkjPayload,
-        val remotePayload: ApkjPayload,
-        val baseIndex: Map<String, SyncRecordIndexEntry>,
-        val driveFile: DriveBackupFile,
-        val remoteManifest: SyncManifest?,
-        val syncFolderId: String
-    )
-
     private var lastDownloadedRestoreFile: File? = null
     private var lastDownloadedMetaFile: File? = null
-    private var pendingConflictData: PendingCrossPlatformConflictData? = null
     @Volatile
     private var lastRemoteCheckAtMs: Long = 0L
     @Volatile
@@ -745,133 +722,16 @@ class GoogleDriveBackupCoordinator(
                                 }
                             }
                             val validated = repo.validateAndInspectApkgBackup(localApkg, localMeta)
-                            val remoteMetaPayload = validated.rushMetadata?.payload
-                            val remoteApkjPayload = if (remoteMetaPayload != null) {
-                                ApkjPayload(
-                                    categories = remoteMetaPayload.categories,
-                                    decks = remoteMetaPayload.decks,
-                                    cards = remoteMetaPayload.cards,
-                                    cardImages = remoteMetaPayload.cardImages,
-                                    reviewHistory = remoteMetaPayload.reviewHistory,
-                                    settings = remoteMetaPayload.settings,
-                                    diagnosticAssessments = remoteMetaPayload.diagnosticAssessments,
-                                    diagnosticQuestionResults = remoteMetaPayload.diagnosticQuestionResults,
-                                    deckNotes = remoteMetaPayload.deckNotes,
-                                    cramSessions = remoteMetaPayload.cramSessions,
-                                    cramQuestionStates = remoteMetaPayload.cramQuestionStates,
-                                    activityLogs = remoteMetaPayload.activityLogs,
-                                    fsrsParameterSets = remoteMetaPayload.fsrsParameterSets
-                                )
-                            } else null
-
-                            if (!isLegacyApkg && remoteApkjPayload != null) {
-                                val localPayload = repo.buildLocalApkjPayload()
-                                val baseIndex = repo.getSyncRecordBaseIndex()
-                                val deviceId = getOrCreateDeviceId()
-                                val localRev = repo.getSettingValue(KEY_SYNC_REVISION)?.toLongOrNull() ?: 0L
-                                val remoteManifest = tryDownloadRemoteSyncManifest(folderId, tokenFromCache = null, mergeDir = mergeDir)
-                                val localMetaObj = SyncDeviceMeta(
-                                    deviceId = deviceId,
-                                    deviceName = android.os.Build.MODEL ?: "Android Phone",
-                                    platform = SyncDevicePlatform.ANDROID,
-                                    lastModifiedAt = CrossPlatformSyncEngine.latestMutationTimestamp(localPayload),
-                                    revision = localRev
-                                )
-                                val remoteMetaObj = SyncDeviceMeta(
-                                    deviceId = remoteManifest?.deviceId.orEmpty().ifBlank { "remote" },
-                                    deviceName = remoteManifest?.deviceName.orEmpty().ifBlank { "Windows Desktop" },
-                                    platform = remoteManifest?.platform ?: SyncDevicePlatform.UNKNOWN,
-                                    lastModifiedAt = maxOf(
-                                        remoteManifest?.syncedAt ?: 0L,
-                                        file.modifiedAtMs,
-                                        CrossPlatformSyncEngine.latestMutationTimestamp(remoteApkjPayload)
-                                    ),
-                                    revision = remoteManifest?.revision ?: 0L,
-                                    parentRevision = remoteManifest?.parentRevision
-                                )
-                                val plan = CrossPlatformSyncEngine.planThreeWaySync(
-                                    baseIndex = baseIndex,
-                                    localPayload = localPayload,
-                                    remotePayload = remoteApkjPayload,
-                                    localMeta = localMetaObj,
-                                    remoteMeta = remoteMetaObj
-                                )
-                                when (plan.action) {
-                                    SyncAction.NO_OP -> {
-                                        val nowIdx = CrossPlatformSyncEngine.buildRecordIndex(localPayload)
-                                        repo.replaceSyncRecordBaseIndex(nowIdx, System.currentTimeMillis())
-                                        mergedCount++
-                                    }
-                                    SyncAction.PULL_REMOTE, SyncAction.AUTO_MERGE -> {
-                                        val merged = plan.mergedPayload ?: remoteApkjPayload
-                                        val nowTs = System.currentTimeMillis()
-                                        val newIndex = CrossPlatformSyncEngine.buildRecordIndex(merged)
-                                        val summary = repo.applyCrossPlatformMergedPayload(merged, newIndex, nowTs)
-                                        decksAdded += summary.decksAdded
-                                        cardsAdded += summary.cardsAdded
-                                        reviewsRestored += summary.historyEntriesRestored
-                                        notesRestored += summary.notesRestored
-                                        mergedCount++
-                                        if (plan.action == SyncAction.AUTO_MERGE) {
-                                            publishSyncStateAndSnapshot(folderId, merged, localRev + 1L, remoteManifest?.revision, nowTs, mergeDir)
-                                        }
-                                    }
-                                    SyncAction.PUSH_LOCAL -> {
-                                        val nowTs = System.currentTimeMillis()
-                                        publishSyncStateAndSnapshot(folderId, localPayload, localRev + 1L, remoteManifest?.revision, nowTs, mergeDir)
-                                        repo.replaceSyncRecordBaseIndex(CrossPlatformSyncEngine.buildRecordIndex(localPayload), nowTs)
-                                        mergedCount++
-                                    }
-                                    SyncAction.CONFLICT -> {
-                                        pendingConflictData = PendingCrossPlatformConflictData(
-                                            plan = plan,
-                                            localPayload = localPayload,
-                                            remotePayload = remoteApkjPayload,
-                                            baseIndex = baseIndex,
-                                            driveFile = file,
-                                            remoteManifest = remoteManifest,
-                                            syncFolderId = _status.value.syncFolderId ?: folderId
-                                        )
-                                        _status.update { cur ->
-                                            cur.copy(
-                                                isRestoring = false,
-                                                pendingSyncConflict = CrossPlatformSyncConflict(
-                                                    remoteDeviceName = plan.remoteMeta.deviceName,
-                                                    remotePlatform = plan.remoteMeta.platform,
-                                                    remoteTimestampMs = plan.remoteMeta.lastModifiedAt,
-                                                    localTimestampMs = plan.localMeta.lastModifiedAt,
-                                                    isRemoteNewer = plan.isRemoteNewer,
-                                                    localDeckCount = plan.localDeckCount,
-                                                    localCardCount = plan.localCardCount,
-                                                    localReviewCount = plan.localReviewCount,
-                                                    remoteDeckCount = plan.remoteDeckCount,
-                                                    remoteCardCount = plan.remoteCardCount,
-                                                    remoteReviewCount = plan.remoteReviewCount,
-                                                    nonConflictingLocalChanges = plan.nonConflictingLocalChanges,
-                                                    nonConflictingRemoteChanges = plan.nonConflictingRemoteChanges,
-                                                    conflicts = plan.conflicts,
-                                                    summaryText = plan.summary
-                                                ),
-                                                syncState = SyncState.PENDING,
-                                                statusText = "Version conflict — please choose which data to keep"
-                                            )
-                                        }
-                                        _events.value = "Sync conflict detected. Choose which version of RUSH data to use."
-                                        return@withLock
-                                    }
-                                }
-                            } else {
-                                val summary = repo.restoreFromApkgSyncBackup(
-                                    apkgFile = localApkg,
-                                    rushMetadata = validated.rushMetadata,
-                                    replaceExisting = false
-                                )
-                                decksAdded += summary.decksAdded
-                                cardsAdded += summary.cardsAdded
-                                reviewsRestored += summary.historyEntriesRestored
-                                notesRestored += summary.notesRestored
-                                mergedCount++
-                            }
+                            val summary = repo.restoreFromApkgSyncBackup(
+                                apkgFile = localApkg,
+                                rushMetadata = validated.rushMetadata,
+                                replaceExisting = false
+                            )
+                            decksAdded += summary.decksAdded
+                            cardsAdded += summary.cardsAdded
+                            reviewsRestored += summary.historyEntriesRestored
+                            notesRestored += summary.notesRestored
+                            mergedCount++
 
                             // Replace any older signature for this same Drive file ID and persist only on success.
                             knownSignatures.removeAll { it.startsWith("${file.id}:") }
@@ -1075,38 +935,6 @@ class GoogleDriveBackupCoordinator(
 
                             repo.setSetting(KEY_SYNC_FILE_ID, promotedRush.id)
                             repo.setSetting(KEY_SYNC_META_FILE_ID, "")
-
-                            // Publish cross-platform sync_state.json alongside the rolling snapshot.
-                            runCatching {
-                                val nowTs = System.currentTimeMillis()
-                                val localRev = (repo.getSettingValue(KEY_SYNC_REVISION)?.toLongOrNull() ?: 0L) + 1L
-                                val payload = repo.buildLocalApkjPayload()
-                                val manifest = CrossPlatformSyncEngine.buildManifest(
-                                    payload = payload,
-                                    deviceId = getOrCreateDeviceId(),
-                                    deviceName = android.os.Build.MODEL ?: "Android Phone",
-                                    platform = SyncDevicePlatform.ANDROID,
-                                    revision = localRev,
-                                    parentRevision = null,
-                                    nowMs = nowTs
-                                )
-                                val stateFile = File(tempRush.parentFile ?: cacheDir, SyncManifest.SYNC_STATE_FILENAME)
-                                stateFile.writeText(CrossPlatformSyncEngine.encodeManifest(manifest), Charsets.UTF_8)
-                                val existingStateId = repo.getSettingValue(KEY_SYNC_STATE_FILE_ID)?.takeIf { it.isNotBlank() }
-                                    ?: apiClient.findFileIdByName(hierarchy.syncFolder.id, SyncManifest.SYNC_STATE_FILENAME, token)
-                                val uploadedState = apiClient.uploadOrUpdateFile(
-                                    folderId = hierarchy.syncFolder.id,
-                                    existingFileId = existingStateId,
-                                    fileName = SyncManifest.SYNC_STATE_FILENAME,
-                                    localFile = stateFile,
-                                    accessToken = token,
-                                    mediaType = "application/json"
-                                )
-                                repo.setSetting(KEY_SYNC_STATE_FILE_ID, uploadedState.id)
-                                repo.setSetting(KEY_SYNC_REVISION, localRev.toString())
-                                repo.replaceSyncRecordBaseIndex(CrossPlatformSyncEngine.buildRecordIndex(payload), nowTs)
-                                stateFile.delete()
-                            }
 
                             // Remove superseded rolling sync files and any stale staging files inside RUSH/Sync only.
                             val oldSyncIdsToRemove = buildSet {
@@ -1495,210 +1323,6 @@ class GoogleDriveBackupCoordinator(
                 statusText = computeStatusText(cur.isConnected, cur.isOnline, false, cur.hasPendingChanges, cur.lastSyncError, cur.lastSyncedAt)
             )
         }
-    }
-
-    fun resolveSyncConflict(choice: SyncResolutionChoice) {
-        val data = pendingConflictData ?: return
-        val folderId = _status.value.folderId ?: _status.value.rootFolderId ?: return
-        scope.launch {
-            syncMutex.withLock {
-                val nowTs = System.currentTimeMillis()
-                val workDir = File(cacheDir, "gdrive_conflict_resolve").apply { mkdirs() }
-                try {
-                    _status.update {
-                        it.copy(
-                            isRestoring = true,
-                            pendingSyncConflict = null,
-                            syncState = SyncState.SYNCING,
-                            statusText = "Saving safety backup before applying choice..."
-                        )
-                    }
-
-                    // Always preserve a recoverable backup before applying any potentially destructive choice.
-                    val safetyFile = File(workDir, buildManualBackupFilename(nowTs))
-                    repo.exportAllToRush(safetyFile)
-                    runCatching {
-                        withDriveToken(_status.value.accountName) { token ->
-                            val hierarchy = resolveOrRecoverHierarchy(folderId, token)
-                            apiClient.uploadOrUpdateFile(
-                                folderId = hierarchy.backupsFolder.id,
-                                existingFileId = null,
-                                fileName = safetyFile.name,
-                                localFile = safetyFile,
-                                accessToken = token,
-                                mediaType = "application/octet-stream"
-                            )
-                        }
-                    }
-
-                    val result = CrossPlatformSyncEngine.executeResolution(
-                        plan = data.plan,
-                        choice = choice,
-                        localPayload = data.localPayload,
-                        remotePayload = data.remotePayload,
-                        baseIndex = data.baseIndex
-                    )
-                    repo.applyCrossPlatformMergedPayload(result.payload, result.newBaseIndex, nowTs)
-
-                    val nextRevision = maxOf(data.plan.localMeta.revision, data.plan.remoteMeta.revision) + 1L
-                    if (result.requiresUploadToRemote) {
-                        publishSyncStateAndSnapshot(
-                            folderId = folderId,
-                            payload = result.payload,
-                            revision = nextRevision,
-                            parentRevision = data.remoteManifest?.revision,
-                            nowTs = nowTs,
-                            workDir = workDir
-                        )
-                    } else {
-                        repo.setSetting(KEY_SYNC_REVISION, data.plan.remoteMeta.revision.toString())
-                    }
-
-                    val sigs = loadSyncedSignatures().toMutableSet()
-                    sigs.removeAll { it.startsWith("${data.driveFile.id}:") }
-                    sigs.add(fileSignature(data.driveFile))
-                    saveSyncedSignatures(sigs)
-                    repo.setSetting(KEY_LAST_SYNCED_AT, nowTs.toString())
-                    pendingConflictData = null
-
-                    val label = when (choice) {
-                        SyncResolutionChoice.USE_REMOTE -> "Updated with ${data.plan.remoteMeta.platform.shortLabel} version"
-                        SyncResolutionChoice.KEEP_LOCAL -> "Kept this device's version & synced to Drive"
-                        SyncResolutionChoice.MERGE_NON_CONFLICTING -> "Merged non-conflicting changes & synced"
-                    }
-                    _events.value = "$label (safety backup saved in RUSH/Backups)."
-                    _status.update { cur ->
-                        cur.copy(
-                            isRestoring = false,
-                            hasPendingChanges = false,
-                            hasRemotePendingChanges = false,
-                            pendingRemoteChanges = null,
-                            lastSyncedAt = nowTs,
-                            lastSyncError = null,
-                            syncState = SyncState.SYNCED,
-                            statusText = computeStatusText(cur.isConnected, cur.isOnline, false, false, null, nowTs)
-                        )
-                    }
-                } catch (e: Exception) {
-                    val msg = e.localizedMessage ?: "Failed to resolve conflict"
-                    _status.update {
-                        it.copy(
-                            isRestoring = false,
-                            lastSyncError = msg,
-                            syncState = SyncState.ERROR,
-                            statusText = "Synchronization failed"
-                        )
-                    }
-                    _events.value = "Conflict resolution failed: $msg"
-                } finally {
-                    workDir.deleteRecursively()
-                }
-            }
-        }
-    }
-
-    fun dismissSyncConflict() {
-        pendingConflictData = null
-        _status.update { cur ->
-            cur.copy(
-                pendingSyncConflict = null,
-                syncState = computeSyncState(cur.isConnected, cur.isOnline, false, cur.hasPendingChanges, cur.lastSyncError, cur.lastSyncedAt),
-                statusText = computeStatusText(cur.isConnected, cur.isOnline, false, cur.hasPendingChanges, cur.lastSyncError, cur.lastSyncedAt)
-            )
-        }
-    }
-
-    private suspend fun getOrCreateDeviceId(): String {
-        val existing = repo.getSettingValue(KEY_DEVICE_ID)
-        if (!existing.isNullOrBlank()) return existing
-        val created = "android_${UUID.randomUUID()}"
-        repo.setSetting(KEY_DEVICE_ID, created)
-        return created
-    }
-
-    private suspend fun tryDownloadRemoteSyncManifest(
-        folderId: String,
-        tokenFromCache: String?,
-        mergeDir: File
-    ): SyncManifest? {
-        return runCatching {
-            val stateFile = File(mergeDir, SyncManifest.SYNC_STATE_FILENAME)
-            val downloaded = if (tokenFromCache != null) {
-                val hierarchy = resolveOrRecoverHierarchy(folderId, tokenFromCache)
-                val stateFileId = apiClient.findFileIdByName(
-                    hierarchy.syncFolder.id,
-                    SyncManifest.SYNC_STATE_FILENAME,
-                    tokenFromCache
-                ) ?: return@runCatching null
-                apiClient.downloadFile(stateFileId, stateFile, tokenFromCache)
-            } else {
-                withDriveToken(_status.value.accountName) { token ->
-                    val hierarchy = resolveOrRecoverHierarchy(folderId, token)
-                    val stateFileId = apiClient.findFileIdByName(
-                        hierarchy.syncFolder.id,
-                        SyncManifest.SYNC_STATE_FILENAME,
-                        token
-                    ) ?: return@withDriveToken null
-                    apiClient.downloadFile(stateFileId, stateFile, token)
-                }
-            } ?: return@runCatching null
-            val raw = downloaded.readText(Charsets.UTF_8)
-            downloaded.delete()
-            CrossPlatformSyncEngine.decodeManifest(raw)
-        }.getOrNull()
-    }
-
-    private suspend fun publishSyncStateAndSnapshot(
-        folderId: String,
-        payload: ApkjPayload,
-        revision: Long,
-        parentRevision: Long?,
-        nowTs: Long,
-        workDir: File
-    ) {
-        val deviceId = getOrCreateDeviceId()
-        val manifest = CrossPlatformSyncEngine.buildManifest(
-            payload = payload,
-            deviceId = deviceId,
-            deviceName = android.os.Build.MODEL ?: "Android Phone",
-            platform = SyncDevicePlatform.ANDROID,
-            revision = revision,
-            parentRevision = parentRevision,
-            nowMs = nowTs
-        )
-        val rushFile = File(workDir, ROLLING_SYNC_FILENAME)
-        repo.exportAllToRush(rushFile)
-        val stateFile = File(workDir, SyncManifest.SYNC_STATE_FILENAME)
-        stateFile.writeText(CrossPlatformSyncEngine.encodeManifest(manifest), Charsets.UTF_8)
-
-        withDriveToken(_status.value.accountName) { token ->
-            val hierarchy = resolveOrRecoverHierarchy(folderId, token)
-            val existingSyncId = repo.getSettingValue(KEY_SYNC_FILE_ID)?.takeIf { it.isNotBlank() }
-                ?: apiClient.findFileIdByName(hierarchy.syncFolder.id, ROLLING_SYNC_FILENAME, token)
-            val uploadedRush = apiClient.uploadOrUpdateFile(
-                folderId = hierarchy.syncFolder.id,
-                existingFileId = existingSyncId,
-                fileName = ROLLING_SYNC_FILENAME,
-                localFile = rushFile,
-                accessToken = token,
-                mediaType = "application/octet-stream"
-            )
-            repo.setSetting(KEY_SYNC_FILE_ID, uploadedRush.id)
-            val existingStateId = repo.getSettingValue(KEY_SYNC_STATE_FILE_ID)?.takeIf { it.isNotBlank() }
-                ?: apiClient.findFileIdByName(hierarchy.syncFolder.id, SyncManifest.SYNC_STATE_FILENAME, token)
-            val uploadedState = apiClient.uploadOrUpdateFile(
-                folderId = hierarchy.syncFolder.id,
-                existingFileId = existingStateId,
-                fileName = SyncManifest.SYNC_STATE_FILENAME,
-                localFile = stateFile,
-                accessToken = token,
-                mediaType = "application/json"
-            )
-            repo.setSetting(KEY_SYNC_STATE_FILE_ID, uploadedState.id)
-        }
-        repo.setSetting(KEY_SYNC_REVISION, revision.toString())
-        rushFile.delete()
-        stateFile.delete()
     }
 
     private suspend fun <T> withDriveToken(accountName: String?, block: suspend (String) -> T): T {

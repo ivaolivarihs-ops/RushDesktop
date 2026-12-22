@@ -304,24 +304,6 @@ class GoogleDriveApiClient(
         return map
     }
 
-    fun findFileIdByName(
-        folderId: String,
-        fileName: String,
-        accessToken: String
-    ): String? {
-        val escapedName = fileName.replace("\\", "\\\\").replace("'", "\\'")
-        val query = "'$folderId' in parents and name = '$escapedName' and trashed = false"
-        val url = "$DRIVE_API_BASE/files?q=${encode(query)}&fields=${encode("files(id,name)")}&pageSize=5&supportsAllDrives=true&includeItemsFromAllDrives=true"
-        val request = Request.Builder()
-            .url(url)
-            .header("Authorization", "Bearer $accessToken")
-            .get()
-            .build()
-        val body = executeForString(request)
-        val root = json.parseToJsonElement(body).jsonObject
-        return root["files"]?.jsonArray?.firstOrNull()?.jsonObject?.get("id")?.jsonPrimitive?.contentOrNull
-    }
-
     fun uploadOrUpdateFile(
         folderId: String,
         existingFileId: String?,

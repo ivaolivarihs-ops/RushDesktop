@@ -1,8 +1,6 @@
 package com.rush.flashcards.data.drive
 
 import android.content.Intent
-import com.rush.flashcards.domain.SyncConflictItem
-import com.rush.flashcards.domain.SyncDevicePlatform
 
 enum class SyncState(val label: String) {
     SAVED("Saved locally"),
@@ -63,24 +61,6 @@ data class RestoreConflictInfo(
     val isBackupOlderThanLocal: Boolean
 )
 
-data class CrossPlatformSyncConflict(
-    val remoteDeviceName: String,
-    val remotePlatform: SyncDevicePlatform,
-    val remoteTimestampMs: Long,
-    val localTimestampMs: Long,
-    val isRemoteNewer: Boolean,
-    val localDeckCount: Int,
-    val localCardCount: Int,
-    val localReviewCount: Int,
-    val remoteDeckCount: Int,
-    val remoteCardCount: Int,
-    val remoteReviewCount: Int,
-    val nonConflictingLocalChanges: Int,
-    val nonConflictingRemoteChanges: Int,
-    val conflicts: List<SyncConflictItem> = emptyList(),
-    val summaryText: String = ""
-)
-
 data class RemotePendingChangesInfo(
     val pendingFiles: List<DriveBackupFile> = emptyList(),
     val latestModifiedAtMs: Long = 0L,
@@ -117,7 +97,6 @@ data class DriveBackupStatus(
     val statusText: String = "Saved locally",
     val availableBackups: List<DriveBackupFile> = emptyList(),
     val pendingRestoreConflict: RestoreConflictInfo? = null,
-    val pendingSyncConflict: CrossPlatformSyncConflict? = null,
     val pendingConsentIntent: Intent? = null,
     val needsAccountSelection: Boolean = false,
     val needsApiConsoleSetup: Boolean = false,
