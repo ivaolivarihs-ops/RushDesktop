@@ -296,18 +296,11 @@ fun RushAppShell(vm: RushViewModel) {
                 ) {
                     RushBrandIcon(size = 44.dp)
                     Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            "RUSH",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            themeTokens.theme.displayName,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        "RUSH",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 Spacer(Modifier.height(8.dp))
