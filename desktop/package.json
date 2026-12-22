@@ -6,7 +6,11 @@
   "main": "../electron/main.cjs",
   "private": true,
   "scripts": {
-    "build:win": "electron-builder --config ../electron-builder.yml --win nsis portable"
+    "build:win": "electron-builder --config ../electron-builder.yml --win nsis portable",
+    "release:win": "electron-builder --config ../electron-builder.yml --win nsis --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
   },
   "devDependencies": {
     "electron": "^35.0.0",

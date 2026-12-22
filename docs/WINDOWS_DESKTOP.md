@@ -41,6 +41,17 @@ RUSH Desktop extends the existing RUSH Android application into a native Windows
 
 Both include `.rush` and `.apkg` file associations and SHA-256 verification checksums. The existing Android workflow (`.github/workflows/build-android-apk.yml`) remains unchanged.
 
+### Differential In-App Updates (GitHub Releases)
+
+`.github/workflows/release-windows-differential.yml` is a separate release workflow that publishes Windows NSIS differential update assets directly to GitHub Releases:
+- `RUSH-Setup-${version}-x64.exe`
+- `RUSH-Setup-${version}-x64.exe.blockmap` (block hashes for delta downloads)
+- `latest.yml` (version metadata and SHA-512 integrity check)
+
+Trigger it by pushing a tag (for example `git tag v2.2.1 && git push origin v2.2.1`) or running **Release RUSH Windows Desktop (Differential Updates)** manually from GitHub Actions (`workflow_dispatch`) with an optional `version` and `prerelease` input.
+
+Installed Windows desktop copies check GitHub Releases via `electron-updater` (**Settings → App Updates** or **Help → Check for Updates...**) and download **only the changed byte ranges** from the release instead of the full installer.
+
 ### Local Windows Build
 
 ```bash

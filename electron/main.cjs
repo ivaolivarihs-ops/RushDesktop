@@ -7,8 +7,265 @@ const ATTACHMENTS_DIR = path.join(APP_DATA_DIR, 'attachments');
 const COLLECTION_FILE = path.join(APP_DATA_DIR, 'collection.json');
 const WINDOW_STATE_FILE = path.join(APP_DATA_DIR, 'window-state.json');
 
+const GITHUB_REPO_OWNER = 'ivaolivarihs-ops';
+const GITHUB_REPO_NAME = 'RushDesktop';
+const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases`;
+const GITHUB_RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases?per_page=10`;
+const IS_PORTABLE_BUILD = Boolean(process.env.PORTABLE_EXECUTABLE_DIR);
+
+let autoUpdater = null;
+try {
+  ({ autoUpdater } = require('electron-updater'));
+} catch {
+  autoUpdater = null;
+}
+
 let mainWindow = null;
 let pendingExternalFilePath = null;
+let updateCheckScheduled = false;
+
+const updateState = {
+  status: 'idle',
+  currentVersion: app.getVersion(),
+  availableVersion: null,
+  releaseDate: null,
+  releaseNotes: null,
+  releaseUrl: GITHUB_RELEASES_URL,
+  fullInstallerBytes: null,
+  progress: null,
+  error: null,
+  lastCheckedAt: null,
+  includePrereleases: false,
+  isPortable: IS_PORTABLE_BUILD,
+  supportsInAppInstall: Boolean(autoUpdater && app.isPackaged && process.platform === 'win32' && !IS_PORTABLE_BUILD),
+};
+
+function broadcastUpdateState(patch) {
+  if (patch && typeof patch === 'object') {
+    Object.assign(updateState, patch);
+  }
+  updateState.currentVersion = app.getVersion();
+  updateState.supportsInAppInstall = Boolean(
+    autoUpdater && app.isPackaged && process.platform === 'win32' && !IS_PORTABLE_BUILD,
+  );
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('rush:update-status', { ...updateState });
+  }
+  return { ...updateState };
+}
+
+function normalizeReleaseNotes(notes) {
+  if (!notes) return null;
+  if (typeof notes === 'string') {
+    return notes.replace(/<[^>]+>/g, '').trim() || null;
+  }
+  if (Array.isArray(notes)) {
+    const joined = notes
+      .map((entry) => (entry && typeof entry.note === 'string' ? entry.note.replace(/<[^>]+>/g, '').trim() : ''))
+      .filter(Boolean)
+      .join('\n\n');
+    return joined || null;
+  }
+  return null;
+}
+
+function parseSemverTuple(raw) {
+  const cleaned = String(raw || '').trim().replace(/^v/i, '');
+  const m = cleaned.match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/);
+  if (!m) return null;
+  return {
+    core: [Number(m[1]), Number(m[2]), Number(m[3])],
+    pre: m[4] ? m[4].split('.') : [],
+  };
+}
+
+function compareSemverMain(a, b) {
+  const pa = parseSemverTuple(a);
+  const pb = parseSemverTuple(b);
+  if (!pa || !pb) return 0;
+  for (let i = 0; i < 3; i++) {
+    if (pa.core[i] > pb.core[i]) return 1;
+    if (pa.core[i] < pb.core[i]) return -1;
+  }
+  if (pa.pre.length === 0 && pb.pre.length > 0) return 1;
+  if (pa.pre.length > 0 && pb.pre.length === 0) return -1;
+  const len = Math.max(pa.pre.length, pb.pre.length);
+  for (let i = 0; i < len; i++) {
+    const x = pa.pre[i];
+    const y = pb.pre[i];
+    if (x === undefined) return -1;
+    if (y === undefined) return 1;
+    if (x === y) continue;
+    const nx = /^\d+$/.test(x);
+    const ny = /^\d+$/.test(y);
+    if (nx && ny) return Number(x) > Number(y) ? 1 : -1;
+    if (nx !== ny) return nx ? -1 : 1;
+    return x > y ? 1 : -1;
+  }
+  return 0;
+}
+
+async function checkViaGitHubApiFallback() {
+  broadcastUpdateState({ status: 'checking', error: null });
+  try {
+    const response = await fetch(GITHUB_RELEASES_API_URL, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': `RUSH-Desktop/${app.getVersion()}`,
+      },
+    });
+    if (!response.ok) {
+      throw new Error(`GitHub Releases responded with HTTP ${response.status}`);
+    }
+    const data = await response.json();
+    const list = Array.isArray(data) ? data : [];
+    const eligible = list.filter((r) => {
+      if (!r || r.draft) return false;
+      if (!updateState.includePrereleases && r.prerelease) return false;
+      return typeof r.tag_name === 'string' && parseSemverTuple(r.tag_name) !== null;
+    });
+    if (eligible.length === 0) {
+      return broadcastUpdateState({
+        status: 'up-to-date',
+        availableVersion: null,
+        releaseNotes: null,
+        releaseDate: null,
+        fullInstallerBytes: null,
+        progress: null,
+        lastCheckedAt: Date.now(),
+        error: null,
+      });
+    }
+    eligible.sort((a, b) => compareSemverMain(b.tag_name, a.tag_name));
+    const latest = eligible[0];
+    const latestVersion = String(latest.tag_name).replace(/^v/i, '');
+    const setupAsset = Array.isArray(latest.assets)
+      ? latest.assets.find((a) => typeof a.name === 'string' && /^RUSH-Setup-.*-x64\.exe$/i.test(a.name))
+      : null;
+    const hasUpdate = compareSemverMain(latestVersion, app.getVersion()) > 0;
+    return broadcastUpdateState({
+      status: hasUpdate ? 'available' : 'up-to-date',
+      availableVersion: hasUpdate ? latestVersion : null,
+      releaseDate: latest.published_at || null,
+      releaseNotes: normalizeReleaseNotes(latest.body),
+      releaseUrl: latest.html_url || GITHUB_RELEASES_URL,
+      fullInstallerBytes: setupAsset && typeof setupAsset.size === 'number' ? setupAsset.size : null,
+      progress: null,
+      lastCheckedAt: Date.now(),
+      error: null,
+    });
+  } catch (err) {
+    return broadcastUpdateState({
+      status: 'error',
+      lastCheckedAt: Date.now(),
+      error: err instanceof Error ? err.message : 'Unable to check GitHub Releases.',
+    });
+  }
+}
+
+function configureAutoUpdater() {
+  if (!autoUpdater) return;
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.allowPrerelease = updateState.includePrereleases;
+  autoUpdater.allowDowngrade = false;
+  // Explicitly keep Windows NSIS differential blockmap downloads enabled
+  autoUpdater.disableDifferentialDownload = false;
+  autoUpdater.setFeedURL({
+    provider: 'github',
+    owner: GITHUB_REPO_OWNER,
+    repo: GITHUB_REPO_NAME,
+  });
+
+  autoUpdater.on('checking-for-update', () => {
+    broadcastUpdateState({ status: 'checking', error: null });
+  });
+
+  autoUpdater.on('update-available', (info) => {
+    const fileEntry = Array.isArray(info?.files) && info.files.length > 0 ? info.files[0] : null;
+    const fullSize = fileEntry && typeof fileEntry.size === 'number' ? fileEntry.size : null;
+    broadcastUpdateState({
+      status: 'available',
+      availableVersion: info?.version || null,
+      releaseDate: info?.releaseDate || null,
+      releaseNotes: normalizeReleaseNotes(info?.releaseNotes),
+      releaseUrl: info?.version ? `${GITHUB_RELEASES_URL}/tag/v${info.version}` : GITHUB_RELEASES_URL,
+      fullInstallerBytes: fullSize,
+      progress: null,
+      lastCheckedAt: Date.now(),
+      error: null,
+    });
+  });
+
+  autoUpdater.on('update-not-available', () => {
+    broadcastUpdateState({
+      status: 'up-to-date',
+      availableVersion: null,
+      releaseDate: null,
+      releaseNotes: null,
+      fullInstallerBytes: null,
+      progress: null,
+      lastCheckedAt: Date.now(),
+      error: null,
+    });
+  });
+
+  autoUpdater.on('download-progress', (prog) => {
+    const total = typeof prog?.total === 'number' ? prog.total : 0;
+    const full = updateState.fullInstallerBytes;
+    const isDifferential = Boolean(full && total > 0 && total < full * 0.98);
+    broadcastUpdateState({
+      status: 'downloading',
+      progress: {
+        percent: typeof prog?.percent === 'number' ? Math.max(0, Math.min(100, prog.percent)) : 0,
+        transferred: typeof prog?.transferred === 'number' ? prog.transferred : 0,
+        total,
+        bytesPerSecond: typeof prog?.bytesPerSecond === 'number' ? prog.bytesPerSecond : 0,
+        isDifferential,
+        fullInstallerBytes: full,
+      },
+      error: null,
+    });
+  });
+
+  autoUpdater.on('update-downloaded', (info) => {
+    broadcastUpdateState({
+      status: 'downloaded',
+      availableVersion: info?.version || updateState.availableVersion,
+      releaseDate: info?.releaseDate || updateState.releaseDate,
+      releaseNotes: normalizeReleaseNotes(info?.releaseNotes) || updateState.releaseNotes,
+      progress: updateState.progress
+        ? { ...updateState.progress, percent: 100 }
+        : null,
+      error: null,
+    });
+  });
+
+  autoUpdater.on('error', (err) => {
+    broadcastUpdateState({
+      status: 'error',
+      lastCheckedAt: Date.now(),
+      error: err instanceof Error ? err.message : String(err || 'Update check failed.'),
+    });
+  });
+}
+
+async function runUpdateCheck() {
+  if (autoUpdater && app.isPackaged && process.platform === 'win32' && !IS_PORTABLE_BUILD) {
+    try {
+      broadcastUpdateState({ status: 'checking', error: null });
+      await autoUpdater.checkForUpdates();
+      return { ...updateState };
+    } catch (err) {
+      return broadcastUpdateState({
+        status: 'error',
+        lastCheckedAt: Date.now(),
+        error: err instanceof Error ? err.message : 'Unable to check for updates.',
+      });
+    }
+  }
+  return checkViaGitHubApiFallback();
+}
 
 function ensureDirs() {
   fs.mkdirSync(APP_DATA_DIR, { recursive: true });
@@ -122,6 +379,26 @@ function createApplicationMenu() {
         { role: 'close' },
       ],
     },
+    {
+      label: 'Help',
+      submenu: [
+        {
+          label: 'Check for Updates...',
+          click: () => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send('rush:navigate-settings-updates');
+            }
+            runUpdateCheck();
+          },
+        },
+        {
+          label: 'GitHub Releases',
+          click: () => {
+            shell.openExternal(GITHUB_RELEASES_URL);
+          },
+        },
+      ],
+    },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
@@ -179,6 +456,15 @@ function createMainWindow() {
       pendingExternalFilePath = null;
       sendExternalFileToRenderer(target);
     }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('rush:update-status', { ...updateState });
+    }
+    if (!updateCheckScheduled && app.isPackaged && process.platform === 'win32' && !IS_PORTABLE_BUILD && autoUpdater) {
+      updateCheckScheduled = true;
+      setTimeout(() => {
+        runUpdateCheck().catch(() => {});
+      }, 8000);
+    }
   });
 }
 
@@ -199,6 +485,7 @@ if (!gotLock) {
   app.whenReady().then(() => {
     ensureDirs();
     createApplicationMenu();
+    configureAutoUpdater();
 
     // IPC handlers: atomic persistent collection & attachment storage in %APPDATA%\RUSH\
     ipcMain.handle('rush:read-collection', async () => {
@@ -297,6 +584,63 @@ if (!gotLock) {
       const chosen = result.filePaths[0];
       const buf = fs.readFileSync(chosen);
       return { canceled: false, fileName: path.basename(chosen), bytes: new Uint8Array(buf) };
+    });
+
+    // IPC handlers: GitHub differential auto-updater
+    ipcMain.handle('rush:get-app-version', async () => app.getVersion());
+
+    ipcMain.handle('rush:update-get-state', async () => ({
+      ...updateState,
+      currentVersion: app.getVersion(),
+      supportsInAppInstall: Boolean(
+        autoUpdater && app.isPackaged && process.platform === 'win32' && !IS_PORTABLE_BUILD,
+      ),
+    }));
+
+    ipcMain.handle('rush:update-check', async () => runUpdateCheck());
+
+    ipcMain.handle('rush:update-download', async () => {
+      if (!autoUpdater || !app.isPackaged || process.platform !== 'win32' || IS_PORTABLE_BUILD) {
+        return broadcastUpdateState({
+          error: 'In-app differential updates require the installed RUSH Windows desktop app.',
+        });
+      }
+      try {
+        await autoUpdater.downloadUpdate();
+        return { ...updateState };
+      } catch (err) {
+        return broadcastUpdateState({
+          status: 'error',
+          error: err instanceof Error ? err.message : 'Failed to download update.',
+        });
+      }
+    });
+
+    ipcMain.handle('rush:update-install', async () => {
+      if (!autoUpdater || updateState.status !== 'downloaded') return false;
+      saveWindowState(mainWindow);
+      setImmediate(() => {
+        autoUpdater.quitAndInstall(false, true);
+      });
+      return true;
+    });
+
+    ipcMain.handle('rush:update-set-prerelease', async (_e, enabled) => {
+      const next = Boolean(enabled);
+      updateState.includePrereleases = next;
+      if (autoUpdater) {
+        autoUpdater.allowPrerelease = next;
+      }
+      return broadcastUpdateState({ includePrereleases: next });
+    });
+
+    ipcMain.handle('rush:update-open-releases', async (_e, url) => {
+      const target =
+        typeof url === 'string' && url.startsWith('https://github.com/')
+          ? url
+          : updateState.releaseUrl || GITHUB_RELEASES_URL;
+      await shell.openExternal(target);
+      return true;
     });
 
     pendingExternalFilePath = extractRushFileArg(process.argv);

@@ -31,6 +31,8 @@ import type {
   StudyCardFilter,
 } from '../types/rush';
 import { buildDeckCategorizationLabel } from '../utils/analyticsEngine';
+import type { AppUpdateSnapshot } from '../utils/appUpdater';
+import { AppUpdateSection } from './AppUpdateSection';
 import {
   getEligibleDiagnosticMcqs,
   isWeeklyDiagnosticDue,
@@ -935,10 +937,19 @@ export function SettingsView({
   collection,
   onSelectTheme,
   onUpdateSettings,
+  appUpdate,
 }: {
   collection: RushCollection;
   onSelectTheme: (key: RushThemeKey) => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  appUpdate?: {
+    snapshot: AppUpdateSnapshot;
+    onCheckForUpdates: () => void;
+    onDownloadUpdate: () => void;
+    onInstallUpdate: () => void;
+    onTogglePrereleases: (enabled: boolean) => void;
+    onOpenReleases: (url?: string) => void;
+  };
 }) {
   const { settings } = collection;
   const desiredRetention = settings.desiredRetention ?? 0.9;
@@ -958,9 +969,20 @@ export function SettingsView({
       <div className="space-y-1">
         <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
         <p className="text-sm" style={{ color: 'var(--rush-on-muted)' }}>
-          Appearance and FSRS-6 scheduling. Adjust study timers directly from the flashcard screen.
+          Appearance, FSRS-6 scheduling, and in-app updates. Adjust study timers directly from the flashcard screen.
         </p>
       </div>
+
+      {appUpdate && (
+        <AppUpdateSection
+          snapshot={appUpdate.snapshot}
+          onCheckForUpdates={appUpdate.onCheckForUpdates}
+          onDownloadUpdate={appUpdate.onDownloadUpdate}
+          onInstallUpdate={appUpdate.onInstallUpdate}
+          onTogglePrereleases={appUpdate.onTogglePrereleases}
+          onOpenReleases={appUpdate.onOpenReleases}
+        />
+      )}
 
       {/* FSRS-6 Scheduling (Collapsible, collapsed by default to prevent accidental edits) */}
       <section className="rounded-2xl p-5 rush-card">

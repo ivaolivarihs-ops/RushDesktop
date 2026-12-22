@@ -38,6 +38,13 @@ import {
   type ActionHistoryState,
   type UndoAction,
 } from './utils/actionHistory';
+import {
+  createInitialUpdateSnapshot,
+  GITHUB_RELEASES_API_URL,
+  GITHUB_RELEASES_URL,
+  parseGitHubReleasePayload,
+  type AppUpdateSnapshot,
+} from './utils/appUpdater';
 import { isWeeklyDiagnosticDue, type DiagnosticReport } from './utils/diagnosticEngine';
 import {
   getActiveFsrsParameterSet,
@@ -103,6 +110,9 @@ export default function App() {
   const [collection, setCollection] = useState<RushCollection | null>(null);
   const [route, setRoute] = useState<Route>({ name: 'home' });
   const [toast, setToast] = useState<string | null>(null);
+  const [updateSnapshot, setUpdateSnapshot] = useState<AppUpdateSnapshot>(() =>
+    createInitialUpdateSnapshot('2.2.0'),
+  );
   const [showCreateDeck, setShowCreateDeck] = useState(false);
   const [newDeckTitle, setNewDeckTitle] = useState('');
   const [newDeckDesc, setNewDeckDesc] = useState('');
@@ -263,6 +273,105 @@ export default function App() {
     return () => {
       active = false;
     };
+  }, []);
+
+  // Subscribe to Electron differential auto-updater events & Help menu navigation
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.rushDesktop?.isDesktop) return;
+    let active = true;
+    window.rushDesktop
+      .getUpdateState?.()
+      .then((snap) => {
+        if (active && snap) setUpdateSnapshot(snap);
+      })
+      .catch(() => {});
+    const unsubStatus = window.rushDesktop.onUpdateStatus?.((snap) => {
+      if (active && snap) setUpdateSnapshot(snap);
+    });
+    const unsubNav = window.rushDesktop.onNavigateSettingsUpdates?.(() => {
+      if (active) setRoute({ name: 'settings' });
+    });
+    return () => {
+      active = false;
+      unsubStatus?.();
+      unsubNav?.();
+    };
+  }, []);
+
+  const handleCheckForUpdates = useCallback(async () => {
+    if (typeof window !== 'undefined' && window.rushDesktop?.checkForUpdates) {
+      const snap = await window.rushDesktop.checkForUpdates();
+      if (snap) setUpdateSnapshot(snap);
+      return;
+    }
+    // Web / non-Electron preview fallback: query public GitHub Releases read-only
+    setUpdateSnapshot((prev) => ({ ...prev, status: 'checking', error: null }));
+    try {
+      const res = await fetch(GITHUB_RELEASES_API_URL, {
+        headers: { Accept: 'application/vnd.github+json' },
+      });
+      if (!res.ok) throw new Error(`GitHub Releases responded with HTTP ${res.status}`);
+      const json = await res.json();
+      setUpdateSnapshot((prev) => {
+        const parsed = parseGitHubReleasePayload(json, prev.currentVersion, prev.includePrereleases);
+        return {
+          ...prev,
+          status: parsed.hasUpdate ? 'available' : 'up-to-date',
+          availableVersion: parsed.hasUpdate ? parsed.latestVersion : null,
+          releaseDate: parsed.releaseDate,
+          releaseNotes: parsed.releaseNotes,
+          releaseUrl: parsed.releaseUrl,
+          fullInstallerBytes: parsed.fullInstallerBytes,
+          progress: null,
+          error: null,
+          lastCheckedAt: Date.now(),
+        };
+      });
+    } catch (err) {
+      setUpdateSnapshot((prev) => ({
+        ...prev,
+        status: 'error',
+        lastCheckedAt: Date.now(),
+        error: err instanceof Error ? err.message : 'Unable to check GitHub Releases.',
+      }));
+    }
+  }, []);
+
+  const handleDownloadUpdate = useCallback(async () => {
+    if (typeof window !== 'undefined' && window.rushDesktop?.downloadUpdate) {
+      const snap = await window.rushDesktop.downloadUpdate();
+      if (snap) setUpdateSnapshot(snap);
+    }
+  }, []);
+
+  const handleInstallUpdate = useCallback(async () => {
+    if (typeof window !== 'undefined' && window.rushDesktop?.installUpdate) {
+      await window.rushDesktop.installUpdate();
+    }
+  }, []);
+
+  const handleToggleUpdatePrereleases = useCallback(async (enabled: boolean) => {
+    if (typeof window !== 'undefined' && window.rushDesktop?.setIncludePrereleases) {
+      const snap = await window.rushDesktop.setIncludePrereleases(enabled);
+      if (snap) setUpdateSnapshot(snap);
+      return;
+    }
+    setUpdateSnapshot((prev) => ({ ...prev, includePrereleases: enabled }));
+  }, []);
+
+  const handleOpenReleases = useCallback((url?: string) => {
+    const target = url && url.startsWith('https://github.com/') ? url : GITHUB_RELEASES_URL;
+    if (typeof window !== 'undefined' && window.rushDesktop?.openReleasesPage) {
+      window.rushDesktop.openReleasesPage(target);
+      return;
+    }
+    const anchor = document.createElement('a');
+    anchor.href = target;
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
   }, []);
 
   // Handle opening `.rush` / `.apkg` files directly from Windows Explorer double-click
@@ -1533,6 +1642,14 @@ export default function App() {
           collection={collection}
           onSelectTheme={handleSelectTheme}
           onUpdateSettings={handleUpdateSettings}
+          appUpdate={{
+            snapshot: updateSnapshot,
+            onCheckForUpdates: handleCheckForUpdates,
+            onDownloadUpdate: handleDownloadUpdate,
+            onInstallUpdate: handleInstallUpdate,
+            onTogglePrereleases: handleToggleUpdatePrereleases,
+            onOpenReleases: handleOpenReleases,
+          }}
         />
       );
     }
@@ -1759,6 +1876,14 @@ export default function App() {
                         }}
                       >
                         {syncState === 'CONFLICT' ? '!' : syncState === 'ERROR' ? 'Err' : '•'}
+                      </span>
+                    )}
+                    {item.id === 'settings' && (updateSnapshot.status === 'available' || updateSnapshot.status === 'downloaded') && (
+                      <span
+                        className="text-[10px] font-semibold"
+                        style={{ color: updateSnapshot.status === 'downloaded' ? '#16a34a' : 'var(--rush-primary)' }}
+                      >
+                        {updateSnapshot.status === 'downloaded' ? 'Ready' : 'New'}
                       </span>
                     )}
                   </button>

@@ -1,3 +1,5 @@
+import type { AppUpdateSnapshot } from '../utils/appUpdater';
+
 export interface RushDesktopBridge {
   isDesktop: boolean;
   platform: string;
@@ -26,6 +28,15 @@ export interface RushDesktopBridge {
     filters?: { name: string; extensions: string[] }[];
   }) => Promise<{ canceled: boolean; fileName?: string; bytes?: Uint8Array }>;
   onExternalFileOpen: (handler: (file: { fileName: string; bytes: Uint8Array }) => void) => () => void;
+  getAppVersion?: () => Promise<string>;
+  getUpdateState?: () => Promise<AppUpdateSnapshot>;
+  checkForUpdates?: () => Promise<AppUpdateSnapshot>;
+  downloadUpdate?: () => Promise<AppUpdateSnapshot>;
+  installUpdate?: () => Promise<boolean>;
+  setIncludePrereleases?: (enabled: boolean) => Promise<AppUpdateSnapshot>;
+  openReleasesPage?: (url?: string) => Promise<boolean>;
+  onUpdateStatus?: (handler: (snapshot: AppUpdateSnapshot) => void) => () => void;
+  onNavigateSettingsUpdates?: (handler: () => void) => () => void;
 }
 
 declare global {

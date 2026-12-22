@@ -1,0 +1,129 @@
+name: Release RUSH Windows Desktop (Differential Updates)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 2.2.1). Leave blank to use desktop/package.json version.'
+        required: false
+        type: string
+      prerelease:
+        description: 'Publish as a GitHub pre-release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rush-windows-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-windows-differential:
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Resolve release version & channel
+        id: meta
+        shell: pwsh
+        run: |
+          $inputVersion = "${{ inputs.version }}".Trim()
+          $refName = "${{ github.ref_name }}"
+          $isPrerelease = "${{ inputs.prerelease }}" -eq "true"
+
+          if ($inputVersion) {
+            $version = $inputVersion -replace '^v', ''
+          } elseif ("${{ github.ref_type }}" -eq "tag" -and $refName -match '^v') {
+            $version = $refName -replace '^v', ''
+          } else {
+            $pkg = Get-Content "desktop/package.json" -Raw | ConvertFrom-Json
+            $version = $pkg.version
+          }
+
+          if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+            Write-Error "Invalid semantic version: '$version'"
+            exit 1
+          }
+
+          if ($version -match '-') {
+            $isPrerelease = $true
+          }
+
+          # Sync desktop/package.json version so latest.yml, NSIS installer, and blockmap match the tag/input
+          npm --prefix desktop version $version --no-git-tag-version --allow-same-version | Out-Null
+
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "prerelease=$isPrerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Resolved release version: $version (prerelease=$isPrerelease)"
+
+      - name: Install web/shared dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Run TypeScript type check
+        run: npm run lint
+
+      - name: Run unit tests
+        run: npx tsx --test src/utils/*.test.ts
+
+      - name: Build production frontend bundle
+        run: npm run build
+
+      - name: Install Electron desktop & updater dependencies
+        working-directory: desktop
+        run: npm install --legacy-peer-deps
+
+      - name: Build & publish Windows NSIS installer, blockmap & latest.yml
+        working-directory: desktop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          $releaseType = if ("${{ steps.meta.outputs.prerelease }}" -eq "True") { "prerelease" } else { "release" }
+          npx electron-builder --config ../electron-builder.yml --win nsis --publish always -c.publish.releaseType=$releaseType
+
+      - name: Verify differential update assets & write summary
+        shell: pwsh
+        run: |
+          $version = "${{ steps.meta.outputs.version }}"
+          $setup = Get-Item "release-win/RUSH-Setup-$version-x64.exe" -ErrorAction Stop
+          $blockmap = Get-Item "release-win/RUSH-Setup-$version-x64.exe.blockmap" -ErrorAction Stop
+          $latestYml = Get-Item "release-win/latest.yml" -ErrorAction Stop
+
+          $setupMb = [math]::Round($setup.Length / 1MB, 2)
+          $blockmapKb = [math]::Round($blockmap.Length / 1KB, 1)
+          $setupHash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower()
+          $blockmapHash = (Get-FileHash $blockmap.FullName -Algorithm SHA256).Hash.ToLower()
+
+          Add-Content $env:GITHUB_STEP_SUMMARY "### RUSH Windows Differential Release v$version"
+          Add-Content $env:GITHUB_STEP_SUMMARY ""
+          Add-Content $env:GITHUB_STEP_SUMMARY "Existing installed desktop apps will download **only changed blocks** using ``.blockmap`` and ``latest.yml``."
+          Add-Content $env:GITHUB_STEP_SUMMARY ""
+          Add-Content $env:GITHUB_STEP_SUMMARY "- **$($setup.Name)** — ${setupMb} MB — SHA-256: ``$setupHash``"
+          Add-Content $env:GITHUB_STEP_SUMMARY "- **$($blockmap.Name)** — ${blockmapKb} KB — SHA-256: ``$blockmapHash``"
+          Add-Content $env:GITHUB_STEP_SUMMARY "- **$($latestYml.Name)** — uploaded to GitHub Releases"
+
+      - name: Upload differential metadata artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rush-windows-differential-metadata-v${{ steps.meta.outputs.version }}
+          path: |
+            release-win/latest.yml
+            release-win/RUSH-Setup-*.exe.blockmap
+          if-no-files-found: error
+          retention-days: 30

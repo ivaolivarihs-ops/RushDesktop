@@ -45,5 +45,11 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: RUSH
   artifactName: "RUSH-Setup-${version}-x64.exe"
+  differentialPackage: true
 portable:
   artifactName: "RUSH-Portable-${version}-x64.exe"
+publish:
+  provider: github
+  owner: ivaolivarihs-ops
+  repo: RushDesktop
+  releaseType: release
