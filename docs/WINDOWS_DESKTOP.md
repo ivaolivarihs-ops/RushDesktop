@@ -46,7 +46,7 @@ npx tsx --test src/utils/rushfileEngine.test.ts src/utils/documentSearch.test.ts
 npm run lint
 npm run build
 npm --prefix desktop install
-npm --prefix desktop run dist:win
+npm --prefix desktop run build:win
 ```
 
 Electron dependencies are isolated inside `desktop/package.json` so the web build stays lightweight.
