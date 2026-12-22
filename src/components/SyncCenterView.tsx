@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
   Cloud,
   FileArchive,
   FolderSync,
@@ -71,6 +72,7 @@ export function SyncCenterView({
   const [busy, setBusy] = useState(false);
   const [backups, setBackups] = useState<DriveBackupFile[]>([]);
   const [backupsExpanded, setBackupsExpanded] = useState(false);
+  const [driveExpanded, setDriveExpanded] = useState(true);
   const [localError, setLocalError] = useState<string | null>(null);
   const [lastSummary, setLastSummary] = useState<string | null>(null);
 
@@ -504,138 +506,177 @@ export function SyncCenterView({
         )}
       </section>
 
-      {/* Google Drive Cloud Sync (exact Android folder layout) */}
-      <section className="rounded-2xl p-5 rush-card space-y-4">
-        <div className="flex items-center gap-3">
-          <Cloud className="w-5 h-5" style={{ color: 'var(--rush-primary)' }} />
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold">Google Drive Synchronization</h2>
-            <p className="text-xs" style={{ color: 'var(--rush-on-muted)' }}>
-              Uses the exact same <span className="font-mono">{RUSH_ROOT_FOLDER_NAME}/{RUSH_SYNC_FOLDER_NAME}/{ROLLING_SYNC_FILENAME}</span> and <span className="font-mono">{RUSH_ROOT_FOLDER_NAME}/{RUSH_BACKUPS_FOLDER_NAME}</span> folders as RUSH Android.
-            </p>
+      {/* Google Drive Cloud Sync (Collapsible, exact Android folder layout) */}
+      <section className="rounded-2xl p-5 rush-card">
+        <button
+          type="button"
+          onClick={() => setDriveExpanded((prev) => !prev)}
+          aria-expanded={driveExpanded}
+          aria-controls="gdrive-sync-panel"
+          className="w-full flex items-center justify-between gap-3 text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <Cloud className="w-5 h-5 shrink-0" style={{ color: 'var(--rush-primary)' }} />
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold">Google Drive Synchronization</h2>
+              <p className="text-xs truncate" style={{ color: 'var(--rush-on-muted)' }}>
+                {driveExpanded ? (
+                  <>
+                    Uses the exact same <span className="font-mono">{RUSH_ROOT_FOLDER_NAME}/{RUSH_SYNC_FOLDER_NAME}/{ROLLING_SYNC_FILENAME}</span> and <span className="font-mono">{RUSH_ROOT_FOLDER_NAME}/{RUSH_BACKUPS_FOLDER_NAME}</span> folders as RUSH Android.
+                  </>
+                ) : (
+                  `${isConnected ? 'Connected' : 'Not connected'} · Auto-sync ${syncMeta.autoSyncEnabled ? 'on' : 'off'}`
+                )}
+              </p>
+            </div>
           </div>
-        </div>
+          <ChevronDown
+            className={`w-5 h-5 shrink-0 transition-transform duration-300 ease-in-out ${
+              driveExpanded ? 'rotate-180' : 'rotate-0'
+            }`}
+            style={{ color: 'var(--rush-on-muted)' }}
+          />
+        </button>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <label htmlFor="gdrive-folder-input" className="text-xs font-medium" style={{ color: 'var(--rush-on-muted)' }}>
-              Google Drive Folder URL or ID (optional — defaults to &ldquo;RUSH&rdquo;)
-            </label>
-            <input
-              id="gdrive-folder-input"
-              type="text"
-              value={folderInput}
-              onChange={(e) => setFolderInput(e.target.value)}
-              placeholder="https://drive.google.com/drive/folders/..."
-              className="w-full px-3.5 py-2 rounded-xl border bg-transparent text-sm outline-none"
-              style={{ borderColor: 'var(--rush-border)' }}
-            />
-          </div>
+        <div
+          id="gdrive-sync-panel"
+          className={`grid transition-[grid-template-rows,opacity,margin] duration-300 ease-in-out ${
+            driveExpanded
+              ? 'grid-rows-[1fr] opacity-100 mt-4'
+              : 'grid-rows-[0fr] opacity-0 mt-0'
+          }`}
+        >
+          <div className="overflow-hidden space-y-4 pb-0.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label htmlFor="gdrive-folder-input" className="text-xs font-medium" style={{ color: 'var(--rush-on-muted)' }}>
+                  Google Drive Folder URL or ID (optional — defaults to &ldquo;RUSH&rdquo;)
+                </label>
+                <input
+                  id="gdrive-folder-input"
+                  type="text"
+                  tabIndex={driveExpanded ? 0 : -1}
+                  value={folderInput}
+                  onChange={(e) => setFolderInput(e.target.value)}
+                  placeholder="https://drive.google.com/drive/folders/..."
+                  className="w-full px-3.5 py-2 rounded-xl border bg-transparent text-sm outline-none"
+                  style={{ borderColor: 'var(--rush-border)' }}
+                />
+              </div>
 
-          <div className="space-y-1">
-            <label htmlFor="gdrive-token-input" className="text-xs font-medium" style={{ color: 'var(--rush-on-muted)' }}>
-              OAuth Access Token (stored in memory only)
-            </label>
-            <input
-              id="gdrive-token-input"
-              type="password"
-              value={accessToken}
-              onChange={(e) => onAccessTokenChange(e.target.value)}
-              placeholder="Bearer token from Google OAuth"
-              className="w-full px-3.5 py-2 rounded-xl border bg-transparent text-sm outline-none"
-              style={{ borderColor: 'var(--rush-border)' }}
-            />
-          </div>
-        </div>
+              <div className="space-y-1">
+                <label htmlFor="gdrive-token-input" className="text-xs font-medium" style={{ color: 'var(--rush-on-muted)' }}>
+                  OAuth Access Token (stored in memory only)
+                </label>
+                <input
+                  id="gdrive-token-input"
+                  type="password"
+                  tabIndex={driveExpanded ? 0 : -1}
+                  value={accessToken}
+                  onChange={(e) => onAccessTokenChange(e.target.value)}
+                  placeholder="Bearer token from Google OAuth"
+                  className="w-full px-3.5 py-2 rounded-xl border bg-transparent text-sm outline-none"
+                  style={{ borderColor: 'var(--rush-border)' }}
+                />
+              </div>
+            </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={syncMeta.autoSyncEnabled}
-              onChange={(e) =>
-                onUpdateSyncMeta((prev) => ({ ...prev, autoSyncEnabled: e.target.checked }))
-              }
-              className="w-4 h-4 accent-current"
-            />
-            <span>Auto-sync changes when online</span>
-          </label>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  tabIndex={driveExpanded ? 0 : -1}
+                  checked={syncMeta.autoSyncEnabled}
+                  onChange={(e) =>
+                    onUpdateSyncMeta((prev) => ({ ...prev, autoSyncEnabled: e.target.checked }))
+                  }
+                  className="w-4 h-4 accent-current"
+                />
+                <span>Auto-sync changes when online</span>
+              </label>
 
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleConnectDrive}
-              className="min-h-[40px] inline-flex items-center gap-2 px-4 rounded-xl text-sm font-medium border"
-              style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
-            >
-              <FolderSync className="w-4 h-4" />
-              <span>{isConnected ? 'Reconnect Folder' : 'Connect Drive'}</span>
-            </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  tabIndex={driveExpanded ? 0 : -1}
+                  onClick={handleConnectDrive}
+                  className="min-h-[40px] inline-flex items-center gap-2 px-4 rounded-xl text-sm font-medium border"
+                  style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
+                >
+                  <FolderSync className="w-4 h-4" />
+                  <span>{isConnected ? 'Reconnect Folder' : 'Connect Drive'}</span>
+                </button>
 
-            <button
-              type="button"
-              disabled={busy || !isConnected}
-              onClick={handleCreateManualBackup}
-              className="min-h-[40px] inline-flex items-center gap-2 px-4 rounded-xl text-sm font-medium border disabled:opacity-50"
-              style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
-            >
-              <HardDriveUpload className="w-4 h-4" />
-              <span>Backup Snapshot</span>
-            </button>
+                <button
+                  type="button"
+                  disabled={busy || !isConnected}
+                  tabIndex={driveExpanded ? 0 : -1}
+                  onClick={handleCreateManualBackup}
+                  className="min-h-[40px] inline-flex items-center gap-2 px-4 rounded-xl text-sm font-medium border disabled:opacity-50"
+                  style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
+                >
+                  <HardDriveUpload className="w-4 h-4" />
+                  <span>Backup Snapshot</span>
+                </button>
 
-            <button
-              type="button"
-              disabled={busy || !isConnected}
-              onClick={handleSyncNow}
-              className="min-h-[40px] inline-flex items-center gap-2 px-4 rounded-xl text-sm font-semibold disabled:opacity-50"
-              style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
-            >
-              <RefreshCw className={`w-4 h-4 ${busy ? 'animate-spin' : ''}`} />
-              <span>Sync Now</span>
-            </button>
-          </div>
-        </div>
+                <button
+                  type="button"
+                  disabled={busy || !isConnected}
+                  tabIndex={driveExpanded ? 0 : -1}
+                  onClick={handleSyncNow}
+                  className="min-h-[40px] inline-flex items-center gap-2 px-4 rounded-xl text-sm font-semibold disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
+                >
+                  <RefreshCw className={`w-4 h-4 ${busy ? 'animate-spin' : ''}`} />
+                  <span>Sync Now</span>
+                </button>
+              </div>
+            </div>
 
-        {backups.length > 0 && (
-          <div className="border-t pt-3 space-y-2" style={{ borderColor: 'var(--rush-border)' }}>
-            <button
-              type="button"
-              onClick={() => setBackupsExpanded((v) => !v)}
-              className="text-xs font-semibold flex items-center gap-2"
-              style={{ color: 'var(--rush-on-muted)' }}
-            >
-              <span>{backupsExpanded ? 'Hide' : 'Show'} Available Drive Backups ({backups.length})</span>
-            </button>
-            {backupsExpanded && (
-              <div className="space-y-1.5 max-h-60 overflow-y-auto">
-                {backups.map((b) => (
-                  <div
-                    key={b.id}
-                    className="flex items-center justify-between gap-3 p-3 rounded-xl border text-xs"
-                    style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
-                  >
-                    <div className="min-w-0">
-                      <div className="font-semibold truncate">{b.name}</div>
-                      <div style={{ color: 'var(--rush-on-muted)' }}>
-                        {b.folderRole === 'SYNC' ? 'RUSH/Sync' : 'RUSH/Backups'} · {new Date(b.modifiedAtMs).toLocaleString()} · {Math.max(1, Math.round(b.sizeBytes / 1024))} KB
+            {backups.length > 0 && (
+              <div className="border-t pt-3 space-y-2" style={{ borderColor: 'var(--rush-border)' }}>
+                <button
+                  type="button"
+                  tabIndex={driveExpanded ? 0 : -1}
+                  onClick={() => setBackupsExpanded((v) => !v)}
+                  className="text-xs font-semibold flex items-center gap-2"
+                  style={{ color: 'var(--rush-on-muted)' }}
+                >
+                  <span>{backupsExpanded ? 'Hide' : 'Show'} Available Drive Backups ({backups.length})</span>
+                </button>
+                {backupsExpanded && (
+                  <div className="space-y-1.5 max-h-60 overflow-y-auto">
+                    {backups.map((b) => (
+                      <div
+                        key={b.id}
+                        className="flex items-center justify-between gap-3 p-3 rounded-xl border text-xs"
+                        style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold truncate">{b.name}</div>
+                          <div style={{ color: 'var(--rush-on-muted)' }}>
+                            {b.folderRole === 'SYNC' ? 'RUSH/Sync' : 'RUSH/Backups'} · {new Date(b.modifiedAtMs).toLocaleString()} · {Math.max(1, Math.round(b.sizeBytes / 1024))} KB
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          tabIndex={driveExpanded ? 0 : -1}
+                          onClick={() => handleRestoreDriveFile(b)}
+                          className="px-3 py-1.5 rounded-lg text-xs font-semibold border shrink-0"
+                          style={{ borderColor: 'var(--rush-border)' }}
+                        >
+                          Merge / Restore
+                        </button>
                       </div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => handleRestoreDriveFile(b)}
-                      className="px-3 py-1.5 rounded-lg text-xs font-semibold border shrink-0"
-                      style={{ borderColor: 'var(--rush-border)' }}
-                    >
-                      Merge / Restore
-                    </button>
+                    ))}
                   </div>
-                ))}
+                )}
               </div>
             )}
           </div>
-        )}
+        </div>
       </section>
 
       {/* Direct Android <-> PC smart merge tool */}

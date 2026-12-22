@@ -755,9 +755,17 @@ export function MainDeckCard({
     onOpen();
   };
 
+  const titleLen = deck.title.trim().length;
+  const titleSizeClass =
+    titleLen <= 22
+      ? 'text-lg sm:text-xl'
+      : titleLen <= 48
+        ? 'text-base sm:text-[17px]'
+        : 'text-sm sm:text-[15px]';
+
   return (
     <div
-      className="relative group select-none"
+      className="relative group select-none h-full"
       onClick={handleCardClick}
       role="article"
       aria-selected={isSelected}
@@ -770,7 +778,7 @@ export function MainDeckCard({
       }}
     >
       <div
-        className="rounded-[22px] p-5 rush-card flex flex-col justify-between gap-5 min-h-[164px] transition-all cursor-pointer border"
+        className="rounded-[22px] p-5 rush-card flex flex-col justify-between gap-4 min-h-[172px] h-full transition-all cursor-pointer border"
         style={{
           borderColor: isSelected ? 'var(--rush-primary)' : 'var(--rush-border-strong)',
           boxShadow: isSelected
@@ -816,37 +824,39 @@ export function MainDeckCard({
           </div>
         </div>
 
-        {/* Bottom Row: Title + Card count + New/Learning/Review | Circular Progress Ring */}
-        <div className="flex items-end justify-between gap-4">
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <h3 className="text-xl sm:text-2xl font-bold leading-tight tracking-tight truncate">
+        {/* Bottom Row: Full wrapping Title + Card count + New/Learning/Review | Circular Progress Ring */}
+        <div className="flex items-end justify-between gap-4 mt-auto">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex items-start gap-1.5 min-w-0">
+              <h3 className={`${titleSizeClass} font-bold leading-snug tracking-tight break-words line-clamp-3`}>
                 {deck.title}
               </h3>
               {deck.isPinned && (
                 <Pin
-                  className="w-3.5 h-3.5 shrink-0 opacity-80"
+                  className="w-3.5 h-3.5 shrink-0 opacity-80 mt-1"
                   style={{ color: 'var(--rush-primary)' }}
                 />
               )}
             </div>
 
-            <div className="text-sm tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
-              {totalCards} Card{totalCards === 1 ? '' : 's'}
-            </div>
+            <div className="space-y-0.5">
+              <div className="text-sm tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
+                {totalCards} Card{totalCards === 1 ? '' : 's'}
+              </div>
 
-            <div className="flex items-center gap-1.5 text-sm font-bold tabular-nums pt-0.5">
-              <span className="text-[#1D4ED8] dark:text-[#60A5FA]" title="New cards">
-                {newCards}
-              </span>
-              <span style={{ color: 'var(--rush-on-muted)' }}>/</span>
-              <span className="text-[#B45309] dark:text-[#F5C542]" title="Learning cards">
-                {learningCards}
-              </span>
-              <span style={{ color: 'var(--rush-on-muted)' }}>/</span>
-              <span className="text-[#15803D] dark:text-[#34D399]" title="Review cards">
-                {reviewCards}
-              </span>
+              <div className="flex items-center gap-1.5 text-sm font-bold tabular-nums">
+                <span className="text-[#1D4ED8] dark:text-[#60A5FA]" title="New cards">
+                  {newCards}
+                </span>
+                <span style={{ color: 'var(--rush-on-muted)' }}>/</span>
+                <span className="text-[#B45309] dark:text-[#F5C542]" title="Learning cards">
+                  {learningCards}
+                </span>
+                <span style={{ color: 'var(--rush-on-muted)' }}>/</span>
+                <span className="text-[#15803D] dark:text-[#34D399]" title="Review cards">
+                  {reviewCards}
+                </span>
+              </div>
             </div>
           </div>
 

@@ -706,7 +706,46 @@ export function parseClozeSegments(text: string): ClozeSegment[] {
 export function parseCardTypeMetadata(rawJson: string | null | undefined): CardTypeMetadata | null {
   if (!rawJson) return null;
   try {
-    return JSON.parse(rawJson) as CardTypeMetadata;
+    const parsed = JSON.parse(rawJson) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    if ('mcq' in parsed || 'manualOverride' in parsed) {
+      return parsed as CardTypeMetadata;
+    }
+    // Support legacy flat MCQ metadata envelopes (matching Android CardTypeDetector.kt)
+    const rawChoices = Array.isArray(parsed.choices)
+      ? parsed.choices
+      : Array.isArray(parsed.options)
+        ? parsed.options
+        : null;
+    if (rawChoices && rawChoices.length >= 2) {
+      const normalizedChoices: McqChoice[] = rawChoices
+        .map((c, idx) => {
+          if (typeof c === 'string') {
+            return { label: MCQ_ALLOWED_LABELS[idx] ?? String(idx + 1), text: c.trim() };
+          }
+          const obj = c as { label?: string; text?: string };
+          return {
+            label: String(obj.label ?? MCQ_ALLOWED_LABELS[idx] ?? String(idx + 1)).trim().toUpperCase(),
+            text: String(obj.text ?? '').trim(),
+          };
+        })
+        .filter((c) => c.text.length > 0);
+      if (normalizedChoices.length >= 2) {
+        return {
+          mcq: {
+            question: typeof parsed.question === 'string' ? parsed.question : undefined,
+            choices: normalizedChoices,
+            correctLabel: String(parsed.correctLabel ?? parsed.correctAnswer ?? 'A'),
+            correctLabels: Array.isArray(parsed.correctLabels)
+              ? parsed.correctLabels.map((l) => String(l).trim().toUpperCase())
+              : undefined,
+            isSata: Boolean(parsed.isSata),
+            rationale: typeof parsed.rationale === 'string' ? parsed.rationale : undefined,
+          },
+        };
+      }
+    }
+    return parsed as CardTypeMetadata;
   } catch {
     return null;
   }
@@ -723,37 +762,150 @@ export function hasConsecutiveMcqLabelsFromA(labels: string[]): boolean {
   return true;
 }
 
+export function isSataPromptText(text: string): boolean {
+  return /\b(?:select\s+all\s+that\s+apply|check\s+all\s+that\s+apply|all\s+that\s+apply|sata)\b|\(\s*sata\s*\)|\[\s*sata\s*\]/i.test(
+    text,
+  );
+}
+
+/**
+ * Extracts one or more valid MCQ/SATA answer labels (`A`–`H`) from an answer string.
+ * Handles formats such as:
+ * - `"A, C, D"`
+ * - `"A, B, and D"` / `"A & C"` / `"A; C"` / `"A/C/D"`
+ * - `"ACD"` (compact uppercase letters when every char is a valid label)
+ * - `"Answer: B, D"`
+ * - `"B"` (single answer)
+ */
+export function parseAnswerLabels(rawAnswer: string, validLabels?: readonly string[]): string[] {
+  const allowed = new Set(
+    (validLabels && validLabels.length > 0 ? validLabels : MCQ_ALLOWED_LABELS).map((l) =>
+      l.trim().toUpperCase(),
+    ),
+  );
+  let cleaned = rawAnswer.trim();
+  if (!cleaned) return [];
+
+  // Strip optional leading Answer:/Correct Answer: prefix
+  cleaned = cleaned.replace(/^\s*(?:correct\s*answers?|answers?|correct|key)\s*[:\-–]\s*/i, '').trim();
+  // Focus on the first line / clause before any Rationale/Explanation block
+  cleaned = cleaned.split(/\r?\n/)[0].trim();
+  const rationaleCut = cleaned.search(/\b(?:rationale|explanation|explain|because)\b\s*[:\-–]?/i);
+  if (rationaleCut > 0) {
+    cleaned = cleaned.slice(0, rationaleCut).trim();
+  }
+  if (!cleaned) return [];
+
+  const dedupeSorted = (list: string[]) => {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const item of list) {
+      const up = item.toUpperCase();
+      if (allowed.has(up) && !seen.has(up)) {
+        seen.add(up);
+        out.push(up);
+      }
+    }
+    return out;
+  };
+
+  // Pattern 1: Explicit separated label list: "A, C, D" | "A, B, and D" | "A & C" | "A; C" | "A/C/D" | "A B D"
+  const listNormalized = cleaned
+    .replace(/\s*,\s*(?:and|&)\s*/gi, ', ')
+    .replace(/\s+(?:and|&)\s+/gi, ', ')
+    .replace(/\s*[;/]\s*/g, ', ');
+  const listExprMatch = listNormalized.match(
+    /^([A-H](?:\s*,\s*[A-H]|\s+[A-H])+)(?:\s*[.)\-–:]|\s*$)/i,
+  );
+  if (listExprMatch) {
+    const tokens = listExprMatch[1].match(/\b[A-H]\b/gi) ?? [];
+    const unique = dedupeSorted(tokens);
+    if (unique.length >= 2) return unique;
+  }
+
+  // Pattern 2: Compact uppercase label string like "ACD" or "BD" (must be strictly letters A-H)
+  const compactMatch = cleaned.match(/^([A-H]{2,8})(?:$|\s*[:\-–.)])/);
+  if (compactMatch && /^[A-Z]+$/.test(compactMatch[1])) {
+    const unique = dedupeSorted(compactMatch[1].split(''));
+    if (unique.length === compactMatch[1].length && unique.length >= 2) {
+      return unique;
+    }
+  }
+
+  // Pattern 3: Single answer label at start ("B", "B.", "B) Option text", "B - ...")
+  const singleMatch = cleaned.match(/^([A-H])(?:\b|[.)\s\-–:])/i);
+  if (singleMatch) {
+    return dedupeSorted([singleMatch[1]]);
+  }
+
+  return [];
+}
+
+function normalizeMcqSourceText(raw: string): string {
+  // Convert HTML line breaks / block tags from Anki/APKG cards to newlines before parsing
+  return raw
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div|li|tr)>/gi, '\n')
+    .replace(/<(?:p|div|li|tr)(?:\s+[^>]*)?>/gi, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/<[^>]+>/g, '')
+    .trim();
+}
+
 export interface ParsedPastedMcq {
   question: string;
   choices: McqChoice[];
   correctLabel: string | null;
+  correctLabels: string[];
+  isSata: boolean;
   rationale: string;
 }
 
 /**
- * Android `CardTypeDetector`-compatible MCQ parser for pasted text.
- * - Requires at least 3 consecutive uppercase option labels starting at A (A–H).
- * - Supports line-based (`A. ...`, `A) ...`) and inline (`A. ... B. ... C. ...`) formats.
+ * Android `CardTypeDetector`-compatible MCQ & SATA parser for pasted/imported text.
+ * - Requires at least 3 consecutive option labels starting at A (A–H), uppercase or lowercase.
+ * - Supports line-based (`A. ...`, `A) ...`, `(A) ...`, `[A] ...`, `A: ...`, `A - ...`) and inline formats.
+ * - Converts basic HTML line breaks (`<br>`, `<div>`, `</p>`) cleanly.
  * - Strips optional leading `Question:` / `Q:` prefix.
- * - Extracts optional trailing `Answer:` / `Correct Answer:` and `Rationale:` / `Explanation:` blocks.
+ * - Extracts single or multi-answer (SATA) `Answer:` / `Correct Answer:` and `Rationale:` blocks.
  * - Never triggers on numbered lists (`1. 2. 3.`) or ordinary prose.
  */
 export function parsePastedMcq(rawText: string): ParsedPastedMcq | null {
-  const text = rawText.trim();
+  const text = normalizeMcqSourceText(rawText);
   if (!text) return null;
 
   const lines = text.split(/\r?\n/);
-  const optionLineRe = /^\s*([A-H])[.)]\s+(.+?)\s*$/;
-  const answerHeaderRe = /^\s*(?:correct\s*answer|answer|correct|key)\s*[:\-–]\s*(.+)$/i;
+  const optionLineRe = /^\s*(?:\(([A-Ha-h])\)|\[([A-Ha-h])\]|([A-Ha-h])[.):\-–])\s*(.+?)\s*$/;
+  const answerHeaderRe = /^\s*(?:correct\s*answers?|answers?|correct|key)\s*[:\-–]\s*(.+)$/i;
   const rationaleHeaderRe = /^\s*(?:rationale|explanation|explain|note|notes)\s*[:\-–]\s*(.*)$/i;
+
+  const matchOptionLine = (line: string): { label: string; text: string } | null => {
+    const m = line.match(optionLineRe);
+    if (!m) return null;
+    const rawLabel = m[1] || m[2] || m[3];
+    const optText = (m[4] || '').trim();
+    if (!rawLabel || !optText) return null;
+    // Reject prose starting with "A " without delimiter — our regex requires ., ), :, -, or ()/[]
+    // Guard against single-letter words like "a-b" inside hyphenated lines unless separated nicely
+    if (/^\s*[a-h]-\S/.test(line) && !/^\s*[A-H]\s+-\s+/.test(line)) return null;
+    return { label: rawLabel.toUpperCase(), text: optText };
+  };
 
   let question = '';
   let choices: McqChoice[] = [];
-  let correctLabel: string | null = null;
+  let correctLabels: string[] = [];
   let rationale = '';
 
   // Pass 1: Line-based consecutive A, B, C... options
-  const firstOptionLine = lines.findIndex((l) => /^\s*A[.)]\s+.+/.test(l));
+  const firstOptionLine = lines.findIndex((l) => {
+    const hit = matchOptionLine(l);
+    return hit !== null && hit.label === 'A';
+  });
   if (firstOptionLine !== -1) {
     const lineChoices: McqChoice[] = [];
     let expectedIdx = 0;
@@ -768,10 +920,10 @@ export function parsePastedMcq(rawText: string): ParsedPastedMcq | null {
         stoppedByMeta = true;
         break;
       }
-      const m = line.match(optionLineRe);
+      const m = matchOptionLine(line);
       if (m) {
-        const label = m[1].toUpperCase();
-        const optText = m[2].trim();
+        const label = m.label;
+        const optText = m.text;
         if (expectedIdx < MCQ_ALLOWED_LABELS.length && label === MCQ_ALLOWED_LABELS[expectedIdx] && optText.length > 0) {
           lineChoices.push({ label, text: optText });
           expectedIdx++;
@@ -789,7 +941,6 @@ export function parsePastedMcq(rawText: string): ParsedPastedMcq | null {
       } else if (lineChoices.length >= 3) {
         break;
       } else if (lineChoices.length > 0) {
-        // Multi-line continuation of the current choice text
         lineChoices[lineChoices.length - 1].text = `${lineChoices[lineChoices.length - 1].text} ${line.trim()}`.trim();
         lastOptionLine = i;
       }
@@ -803,7 +954,7 @@ export function parsePastedMcq(rawText: string): ParsedPastedMcq | null {
         .replace(/^\s*(?:question|q)\s*[:\-–]\s*/i, '')
         .trim();
 
-      // Parse trailing answer / rationale lines after the options
+      const validLabels = choices.map((c) => c.label);
       const trailingStart = stoppedByMeta ? lastOptionLine + 1 : lastOptionLine + 1;
       const rationaleLines: string[] = [];
       let inRationale = false;
@@ -814,14 +965,15 @@ export function parsePastedMcq(rawText: string): ParsedPastedMcq | null {
           const ansMatch = line.match(answerHeaderRe);
           if (ansMatch) {
             const rawAns = ansMatch[1].trim();
-            const labelHit = rawAns.match(/^([A-H])(?:\b|[.)\s])/i);
-            if (labelHit && choices.some((c) => c.label === labelHit[1].toUpperCase())) {
-              correctLabel = labelHit[1].toUpperCase();
+            const parsedLabels = parseAnswerLabels(rawAns, validLabels);
+            if (parsedLabels.length > 0) {
+              correctLabels = parsedLabels;
             } else {
-              const textHit = choices.find(
-                (c) => c.text.toLowerCase() === rawAns.toLowerCase() || rawAns.toLowerCase().includes(c.text.toLowerCase()),
-              );
-              if (textHit) correctLabel = textHit.label;
+              const lowerAns = rawAns.toLowerCase();
+              const matched = choices.filter((c) => lowerAns.includes(c.text.toLowerCase()));
+              if (matched.length > 0) {
+                correctLabels = matched.map((c) => c.label);
+              }
             }
             continue;
           }
@@ -844,14 +996,15 @@ export function parsePastedMcq(rawText: string): ParsedPastedMcq | null {
 
   // Pass 2: Inline options (`Stem? A. foo B. bar C. baz D. qux`)
   if (choices.length < 3) {
-    const inlineRe = /(?:^|[\s\n])([A-H])[.)]\s+/g;
+    const inlineRe = /(?:^|[\s\n])(?:\(([A-Ha-h])\)|\[([A-Ha-h])\]|([A-Ha-h])[.)])\s+/g;
     const matches: { label: string; start: number; textStart: number }[] = [];
     let match: RegExpExecArray | null;
     while ((match = inlineRe.exec(text)) !== null) {
-      const labelOffset = match[0].indexOf(match[1]);
+      const lbl = (match[1] || match[2] || match[3]).toUpperCase();
+      const labelOffset = match[0].toUpperCase().indexOf(lbl);
       matches.push({
-        label: match[1].toUpperCase(),
-        start: match.index + labelOffset,
+        label: lbl,
+        start: match.index + Math.max(0, labelOffset),
         textStart: match.index + match[0].length,
       });
     }
@@ -870,16 +1023,14 @@ export function parsePastedMcq(rawText: string): ParsedPastedMcq | null {
         const nextMatch = matches[i + 1];
         let rawSlice = text.slice(current.textStart, nextMatch ? nextMatch.start : text.length);
 
-        // Trim any trailing Answer:/Rationale: attached to the last inline option
         if (!nextMatch || (nextExpected + 1 < MCQ_ALLOWED_LABELS.length && nextMatch.label !== MCQ_ALLOWED_LABELS[nextExpected + 1])) {
-          const tailSplit = rawSlice.search(/\n?\s*(?:correct\s*answer|answer|correct|key|rationale|explanation|explain|note|notes)\s*[:\-–]/i);
+          const tailSplit = rawSlice.search(/\n?\s*(?:correct\s*answers?|answers?|correct|key|rationale|explanation|explain|note|notes)\s*[:\-–]/i);
           if (tailSplit !== -1) {
             const tail = rawSlice.slice(tailSplit);
             rawSlice = rawSlice.slice(0, tailSplit);
-            const ansMatch = tail.match(/(?:correct\s*answer|answer|correct|key)\s*[:\-–]\s*([^\n]+)/i);
+            const ansMatch = tail.match(/(?:correct\s*answers?|answers?|correct|key)\s*[:\-–]\s*([^\n]+)/i);
             if (ansMatch) {
-              const labelHit = ansMatch[1].trim().match(/^([A-H])(?:\b|[.)\s])/i);
-              if (labelHit) correctLabel = labelHit[1].toUpperCase();
+              correctLabels = parseAnswerLabels(ansMatch[1].trim());
             }
             const ratMatch = tail.match(/(?:rationale|explanation|explain|note|notes)\s*[:\-–]\s*([\s\S]+)$/i);
             if (ratMatch) rationale = ratMatch[1].trim();
@@ -898,9 +1049,8 @@ export function parsePastedMcq(rawText: string): ParsedPastedMcq | null {
           .slice(0, firstInlineStart)
           .replace(/^\s*(?:question|q)\s*[:\-–]\s*/i, '')
           .trim();
-        if (correctLabel && !choices.some((c) => c.label === correctLabel)) {
-          correctLabel = null;
-        }
+        const validSet = new Set(choices.map((c) => c.label));
+        correctLabels = correctLabels.filter((l) => validSet.has(l));
       }
     }
   }
@@ -909,10 +1059,15 @@ export function parsePastedMcq(rawText: string): ParsedPastedMcq | null {
     return null;
   }
 
+  const isSata = correctLabels.length >= 2 || isSataPromptText(question || text);
+  const correctLabel = correctLabels.length > 0 ? correctLabels.join(',') : null;
+
   return {
     question: question || text,
     choices,
     correctLabel,
+    correctLabels,
+    isSata,
     rationale,
   };
 }
@@ -922,19 +1077,20 @@ export function detectMcqChoicesFromFront(front: string): { question: string; ch
   if (parsed) {
     return { question: parsed.question, choices: parsed.choices };
   }
-  const lines = front.split(/\r?\n/);
-  const choiceStart = lines.findIndex((l) => /^\s*A[.)]\s+.+/i.test(l));
+  const normalized = normalizeMcqSourceText(front);
+  const lines = normalized.split(/\r?\n/);
+  const choiceStart = lines.findIndex((l) => /^\s*(?:\([Aa]\)|\[[Aa]\]|[Aa][.)])\s+.+/.test(l));
   if (choiceStart === -1) return null;
   const choices: McqChoice[] = [];
   for (let i = choiceStart; i < lines.length; i++) {
-    const m = lines[i].match(/^\s*([A-H])[.)]\s+(.+)/i);
+    const m = lines[i].match(/^\s*(?:\(([A-Ha-h])\)|\[([A-Ha-h])\]|([A-Ha-h])[.)])\s+(.+)/);
     if (m) {
-      choices.push({ label: m[1].toUpperCase(), text: m[2].trim() });
+      choices.push({ label: (m[1] || m[2] || m[3]).toUpperCase(), text: m[4].trim() });
     }
   }
   if (choices.length < 2) return null;
   const question = lines.slice(0, choiceStart).join('\n').trim();
-  return { question: question || front.trim(), choices };
+  return { question: question || normalized.trim(), choices };
 }
 
 export function resolveEffectiveCardType(card: Pick<CardEntity, 'front' | 'cardType' | 'typeMetadataJson'>): CardType {
@@ -954,48 +1110,96 @@ export function resolveEffectiveCardType(card: Pick<CardEntity, 'front' | 'cardT
   return 'BASIC';
 }
 
-export function resolveMcqMetadata(card: CardEntity): {
+export interface ResolvedMcqMetadata {
   question: string;
   choices: McqChoice[];
   correctLabel: string;
+  correctLabels: string[];
+  isSata: boolean;
   rationale: string;
-} | null {
+}
+
+export function resolveMcqMetadata(card: CardEntity): ResolvedMcqMetadata | null {
   const effective = resolveEffectiveCardType(card);
   if (effective !== 'MULTIPLE_CHOICE') return null;
 
   const meta = parseCardTypeMetadata(card.typeMetadataJson);
   if (meta?.mcq && meta.mcq.choices.length >= 2) {
-    const rawCorrect =
-      meta.mcq.correctLabel ||
-      (meta.mcq as { correctAnswer?: string }).correctAnswer ||
-      'A';
-    const labelHit = String(rawCorrect).trim().match(/^([A-H])(?:\b|[.)\s])/i);
+    const validLabels = meta.mcq.choices.map((c) => c.label.toUpperCase());
+    let labels: string[] = [];
+
+    if (Array.isArray(meta.mcq.correctLabels) && meta.mcq.correctLabels.length > 0) {
+      labels = meta.mcq.correctLabels
+        .map((l) => String(l).trim().toUpperCase())
+        .filter((l) => validLabels.includes(l));
+    }
+
+    if (labels.length === 0) {
+      const rawCorrect =
+        meta.mcq.correctLabel ||
+        (meta.mcq as { correctAnswer?: string }).correctAnswer ||
+        '';
+      labels = parseAnswerLabels(String(rawCorrect), validLabels);
+    }
+
+    // Fallback: inspect card.back for multi-answer SATA labels if metadata only carried one or none
+    const backLabels = card.back ? parseAnswerLabels(card.back, validLabels) : [];
+    if (labels.length === 0 && backLabels.length > 0) {
+      labels = backLabels;
+    } else if (labels.length === 1 && backLabels.length >= 2 && backLabels.includes(labels[0])) {
+      labels = backLabels;
+    }
+
+    if (labels.length === 0) {
+      labels = [validLabels[0] || 'A'];
+    }
+
+    const question = meta.mcq.question || card.front;
+    const isSata = Boolean(meta.mcq.isSata) || labels.length >= 2 || isSataPromptText(question);
+
     return {
-      question: meta.mcq.question || card.front,
+      question,
       choices: meta.mcq.choices,
-      correctLabel: (labelHit ? labelHit[1] : String(rawCorrect)).toUpperCase(),
+      correctLabel: isSata ? labels.join(', ') : labels[0],
+      correctLabels: labels,
+      isSata,
       rationale: meta.mcq.rationale || '',
     };
   }
 
   const parsed = parsePastedMcq(card.front);
   if (parsed) {
-    const backLabelMatch = card.back.trim().match(/^([A-H])(?:\b|[.)])/i);
+    const validLabels = parsed.choices.map((c) => c.label.toUpperCase());
+    const backLabels = parseAnswerLabels(card.back, validLabels);
+    const labels =
+      parsed.correctLabels.length > 0
+        ? parsed.correctLabels
+        : backLabels.length > 0
+          ? backLabels
+          : [validLabels[0] || 'A'];
+    const isSata = parsed.isSata || labels.length >= 2 || isSataPromptText(parsed.question);
     return {
       question: parsed.question,
       choices: parsed.choices,
-      correctLabel: parsed.correctLabel || (backLabelMatch ? backLabelMatch[1].toUpperCase() : 'A'),
+      correctLabel: isSata ? labels.join(', ') : labels[0],
+      correctLabels: labels,
+      isSata,
       rationale: parsed.rationale || card.back.trim(),
     };
   }
 
   const detected = detectMcqChoicesFromFront(card.front);
   if (!detected) return null;
-  const backLabelMatch = card.back.trim().match(/^([A-H])(?:\b|[.)])/i);
+  const validLabels = detected.choices.map((c) => c.label.toUpperCase());
+  const backLabels = parseAnswerLabels(card.back, validLabels);
+  const labels = backLabels.length > 0 ? backLabels : [validLabels[0] || 'A'];
+  const isSata = labels.length >= 2 || isSataPromptText(detected.question);
   return {
     question: detected.question,
     choices: detected.choices,
-    correctLabel: backLabelMatch ? backLabelMatch[1].toUpperCase() : 'A',
+    correctLabel: isSata ? labels.join(', ') : labels[0],
+    correctLabels: labels,
+    isSata,
     rationale: card.back.trim(),
   };
 }

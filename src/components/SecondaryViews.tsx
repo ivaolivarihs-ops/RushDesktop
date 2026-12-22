@@ -35,6 +35,7 @@ import {
   getEligibleDiagnosticMcqs,
   isWeeklyDiagnosticDue,
 } from '../utils/diagnosticEngine';
+import { resolveEffectiveCardType, resolveMcqMetadata } from '../utils/noteCodec';
 import { createUuid } from '../utils/sha256';
 import { MainDeckCard } from './AndroidDeckCard';
 import { collectDescendantDeckIds } from './DestinationPickerModal';
@@ -420,7 +421,7 @@ export function HomeView({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
             {homeDecks.map((deck) => {
               const subtreeIds = collectDescendantDeckIds(deck.id, activeDecks);
               const cards = activeCards.filter((c) => subtreeIds.has(c.deckId));
@@ -779,10 +780,12 @@ export function CategoriesView({
 export function SearchView({
   collection,
   onOpenDeck,
+  onOpenCard,
   onOpenDeckNotes,
 }: {
   collection: RushCollection;
   onOpenDeck: (deckId: string) => void;
+  onOpenCard?: (deckId: string, cardId: string) => void;
   onOpenDeckNotes: (deckId: string) => void;
 }) {
   const [query, setQuery] = useState('');
@@ -880,19 +883,40 @@ export function SearchView({
               <h2 className="text-xs font-semibold tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
                 Cards ({results.cards.length})
               </h2>
-              {results.cards.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => onOpenDeck(c.deckId)}
-                  className="w-full text-left rounded-2xl p-4 rush-card hover:opacity-90"
-                >
-                  <div className="text-sm font-medium">{c.front}</div>
-                  <div className="text-xs" style={{ color: 'var(--rush-on-muted)' }}>
-                    {c.back}
-                  </div>
-                </button>
-              ))}
+              {results.cards.map((c) => {
+                const eff = resolveEffectiveCardType(c);
+                const mcqMeta = eff === 'MULTIPLE_CHOICE' ? resolveMcqMetadata(c) : null;
+                const typeLabel =
+                  eff === 'MULTIPLE_CHOICE'
+                    ? mcqMeta?.isSata
+                      ? 'SATA'
+                      : 'MCQ'
+                    : eff === 'CLOZE'
+                      ? 'Cloze'
+                      : 'Basic';
+                const deckTitle = collection.decks.find((d) => d.id === c.deckId)?.title;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => (onOpenCard ? onOpenCard(c.deckId, c.id) : onOpenDeck(c.deckId))}
+                    className="w-full text-left rounded-2xl p-4 rush-card hover:opacity-90 space-y-1 transition-all"
+                  >
+                    <div className="flex items-center gap-2 text-[11px] font-semibold" style={{ color: 'var(--rush-primary)' }}>
+                      <span>{typeLabel}</span>
+                      {deckTitle && (
+                        <span className="truncate font-normal" style={{ color: 'var(--rush-on-muted)' }}>
+                          · {deckTitle}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-sm font-medium">{mcqMeta ? mcqMeta.question : c.front}</div>
+                    <div className="text-xs" style={{ color: 'var(--rush-on-muted)' }}>
+                      {c.back}
+                    </div>
+                  </button>
+                );
+              })}
             </section>
           )}
 

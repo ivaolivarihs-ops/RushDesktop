@@ -39,6 +39,8 @@ export interface CardTypeMetadata {
     question?: string;
     choices: McqChoice[];
     correctLabel: string;
+    correctLabels?: string[];
+    isSata?: boolean;
     rationale?: string;
   };
 }
@@ -349,7 +351,7 @@ export type Route =
   | { name: 'all_decks' }
   | { name: 'favorites' }
   | { name: 'recent' }
-  | { name: 'deck'; deckId: string }
+  | { name: 'deck'; deckId: string; highlightCardId?: string }
   | { name: 'notes'; deckId: string }
   | { name: 'review'; deckId: string; mode: 'RECALL' | 'CRAM'; filter: StudyCardFilter; cramFilter?: CramDifficulty | 'ALL' }
   | { name: 'categories' }

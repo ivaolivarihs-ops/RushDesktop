@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
   ArrowLeft,
@@ -31,7 +31,13 @@ import type {
   StudyCardFilter,
 } from '../types/rush';
 import { buildDeckCategorizationLabel } from '../utils/analyticsEngine';
-import { parsePastedMcq, resolveEffectiveCardType } from '../utils/noteCodec';
+import {
+  isSataPromptText,
+  parseAnswerLabels,
+  parsePastedMcq,
+  resolveEffectiveCardType,
+  resolveMcqMetadata,
+} from '../utils/noteCodec';
 import { createUuid } from '../utils/sha256';
 import { AndroidDeckCard, MainDeckCard, type FormatCardStats } from './AndroidDeckCard';
 import { collectDescendantDeckIds } from './DestinationPickerModal';
@@ -57,6 +63,8 @@ interface DeckDetailViewProps {
   cards: CardEntity[];
   noteCount: number;
   categories: CategoryEntity[];
+  highlightCardId?: string | null;
+  onClearHighlightCard?: () => void;
   selectedCardIds?: string[];
   onSelectCardIds?: (ids: string[]) => void;
   clipboardCardCount?: number;
@@ -97,6 +105,8 @@ export function DeckDetailView({
   cards,
   noteCount,
   categories,
+  highlightCardId = null,
+  onClearHighlightCard,
   selectedCardIds = [],
   onSelectCardIds,
   clipboardCardCount = 0,
@@ -131,14 +141,30 @@ export function DeckDetailView({
   const [format, setFormat] = useState<StudyCardFilter>('FLASHCARDS');
   const [cramFilter, setCramFilter] = useState<CramDifficulty | 'ALL'>('ALL');
   const [cardQuery, setCardQuery] = useState('');
-  const [cardTypeFilter, setCardTypeFilter] = useState<'ALL' | 'BASIC' | 'CLOZE' | 'MULTIPLE_CHOICE'>('ALL');
+  const [cardTypeFilter, setCardTypeFilter] = useState<'ALL' | 'BASIC' | 'CLOZE' | 'MULTIPLE_CHOICE' | 'SATA'>('ALL');
   const [editingCard, setEditingCard] = useState<CardEntity | null>(null);
   const [movingCard, setMovingCard] = useState<CardEntity | null>(null);
   const [moveTargetDeckId, setMoveTargetDeckId] = useState('');
   const [showCardModal, setShowCardModal] = useState(false);
   const [showEditDeck, setShowEditDeck] = useState(false);
   const [anchorCardId, setAnchorCardId] = useState<string | null>(null);
+  const [activeHighlightId, setActiveHighlightId] = useState<string | null>(highlightCardId);
+  const cardRowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const selectedCardSet = useMemo(() => new Set(selectedCardIds), [selectedCardIds]);
+
+  useEffect(() => {
+    if (!highlightCardId) return;
+    setActiveHighlightId(highlightCardId);
+    setCardQuery('');
+    setCardTypeFilter('ALL');
+    const raf = window.requestAnimationFrame(() => {
+      const el = cardRowRefs.current.get(highlightCardId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [highlightCardId]);
 
   const otherDecks = useMemo(
     () => allDecks.filter((d) => !d.deletedAt && d.id !== deck.id),
@@ -184,7 +210,13 @@ export function DeckDetailView({
     const q = cardQuery.trim().toLowerCase();
     return cards.filter((c) => {
       const eff = resolveEffectiveCardType(c);
-      if (cardTypeFilter !== 'ALL' && eff !== cardTypeFilter) return false;
+      if (cardTypeFilter === 'SATA') {
+        if (eff !== 'MULTIPLE_CHOICE') return false;
+        const m = resolveMcqMetadata(c);
+        if (!m?.isSata) return false;
+      } else if (cardTypeFilter !== 'ALL' && eff !== cardTypeFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         c.front.toLowerCase().includes(q) ||
@@ -377,6 +409,7 @@ export function DeckDetailView({
               <option value="BASIC">Basic</option>
               <option value="CLOZE">Cloze</option>
               <option value="MULTIPLE_CHOICE">MCQ</option>
+              <option value="SATA">SATA</option>
             </select>
             <button
               type="button"
@@ -480,20 +513,44 @@ export function DeckDetailView({
         <div className="space-y-2.5">
           {filteredCards.map((card) => {
             const effType = resolveEffectiveCardType(card);
+            const mcqMeta = effType === 'MULTIPLE_CHOICE' ? resolveMcqMetadata(card) : null;
             const isSelected = selectedCardSet.has(card.id);
+            const isHighlighted = activeHighlightId === card.id;
             return (
               <div
                 key={card.id}
-                onClick={(e) => handleCardSelectClick(card.id, e)}
+                ref={(el) => {
+                  if (el) cardRowRefs.current.set(card.id, el);
+                  else cardRowRefs.current.delete(card.id);
+                }}
+                data-card-id={card.id}
+                onClick={(e) => {
+                  if (isHighlighted) {
+                    setActiveHighlightId(null);
+                    onClearHighlightCard?.();
+                  }
+                  handleCardSelectClick(card.id, e);
+                }}
                 onDoubleClick={() => {
                   setEditingCard(card);
                   setShowCardModal(true);
                 }}
                 aria-selected={isSelected}
-                className="rounded-2xl p-4 rush-card flex items-start gap-3 transition-colors select-none cursor-pointer border-2"
+                className="rounded-2xl p-4 rush-card flex items-start gap-3 transition-all select-none cursor-pointer border-2"
                 style={{
-                  borderColor: isSelected ? 'var(--rush-primary)' : 'transparent',
-                  backgroundColor: isSelected ? 'color-mix(in srgb, var(--rush-primary) 10%, var(--rush-surface))' : undefined,
+                  borderColor: isSelected
+                    ? 'var(--rush-primary)'
+                    : isHighlighted
+                      ? 'color-mix(in srgb, var(--rush-on-surface) 75%, transparent)'
+                      : 'transparent',
+                  backgroundColor: isSelected
+                    ? 'color-mix(in srgb, var(--rush-primary) 10%, var(--rush-surface))'
+                    : isHighlighted
+                      ? 'color-mix(in srgb, var(--rush-on-surface) 14%, var(--rush-surface))'
+                      : undefined,
+                  boxShadow: isHighlighted && !isSelected
+                    ? '0 0 0 1px color-mix(in srgb, var(--rush-on-surface) 45%, transparent), 0 8px 28px color-mix(in srgb, var(--rush-on-surface) 16%, transparent)'
+                    : undefined,
                 }}
               >
                 {onSelectCardIds && (
@@ -520,19 +577,31 @@ export function DeckDetailView({
                   </button>
                 )}
                 <div className="min-w-0 flex-1 space-y-1">
-                  <div className="text-xs font-medium tabular-nums" style={{ color: 'var(--rush-primary)' }}>
-                    {effType === 'MULTIPLE_CHOICE'
-                      ? 'Multiple Choice'
-                      : effType === 'CLOZE'
-                        ? 'Cloze'
-                        : 'Basic'}
-                    {card.status !== 'NEW' ? ` · ${card.status.charAt(0) + card.status.slice(1).toLowerCase()}` : ''}
-                    {card.cramDifficulty !== 'NONE'
-                      ? ` · Cram: ${card.cramDifficulty.charAt(0) + card.cramDifficulty.slice(1).toLowerCase()}`
-                      : ''}
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-medium tabular-nums">
+                    <span style={{ color: 'var(--rush-primary)' }}>
+                      {effType === 'MULTIPLE_CHOICE'
+                        ? mcqMeta?.isSata
+                          ? 'Multiple Choice · SATA'
+                          : 'Multiple Choice'
+                        : effType === 'CLOZE'
+                          ? 'Cloze'
+                          : 'Basic'}
+                      {card.status !== 'NEW' ? ` · ${card.status.charAt(0) + card.status.slice(1).toLowerCase()}` : ''}
+                      {card.cramDifficulty !== 'NONE'
+                        ? ` · Cram: ${card.cramDifficulty.charAt(0) + card.cramDifficulty.slice(1).toLowerCase()}`
+                        : ''}
+                    </span>
+                    {isHighlighted && (
+                      <span
+                        className="text-[11px] font-semibold"
+                        style={{ color: 'var(--rush-on-surface)' }}
+                      >
+                        · Search match
+                      </span>
+                    )}
                   </div>
-                  <div className="text-sm font-medium leading-snug">{card.front}</div>
-                  <div className="text-xs leading-snug" style={{ color: 'var(--rush-on-muted)' }}>
+                  <div className="text-sm font-medium leading-snug">{mcqMeta ? mcqMeta.question : card.front}</div>
+                  <div className="text-xs leading-snug" style={{ color: isHighlighted ? 'var(--rush-on-surface)' : 'var(--rush-on-muted)' }}>
                     {card.back}
                   </div>
                 </div>
@@ -916,6 +985,11 @@ function CardEditorModal({
   onSave: (card: CardEntity) => void;
 }) {
   const [cardType, setCardType] = useState<CardType>(initialCard?.cardType ?? 'BASIC');
+  const [isSata, setIsSata] = useState<boolean>(() => {
+    if (!initialCard) return false;
+    const resolved = resolveMcqMetadata(initialCard);
+    return Boolean(resolved?.isSata);
+  });
   const [front, setFront] = useState(() => {
     if (initialCard?.cardType === 'MULTIPLE_CHOICE' && initialCard?.typeMetadataJson) {
       try {
@@ -943,6 +1017,7 @@ function CardEditorModal({
   const [notes, setNotes] = useState(initialCard?.notes ?? '');
   const [pasteBox, setPasteBox] = useState('');
   const [autoDetectedRaw, setAutoDetectedRaw] = useState<string | null>(null);
+  const [autoDetectedKind, setAutoDetectedKind] = useState<'MCQ' | 'SATA'>('MCQ');
   const [pasteFeedback, setPasteFeedback] = useState<string | null>(null);
   const [suppressedAutoMcq, setSuppressedAutoMcq] = useState(false);
 
@@ -958,18 +1033,17 @@ function CardEditorModal({
     }
     return ['', '', '', ''];
   });
-  const [correctIdx, setCorrectIdx] = useState(() => {
-    try {
-      const parsed = initialCard?.typeMetadataJson ? JSON.parse(initialCard.typeMetadataJson) : null;
-      const lbl = (parsed?.mcq?.correctLabel || parsed?.mcq?.correctAnswer) as string | undefined;
-      if (lbl) {
-        const hit = String(lbl).trim().match(/^([A-H])/i);
-        if (hit) return Math.min(7, Math.max(0, hit[1].toUpperCase().charCodeAt(0) - 65));
+  const [correctIndices, setCorrectIndices] = useState<number[]>(() => {
+    if (initialCard) {
+      const resolved = resolveMcqMetadata(initialCard);
+      if (resolved && resolved.correctLabels.length > 0) {
+        const idxs = resolved.correctLabels
+          .map((lbl) => lbl.charCodeAt(0) - 65)
+          .filter((i) => i >= 0 && i < 8);
+        if (idxs.length > 0) return idxs;
       }
-    } catch {
-      // ignore
     }
-    return 0;
+    return [0];
   });
 
   const applyParsedMcq = (raw: string, source: 'auto' | 'paste-box') => {
@@ -985,26 +1059,31 @@ function CardEditorModal({
     while (nextChoices.length < 3) nextChoices.push('');
 
     setCardType('MULTIPLE_CHOICE');
+    setIsSata(parsed.isSata);
     setFront(parsed.question);
     setChoices(nextChoices);
-    if (parsed.correctLabel) {
-      const idx = parsed.correctLabel.charCodeAt(0) - 65;
-      if (idx >= 0 && idx < nextChoices.length) {
-        setCorrectIdx(idx);
+    if (parsed.correctLabels.length > 0) {
+      const idxs = parsed.correctLabels
+        .map((lbl) => lbl.charCodeAt(0) - 65)
+        .filter((idx) => idx >= 0 && idx < nextChoices.length);
+      if (idxs.length > 0) {
+        setCorrectIndices(idxs);
       }
-    } else if (correctIdx >= nextChoices.length) {
-      setCorrectIdx(0);
+    } else if (correctIndices.every((i) => i >= nextChoices.length)) {
+      setCorrectIndices([0]);
     }
     if (parsed.rationale) {
       setBack(parsed.rationale);
     }
 
+    setAutoDetectedKind(parsed.isSata ? 'SATA' : 'MCQ');
     if (source === 'auto') {
       setAutoDetectedRaw(raw);
       setPasteFeedback(null);
     } else {
+      const ansText = parsed.correctLabels.length > 0 ? ` · Answer: ${parsed.correctLabels.join(', ')}` : '';
       setPasteFeedback(
-        `Parsed ${nextChoices.length} option${nextChoices.length === 1 ? '' : 's'}${parsed.correctLabel ? ` · Answer: ${parsed.correctLabel}` : ''}${parsed.rationale ? ' · Rationale added' : ''}.`,
+        `Parsed ${parsed.isSata ? 'SATA' : 'MCQ'} (${nextChoices.length} option${nextChoices.length === 1 ? '' : 's'}${ansText}${parsed.rationale ? ' · Rationale added' : ''}).`,
       );
       setPasteBox('');
     }
@@ -1015,6 +1094,8 @@ function CardEditorModal({
     setFront(val);
     if (cardType !== 'MULTIPLE_CHOICE' && !suppressedAutoMcq) {
       applyParsedMcq(val, 'auto');
+    } else if (cardType === 'MULTIPLE_CHOICE' && isSataPromptText(val)) {
+      setIsSata(true);
     }
   };
 
@@ -1032,13 +1113,45 @@ function CardEditorModal({
     }
   };
 
+  const handleBackChange = (val: string) => {
+    setBack(val);
+    // Auto-detect SATA when the user types/pastes multiple answer letters like "A, C, D" or "Answer: B and D"
+    if (cardType === 'MULTIPLE_CHOICE') {
+      const validLabels = choices.map((_, idx) => MCQ_LABELS[idx]);
+      const detectedLabels = parseAnswerLabels(val, validLabels);
+      if (detectedLabels.length >= 2) {
+        const idxs = detectedLabels
+          .map((lbl) => lbl.charCodeAt(0) - 65)
+          .filter((i) => i >= 0 && i < choices.length);
+        if (idxs.length >= 2) {
+          setIsSata(true);
+          setCorrectIndices(idxs);
+        }
+      }
+    }
+  };
+
   const handleRevertToBasic = () => {
     if (autoDetectedRaw !== null) {
       setFront(autoDetectedRaw);
     }
     setCardType('BASIC');
+    setIsSata(false);
     setAutoDetectedRaw(null);
     setSuppressedAutoMcq(true);
+  };
+
+  const handleToggleChoiceCorrect = (idx: number) => {
+    if (isSata) {
+      setCorrectIndices((prev) => {
+        if (prev.includes(idx)) {
+          return prev.length > 1 ? prev.filter((i) => i !== idx) : prev;
+        }
+        return [...prev, idx].sort((a, b) => a - b);
+      });
+    } else {
+      setCorrectIndices([idx]);
+    }
   };
 
   const handleAddOption = () => {
@@ -1050,8 +1163,12 @@ function CardEditorModal({
     if (choices.length <= 3) return;
     const next = choices.filter((_, i) => i !== idx);
     setChoices(next);
-    if (correctIdx === idx) setCorrectIdx(0);
-    else if (correctIdx > idx) setCorrectIdx(correctIdx - 1);
+    setCorrectIndices((prev) => {
+      const updated = prev
+        .filter((i) => i !== idx)
+        .map((i) => (i > idx ? i - 1 : i));
+      return updated.length > 0 ? updated : [0];
+    });
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -1060,7 +1177,6 @@ function CardEditorModal({
     if (!trimmedFront) return;
     const now = Date.now();
 
-    // Auto-classify as MCQ if the saved prompt clearly reads as an MCQ and wasn't explicitly overridden to Basic/Cloze
     const autoParsedMcq =
       cardType !== 'MULTIPLE_CHOICE' && !suppressedAutoMcq ? parsePastedMcq(trimmedFront) : null;
     const effectiveCardType: CardType = autoParsedMcq ? 'MULTIPLE_CHOICE' : cardType;
@@ -1080,10 +1196,35 @@ function CardEditorModal({
             .filter((c) => c.text.length > 0);
 
       finalFront = autoParsedMcq ? autoParsedMcq.question.trim() || trimmedFront : trimmedFront;
+      const validLabels: string[] = mcqChoices.map((c) => c.label);
 
-      const resolvedCorrectLabel = autoParsedMcq?.correctLabel
-        ? autoParsedMcq.correctLabel.toUpperCase()
-        : MCQ_LABELS[Math.min(correctIdx, Math.max(0, mcqChoices.length - 1))] || 'A';
+      // Detect SATA/multi-answer labels from parsed text, back/answer field, or checkbox selections
+      const answerLabelsFromBack = parseAnswerLabels(back.trim(), validLabels);
+      let resolvedLabels: string[] = [];
+
+      if (autoParsedMcq && autoParsedMcq.correctLabels.length > 0) {
+        resolvedLabels = autoParsedMcq.correctLabels.filter((l) => validLabels.includes(l));
+      } else if (answerLabelsFromBack.length >= 2) {
+        resolvedLabels = answerLabelsFromBack;
+      } else {
+        resolvedLabels = correctIndices
+          .map((i) => MCQ_LABELS[i])
+          .filter((lbl): lbl is typeof MCQ_LABELS[number] => Boolean(lbl) && validLabels.includes(lbl));
+        if (resolvedLabels.length === 0 && answerLabelsFromBack.length > 0) {
+          resolvedLabels = answerLabelsFromBack;
+        }
+        if (resolvedLabels.length === 0) {
+          resolvedLabels = [validLabels[0] || 'A'];
+        }
+      }
+
+      const finalIsSata =
+        Boolean(autoParsedMcq?.isSata) ||
+        isSata ||
+        resolvedLabels.length >= 2 ||
+        isSataPromptText(finalFront);
+
+      const finalCorrectLabel = finalIsSata ? resolvedLabels.join(',') : resolvedLabels[0];
 
       const rationaleText =
         autoParsedMcq && autoParsedMcq.rationale.trim()
@@ -1095,7 +1236,9 @@ function CardEditorModal({
         mcq: {
           question: finalFront,
           choices: mcqChoices,
-          correctLabel: resolvedCorrectLabel,
+          correctLabel: finalCorrectLabel,
+          correctLabels: resolvedLabels,
+          isSata: finalIsSata,
           rationale: rationaleText,
         },
       });
@@ -1103,13 +1246,19 @@ function CardEditorModal({
       if (!finalBack) {
         if (rationaleText) {
           finalBack = rationaleText;
+        } else if (finalIsSata) {
+          finalBack = resolvedLabels
+            .map((lbl) => {
+              const hit = mcqChoices.find((c) => c.label === lbl);
+              return hit ? `${hit.label}. ${hit.text}` : lbl;
+            })
+            .join('; ');
         } else {
-          const hit = mcqChoices.find((c) => c.label === resolvedCorrectLabel) ?? mcqChoices[0];
-          finalBack = hit ? `${hit.label}. ${hit.text}` : resolvedCorrectLabel;
+          const hit = mcqChoices.find((c) => c.label === resolvedLabels[0]) ?? mcqChoices[0];
+          finalBack = hit ? `${hit.label}. ${hit.text}` : resolvedLabels[0];
         }
       }
     } else if (suppressedAutoMcq) {
-      // Only stamp manualOverride when the user explicitly chose to keep an MCQ-shaped card as Basic/Cloze
       typeMetadataJson = JSON.stringify({ manualOverride: true });
     } else {
       typeMetadataJson = null;
@@ -1146,6 +1295,8 @@ function CardEditorModal({
     });
   };
 
+  const activeModePill = cardType === 'MULTIPLE_CHOICE' ? (isSata ? 'SATA' : 'MCQ') : cardType;
+
   return (
     <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4" onClick={onClose}>
       <form
@@ -1165,25 +1316,45 @@ function CardEditorModal({
           </button>
         </div>
 
-        <div className="flex gap-2">
-          {(['BASIC', 'CLOZE', 'MULTIPLE_CHOICE'] as CardType[]).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => {
-                setCardType(t);
-                if (t !== 'MULTIPLE_CHOICE') setAutoDetectedRaw(null);
-              }}
-              className="px-3 py-1.5 rounded-xl text-xs font-medium border"
-              style={{
-                backgroundColor: cardType === t ? 'var(--rush-primary-container)' : 'transparent',
-                color: cardType === t ? 'var(--rush-on-primary-container)' : 'var(--rush-on-surface)',
-                borderColor: cardType === t ? 'var(--rush-primary)' : 'var(--rush-border)',
-              }}
-            >
-              {t === 'MULTIPLE_CHOICE' ? 'MCQ' : t === 'CLOZE' ? 'Cloze' : 'Basic'}
-            </button>
-          ))}
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              { id: 'BASIC', label: 'Basic' },
+              { id: 'CLOZE', label: 'Cloze' },
+              { id: 'MCQ', label: 'MCQ' },
+              { id: 'SATA', label: 'SATA' },
+            ] as const
+          ).map((pill) => {
+            const active = activeModePill === pill.id;
+            return (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => {
+                  if (pill.id === 'BASIC' || pill.id === 'CLOZE') {
+                    setCardType(pill.id);
+                    setIsSata(false);
+                    setAutoDetectedRaw(null);
+                  } else if (pill.id === 'MCQ') {
+                    setCardType('MULTIPLE_CHOICE');
+                    setIsSata(false);
+                    setCorrectIndices((prev) => (prev.length > 0 ? [prev[0]] : [0]));
+                  } else {
+                    setCardType('MULTIPLE_CHOICE');
+                    setIsSata(true);
+                  }
+                }}
+                className="px-3 py-1.5 rounded-xl text-xs font-medium border"
+                style={{
+                  backgroundColor: active ? 'var(--rush-primary-container)' : 'transparent',
+                  color: active ? 'var(--rush-on-primary-container)' : 'var(--rush-on-surface)',
+                  borderColor: active ? 'var(--rush-primary)' : 'var(--rush-border)',
+                }}
+              >
+                {pill.label}
+              </button>
+            );
+          })}
         </div>
 
         {autoDetectedRaw !== null && cardType === 'MULTIPLE_CHOICE' && (
@@ -1197,7 +1368,11 @@ function CardEditorModal({
           >
             <div className="flex items-center gap-2 font-medium">
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              <span>MCQ detected — switched to Multiple Choice automatically.</span>
+              <span>
+                {autoDetectedKind === 'SATA'
+                  ? 'SATA (Select All That Apply) detected from answer automatically.'
+                  : 'MCQ detected — switched to Multiple Choice automatically.'}
+              </span>
             </div>
             <button
               type="button"
@@ -1218,7 +1393,7 @@ function CardEditorModal({
             <div className="flex items-center justify-between gap-2">
               <label htmlFor="mcq-paste-box" className="text-xs font-semibold flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--rush-primary)' }} />
-                <span>Paste Full Question &amp; Options</span>
+                <span>Paste Full {isSata ? 'SATA' : 'MCQ'} Question &amp; Options</span>
               </label>
               <button
                 type="button"
@@ -1242,7 +1417,11 @@ function CardEditorModal({
                   applyParsedMcq(pasted, 'paste-box');
                 }
               }}
-              placeholder={'Question: Which nerve innervates...\nA. Option 1\nB. Option 2\nC. Option 3\nD. Option 4\nAnswer: B\nRationale: ...'}
+              placeholder={
+                isSata
+                  ? 'Question (Select all that apply):\nA. Option 1\nB. Option 2\nC. Option 3\nD. Option 4\nAnswer: A, C, D\nRationale: ...'
+                  : 'Question: Which nerve innervates...\nA. Option 1\nB. Option 2\nC. Option 3\nD. Option 4\nAnswer: B\nRationale: ...'
+              }
               className="w-full px-3 py-2 rounded-lg border text-xs outline-none"
               style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface)' }}
             />
@@ -1259,8 +1438,10 @@ function CardEditorModal({
             {cardType === 'CLOZE'
               ? 'Front (use {{c1::answer::hint}})'
               : cardType === 'MULTIPLE_CHOICE'
-                ? 'Question Stem'
-                : 'Front / Question (paste a structured MCQ to auto-convert)'}
+                ? isSata
+                  ? 'Question Stem (Select All That Apply)'
+                  : 'Question Stem'
+                : 'Front / Question (paste an MCQ or SATA to auto-convert)'}
           </label>
           <textarea
             value={front}
@@ -1277,7 +1458,9 @@ function CardEditorModal({
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium" style={{ color: 'var(--rush-on-muted)' }}>
-                Choices (select correct answer)
+                {isSata
+                  ? `Choices (check all correct answers · ${correctIndices.length} selected)`
+                  : 'Choices (select correct answer)'}
               </span>
               {choices.length < MCQ_LABELS.length && (
                 <button
@@ -1294,10 +1477,10 @@ function CardEditorModal({
             {choices.map((val, idx) => (
               <div key={idx} className="flex items-center gap-2">
                 <input
-                  type="radio"
-                  name="correctChoice"
-                  checked={correctIdx === idx}
-                  onChange={() => setCorrectIdx(idx)}
+                  type={isSata ? 'checkbox' : 'radio'}
+                  name={isSata ? undefined : 'correctChoice'}
+                  checked={correctIndices.includes(idx)}
+                  onChange={() => handleToggleChoiceCorrect(idx)}
                   aria-label={`Mark choice ${MCQ_LABELS[idx]} correct`}
                 />
                 <span className="text-xs font-semibold w-4">{MCQ_LABELS[idx]}</span>
@@ -1331,11 +1514,15 @@ function CardEditorModal({
 
         <div>
           <label className="block text-xs font-medium mb-1" style={{ color: 'var(--rush-on-muted)' }}>
-            {cardType === 'MULTIPLE_CHOICE' ? 'Rationale / Answer Details' : 'Back / Answer'}
+            {cardType === 'MULTIPLE_CHOICE'
+              ? isSata
+                ? 'Rationale / Answer Details (e.g. A, C, D)'
+                : 'Rationale / Answer Details'
+              : 'Back / Answer'}
           </label>
           <textarea
             value={back}
-            onChange={(e) => setBack(e.target.value)}
+            onChange={(e) => handleBackChange(e.target.value)}
             rows={2}
             className="w-full px-3.5 py-2.5 rounded-xl border bg-transparent text-sm outline-none"
             style={{ borderColor: 'var(--rush-border)' }}

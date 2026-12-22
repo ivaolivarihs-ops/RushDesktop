@@ -42,6 +42,7 @@ type CramOutcome = 'RIGHT' | 'WRONG' | 'SKIPPED' | 'UNANSWERED';
 interface CardAttemptSnapshot {
   revealed: boolean;
   selectedChoice: string | null;
+  selectedChoices?: string[];
   cramOutcome: CramOutcome | null;
   cramDifficulty: CramDifficulty | null;
   recallRating: ReviewRating | null;
@@ -115,6 +116,7 @@ export function ReviewerView({
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
+  const [selectedChoices, setSelectedChoices] = useState<string[]>([]);
   const [cramOutcome, setCramOutcome] = useState<CramOutcome | null>(null);
   const [timerExpired, setTimerExpired] = useState(false);
   const [remainingSec, setRemainingSec] = useState(activeTimerConfig.durationSec);
@@ -177,8 +179,33 @@ export function ReviewerView({
   const effType = card ? resolveEffectiveCardType(card) : 'BASIC';
   const mcq = card && effType === 'MULTIPLE_CHOICE' ? resolveMcqMetadata(card) : null;
   const clozeSegs = card && effType === 'CLOZE' ? parseClozeSegments(card.front) : null;
-  const isCorrectChoice = mcq && selectedChoice ? selectedChoice === mcq.correctLabel : null;
+  const isSata = Boolean(mcq?.isSata);
+  const correctLabelsSet = useMemo(
+    () => new Set((mcq?.correctLabels ?? []).map((l) => l.toUpperCase())),
+    [mcq],
+  );
+  const hasAnySelection = isSata ? selectedChoices.length > 0 : Boolean(selectedChoice);
+  const isCorrectChoice = (() => {
+    if (!mcq) return null;
+    if (isSata) {
+      if (selectedChoices.length === 0) return false;
+      if (selectedChoices.length !== correctLabelsSet.size) return false;
+      return selectedChoices.every((l) => correctLabelsSet.has(l.toUpperCase()));
+    }
+    return selectedChoice ? selectedChoice === mcq.correctLabel : null;
+  })();
   const isCramMcq = mode === 'CRAM' && Boolean(mcq);
+
+  const toggleSataChoice = useCallback((label: string) => {
+    const upper = label.toUpperCase();
+    setSelectedChoices((prev) => {
+      const next = prev.includes(upper)
+        ? prev.filter((l) => l !== upper)
+        : [...prev, upper].sort();
+      setSelectedChoice(next.length > 0 ? next.join(', ') : null);
+      return next;
+    });
+  }, []);
 
   // Restore snapshot or reset card state when navigating index
   const applyIndexState = useCallback(
@@ -187,12 +214,19 @@ export function ReviewerView({
       if (snap) {
         setRevealed(snap.revealed);
         setSelectedChoice(snap.selectedChoice);
+        setSelectedChoices(
+          snap.selectedChoices ??
+            (snap.selectedChoice
+              ? snap.selectedChoice.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean)
+              : []),
+        );
         setCramOutcome(snap.cramOutcome);
         setTimerExpired(snap.timerExpired);
         setRemainingSec(snap.remainingSec);
       } else {
         setRevealed(false);
         setSelectedChoice(null);
+        setSelectedChoices([]);
         setCramOutcome(null);
         setTimerExpired(false);
         setRemainingSec(activeTimerConfig.durationSec);
@@ -205,9 +239,17 @@ export function ReviewerView({
   const saveCurrentSnapshot = useCallback(
     (overrides?: Partial<CardAttemptSnapshot>): Record<number, CardAttemptSnapshot> => {
       const prev = snapshots[index];
+      const nextChoices = overrides?.selectedChoices !== undefined ? overrides.selectedChoices : selectedChoices;
+      const nextChoice =
+        overrides?.selectedChoice !== undefined
+          ? overrides.selectedChoice
+          : isSata
+            ? (nextChoices.length > 0 ? nextChoices.join(', ') : null)
+            : selectedChoice;
       const nextSnap: CardAttemptSnapshot = {
         revealed: overrides?.revealed ?? revealed,
-        selectedChoice: overrides?.selectedChoice !== undefined ? overrides.selectedChoice : selectedChoice,
+        selectedChoice: nextChoice,
+        selectedChoices: nextChoices,
         cramOutcome: overrides?.cramOutcome !== undefined ? overrides.cramOutcome : cramOutcome,
         cramDifficulty: overrides?.cramDifficulty !== undefined ? overrides.cramDifficulty : (prev?.cramDifficulty ?? null),
         recallRating: overrides?.recallRating !== undefined ? overrides.recallRating : (prev?.recallRating ?? null),
@@ -219,7 +261,7 @@ export function ReviewerView({
       setSnapshots(merged);
       return merged;
     },
-    [cramOutcome, index, remainingSec, revealed, selectedChoice, snapshots, timerExpired],
+    [cramOutcome, index, isSata, remainingSec, revealed, selectedChoice, selectedChoices, snapshots, timerExpired],
   );
 
   // Preload & unlock trimmed timer pop audio buffer so expiration sound fires with zero lag
@@ -337,6 +379,7 @@ export function ReviewerView({
     setIndex(0);
     setRevealed(false);
     setSelectedChoice(null);
+    setSelectedChoices([]);
     setCramOutcome(null);
     setTimerExpired(false);
     setRemainingSec(activeTimerConfig.durationSec);
@@ -364,9 +407,13 @@ export function ReviewerView({
           const upper = e.key.toUpperCase();
           if (upper.length === 1 && mcq.choices.some((ch) => ch.label.toUpperCase() === upper)) {
             e.preventDefault();
-            setSelectedChoice(upper);
-            if (!isCramMcq) {
-              setRevealed(true);
+            if (isSata) {
+              toggleSataChoice(upper);
+            } else {
+              setSelectedChoice(upper);
+              if (!isCramMcq) {
+                setRevealed(true);
+              }
             }
             return;
           }
@@ -424,11 +471,13 @@ export function ReviewerView({
     index,
     isCramMcq,
     isFinished,
+    isSata,
     mcq,
     mode,
     onExit,
     revealed,
     timerExpired,
+    toggleSataChoice,
   ]);
 
   // Compute Cram / Recall session summary stats
@@ -915,24 +964,36 @@ export function ReviewerView({
       >
         {mcq ? (
           <div className="space-y-5">
-            <h2 className="text-lg sm:text-xl font-semibold leading-snug">{mcq.question}</h2>
+            <div className="space-y-1.5">
+              <h2 className="text-lg sm:text-xl font-semibold leading-snug">{mcq.question}</h2>
+              {isSata && (
+                <p className="text-xs font-medium" style={{ color: 'var(--rush-on-muted)' }}>
+                  Select all that apply
+                </p>
+              )}
+            </div>
             <div className="space-y-2.5">
               {mcq.choices.map((ch) => {
-                const chosen = selectedChoice === ch.label;
-                const isAnswer = ch.label === mcq.correctLabel;
+                const upper = ch.label.toUpperCase();
+                const chosen = isSata ? selectedChoices.includes(upper) : selectedChoice === ch.label;
+                const isAnswer = isSata ? correctLabelsSet.has(upper) : ch.label === mcq.correctLabel;
+                const isMissed = revealed && isSata && isAnswer && !chosen;
                 let border = 'var(--rush-border)';
                 let bg = 'var(--rush-surface-2)';
                 let boxShadow: string | undefined;
 
                 if (!revealed && chosen) {
-                  // Neutral white selection outline before manual reveal/grading in Cram mode
+                  // Neutral white selection outline before manual reveal/check
                   border = '#ffffff';
                   boxShadow = '0 0 0 1px #ffffff';
                   bg = 'rgba(255, 255, 255, 0.08)';
                 } else if (revealed) {
-                  if (isAnswer) {
+                  if (isAnswer && (!isSata || chosen)) {
                     border = '#16a34a';
                     bg = 'rgba(22, 163, 74, 0.14)';
+                  } else if (isMissed) {
+                    border = '#d97706';
+                    bg = 'rgba(217, 119, 6, 0.12)';
                   } else if (chosen && !isAnswer) {
                     border = '#dc2626';
                     bg = 'rgba(220, 38, 38, 0.14)';
@@ -945,17 +1006,67 @@ export function ReviewerView({
                     type="button"
                     disabled={revealed}
                     onClick={() => {
-                      setSelectedChoice(ch.label);
-                      if (!isCramMcq) {
-                        setRevealed(true);
+                      if (isSata) {
+                        toggleSataChoice(ch.label);
+                      } else {
+                        setSelectedChoice(ch.label);
+                        if (!isCramMcq) {
+                          setRevealed(true);
+                        }
                       }
                     }}
                     className="w-full text-left p-4 rounded-2xl border flex items-start gap-3 transition-colors"
-                    style={{ borderColor: border, backgroundColor: bg, boxShadow }}
+                    style={{
+                      borderColor: border,
+                      borderStyle: isMissed ? 'dashed' : 'solid',
+                      backgroundColor: bg,
+                      boxShadow,
+                    }}
                   >
+                    {isSata && (
+                      <span
+                        aria-hidden="true"
+                        className="mt-0.5 w-4 h-4 rounded-[5px] border flex items-center justify-center shrink-0 transition-colors"
+                        style={{
+                          borderColor: chosen
+                            ? revealed
+                              ? isAnswer
+                                ? '#16a34a'
+                                : '#dc2626'
+                              : 'var(--rush-on-surface)'
+                            : isMissed
+                              ? '#d97706'
+                              : 'var(--rush-on-muted)',
+                          backgroundColor: chosen
+                            ? revealed
+                              ? isAnswer
+                                ? '#16a34a'
+                                : '#dc2626'
+                              : 'var(--rush-on-surface)'
+                            : 'transparent',
+                        }}
+                      >
+                        {chosen && (
+                          <svg viewBox="0 0 12 12" className="w-3 h-3" fill="none">
+                            <path
+                              d="M2.5 6.2L4.9 8.6L9.5 3.6"
+                              stroke={revealed ? '#ffffff' : 'var(--rush-surface)'}
+                              strokeWidth="1.9"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                        )}
+                      </span>
+                    )}
                     <span className="font-semibold text-sm w-5 shrink-0">{ch.label}.</span>
                     <span className="text-sm leading-snug flex-1">{ch.text}</span>
-                    {revealed && isAnswer && <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />}
+                    {isMissed && (
+                      <span className="text-[11px] font-semibold text-amber-500 shrink-0 self-center">
+                        Missed
+                      </span>
+                    )}
+                    {revealed && isAnswer && !isMissed && <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />}
                     {revealed && chosen && !isAnswer && <XCircle className="w-5 h-5 text-red-500 shrink-0" />}
                   </button>
                 );
@@ -965,12 +1076,12 @@ export function ReviewerView({
             {revealed && (
               <div className="pt-4 border-t space-y-2.5" style={{ borderColor: 'var(--rush-border)' }}>
                 <div className="text-sm font-semibold">
-                  {timerExpired && !selectedChoice ? (
-                    <span className="text-red-500">Time expired — Correct answer: {mcq.correctLabel}</span>
+                  {timerExpired && !hasAnySelection ? (
+                    <span className="text-red-500">Time expired — Correct answer{isSata ? 's' : ''}: {mcq.correctLabel}</span>
                   ) : isCorrectChoice ? (
                     <span className="text-emerald-500">Correct!</span>
                   ) : (
-                    <span className="text-red-500">Incorrect — Correct answer: {mcq.correctLabel}</span>
+                    <span className="text-red-500">Incorrect — Correct answer{isSata ? 's' : ''}: {mcq.correctLabel}</span>
                   )}
                 </div>
                 {mcq.rationale && (
@@ -1046,7 +1157,13 @@ export function ReviewerView({
             className="flex-1 min-h-[50px] rounded-2xl text-sm font-semibold"
             style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
           >
-            {isCramMcq && selectedChoice ? 'Check Answer & Reveal Rationale' : 'Show Answer'}
+            {isSata
+              ? hasAnySelection
+                ? 'Check Answers'
+                : 'Show Answer'
+              : isCramMcq && selectedChoice
+                ? 'Check Answer & Reveal Rationale'
+                : 'Show Answer'}
           </button>
           {mode === 'CRAM' && (
             <button
