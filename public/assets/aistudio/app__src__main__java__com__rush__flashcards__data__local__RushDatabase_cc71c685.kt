@@ -24,9 +24,10 @@ import com.rush.flashcards.data.local.entity.*
         DeckNoteEntity::class,
         CramSessionEntity::class,
         CramQuestionStateEntity::class,
-        FsrsParameterSetEntity::class
+        FsrsParameterSetEntity::class,
+        SyncRecordStateEntity::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -42,6 +43,7 @@ abstract class RushDatabase : RoomDatabase() {
     abstract fun noteDao(): NoteDao
     abstract fun cramSessionDao(): CramSessionDao
     abstract fun fsrsParameterSetDao(): FsrsParameterSetDao
+    abstract fun syncRecordStateDao(): SyncRecordStateDao
 
     companion object {
         @Volatile
@@ -330,6 +332,26 @@ abstract class RushDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS sync_record_state (
+                        entityType TEXT NOT NULL,
+                        entityId TEXT NOT NULL,
+                        baseUpdatedAt INTEGER NOT NULL DEFAULT 0,
+                        baseDeletedAt INTEGER,
+                        baseContentHash TEXT NOT NULL DEFAULT '',
+                        lastSyncedAt INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY(entityType, entityId)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sync_record_state_entityType ON sync_record_state(entityType)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sync_record_state_lastSyncedAt ON sync_record_state(lastSyncedAt)")
+            }
+        }
+
         private val DEFAULT_SEED_CALLBACK = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
@@ -356,7 +378,8 @@ abstract class RushDatabase : RoomDatabase() {
                         MIGRATION_10_11,
                         MIGRATION_11_12,
                         MIGRATION_12_13,
-                        MIGRATION_13_14
+                        MIGRATION_13_14,
+                        MIGRATION_14_15
                     )
                     .addCallback(DEFAULT_SEED_CALLBACK)
                     .fallbackToDestructiveMigration()

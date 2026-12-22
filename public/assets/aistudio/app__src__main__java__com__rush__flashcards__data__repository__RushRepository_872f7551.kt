@@ -113,6 +113,7 @@ class RushRepository(
     private val noteDao = db.noteDao()
     private val cramSessionDao = db.cramSessionDao()
     private val fsrsParameterSetDao = db.fsrsParameterSetDao()
+    private val syncRecordStateDao = db.syncRecordStateDao()
 
     suspend fun ensureDefaultFsrsParameterSet(): FsrsParameterSetEntity =
         db.withTransaction {
@@ -4998,6 +4999,79 @@ class RushRepository(
             toUpdate.chunked(200).forEach { noteDao.upsertAll(it) }
         }
         return toInsert.size + toUpdate.size
+    }
+
+    suspend fun buildLocalApkjPayload(): ApkjPayload = ApkjPayload(
+        categories = categoryDao.getAllOnce(),
+        decks = deckDao.getAllOnce(),
+        cards = cardDao.getAllOnce(),
+        cardImages = cardImageDao.getAllOnce(),
+        reviewHistory = historyDao.getAllOnce(),
+        settings = settingsDao.getAllOnce().filter { CrossPlatformSyncEngine.isSyncableSettingKey(it.key) },
+        diagnosticAssessments = diagnosticDao.getAllAssessmentsOnce(),
+        diagnosticQuestionResults = diagnosticDao.getAllQuestionResultsOnce(),
+        deckNotes = noteDao.getAllOnce(),
+        cramSessions = cramSessionDao.getAllSessionsOnce(),
+        cramQuestionStates = cramSessionDao.getAllQuestionStatesOnce(),
+        activityLogs = activityLogDao.getAllOnce(),
+        fsrsParameterSets = getParameterSetsForExport()
+    )
+
+    suspend fun getSyncRecordBaseIndex(): Map<String, SyncRecordIndexEntry> {
+        return syncRecordStateDao.getAllOnce().mapNotNull { row ->
+            val type = SyncEntityType.entries.firstOrNull { it.name == row.entityType } ?: return@mapNotNull null
+            SyncRecordIndexEntry(
+                entityType = type,
+                entityId = row.entityId,
+                updatedAt = row.baseUpdatedAt,
+                deletedAt = row.baseDeletedAt,
+                contentHash = row.baseContentHash
+            )
+        }.associateBy { it.key }
+    }
+
+    suspend fun replaceSyncRecordBaseIndex(entries: List<SyncRecordIndexEntry>, syncedAt: Long) {
+        db.withTransaction {
+            syncRecordStateDao.clearAll()
+            if (entries.isNotEmpty()) {
+                val rows = entries.map { entry ->
+                    SyncRecordStateEntity(
+                        entityType = entry.entityType.name,
+                        entityId = entry.entityId,
+                        baseUpdatedAt = entry.updatedAt,
+                        baseDeletedAt = entry.deletedAt,
+                        baseContentHash = entry.contentHash,
+                        lastSyncedAt = syncedAt
+                    )
+                }
+                rows.chunked(500).forEach { syncRecordStateDao.upsertAll(it) }
+            }
+        }
+    }
+
+    suspend fun applyCrossPlatformMergedPayload(
+        payload: ApkjPayload,
+        newBaseIndex: List<SyncRecordIndexEntry>,
+        syncedAt: Long
+    ): ApkjRestoreSummary {
+        val rushPayload = RushSyncPayload(
+            categories = payload.categories,
+            decks = payload.decks,
+            cards = payload.cards,
+            cardImages = payload.cardImages,
+            reviewHistory = payload.reviewHistory,
+            settings = payload.settings.filter { CrossPlatformSyncEngine.isSyncableSettingKey(it.key) },
+            activityLogs = payload.activityLogs,
+            diagnosticAssessments = payload.diagnosticAssessments,
+            diagnosticQuestionResults = payload.diagnosticQuestionResults,
+            deckNotes = payload.deckNotes,
+            cramSessions = payload.cramSessions,
+            cramQuestionStates = payload.cramQuestionStates,
+            fsrsParameterSets = payload.fsrsParameterSets
+        )
+        val summary = restoreFromRushSyncPayload(rushPayload, replaceExisting = true)
+        replaceSyncRecordBaseIndex(newBaseIndex, syncedAt)
+        return summary
     }
 }
 

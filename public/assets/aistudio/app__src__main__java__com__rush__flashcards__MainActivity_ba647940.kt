@@ -69,6 +69,8 @@ import com.rush.flashcards.ui.theme.RushThemePreferences
 import com.rush.flashcards.ui.theme.colorSchemeFor
 import kotlinx.coroutines.launch
 import com.rush.flashcards.domain.GuideTargets
+import com.rush.flashcards.domain.SyncDevicePlatform
+import com.rush.flashcards.domain.SyncResolutionChoice
 import com.rush.flashcards.ui.components.RushDialog
 import com.rush.flashcards.ui.guide.GuideController
 import com.rush.flashcards.ui.guide.GuideOverlay
@@ -1392,6 +1394,115 @@ fun RushAppShell(vm: RushViewModel) {
                     }
                     TextButton(onClick = { showSyncStatusDialog = false }) { Text("Close") }
                 }
+            }
+        )
+    }
+
+    val pendingSyncConflict = driveStatus.pendingSyncConflict
+    if (pendingSyncConflict != null) {
+        val dateFmt = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
+        val remoteLabel = when (pendingSyncConflict.remotePlatform) {
+            SyncDevicePlatform.WINDOWS -> "Desktop"
+            SyncDevicePlatform.ANDROID -> "Other Phone"
+            SyncDevicePlatform.UNKNOWN -> "Remote"
+        }
+        val remoteTime = if (pendingSyncConflict.remoteTimestampMs > 0L) {
+            dateFmt.format(Date(pendingSyncConflict.remoteTimestampMs))
+        } else "Unknown time"
+        val localTime = if (pendingSyncConflict.localTimestampMs > 0L) {
+            dateFmt.format(Date(pendingSyncConflict.localTimestampMs))
+        } else "Unknown time"
+        val newerNote = if (pendingSyncConflict.isRemoteNewer) {
+            "The $remoteLabel version appears more recent."
+        } else {
+            "This device's version appears more recent."
+        }
+        RushDialog(
+            onDismissRequest = { vm.dismissGoogleDriveSyncConflict() },
+            icon = {
+                Icon(
+                    Icons.Rounded.CompareArrows,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = { Text("Which version of your RUSH data would you like to use?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Both this device and $remoteLabel (${pendingSyncConflict.remoteDeviceName}) modified the same item(s) before syncing. $newerNote",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                "This Device · $localTime",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                "${pendingSyncConflict.localDeckCount} decks · ${pendingSyncConflict.localCardCount} cards · ${pendingSyncConflict.localReviewCount} reviews",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            Text(
+                                "$remoteLabel · $remoteTime",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                "${pendingSyncConflict.remoteDeckCount} decks · ${pendingSyncConflict.remoteCardCount} cards · ${pendingSyncConflict.remoteReviewCount} reviews",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    if (pendingSyncConflict.conflicts.isNotEmpty()) {
+                        Text(
+                            "${pendingSyncConflict.conflicts.size} conflicting item(s) detected: " +
+                                pendingSyncConflict.conflicts.take(3).joinToString(", ") { it.displayLabel } +
+                                if (pendingSyncConflict.conflicts.size > 3) "…" else "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        "A recoverable safety backup will be saved in RUSH/Backups before any change is applied.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(top = 4.dp)
+                    ) {
+                        Button(
+                            onClick = { vm.resolveGoogleDriveSyncConflict(SyncResolutionChoice.USE_REMOTE) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Use Desktop Version") }
+                        OutlinedButton(
+                            onClick = { vm.resolveGoogleDriveSyncConflict(SyncResolutionChoice.KEEP_LOCAL) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Keep This Device's Version") }
+                        if (pendingSyncConflict.nonConflictingLocalChanges > 0 || pendingSyncConflict.nonConflictingRemoteChanges > 0) {
+                            TextButton(
+                                onClick = { vm.resolveGoogleDriveSyncConflict(SyncResolutionChoice.MERGE_NON_CONFLICTING) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Merge Non-Conflicting") }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.dismissGoogleDriveSyncConflict() }) { Text("Decide Later") }
             }
         )
     }
