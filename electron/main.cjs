@@ -105,15 +105,37 @@ function compareSemverMain(a, b) {
   return 0;
 }
 
+function getUpdaterToken() {
+  return String(process.env.RUSH_GH_TOKEN || process.env.GH_TOKEN || '').trim() || null;
+}
+
+function formatUpdaterError(err) {
+  const raw = err instanceof Error ? err.message : String(err || 'Update check failed.');
+  if (/releases\.atom/i.test(raw) && /\b404\b/.test(raw)) {
+    return `Cannot access GitHub Releases for ${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME} (HTTP 404). Make sure the repository is Public (or set RUSH_GH_TOKEN on Windows for a private repo).`;
+  }
+  if (/latest\.yml/i.test(raw) && /\b404\b/.test(raw)) {
+    return `Latest GitHub Release is missing differential metadata (latest.yml). Run the "Release RUSH Windows Desktop (Differential Updates)" workflow to publish a release.`;
+  }
+  if (/\b404\b/.test(raw)) {
+    return `GitHub Releases returned HTTP 404 for ${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}. Make sure the repository is Public and has a published release.`;
+  }
+  if (/\b401\b|\b403\b/.test(raw)) {
+    return `GitHub denied access to releases (${/\b401\b/.test(raw) ? 'HTTP 401' : 'HTTP 403'}). Check your RUSH_GH_TOKEN or repository visibility.`;
+  }
+  return raw.split('\nHeaders:')[0].trim().slice(0, 280);
+}
+
 async function checkViaGitHubApiFallback() {
   broadcastUpdateState({ status: 'checking', error: null });
   try {
-    const response = await fetch(GITHUB_RELEASES_API_URL, {
-      headers: {
-        Accept: 'application/vnd.github+json',
-        'User-Agent': `RUSH-Desktop/${app.getVersion()}`,
-      },
-    });
+    const token = getUpdaterToken();
+    const headers = {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': `RUSH-Desktop/${app.getVersion()}`,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+    const response = await fetch(GITHUB_RELEASES_API_URL, { headers });
     if (!response.ok) {
       throw new Error(`GitHub Releases responded with HTTP ${response.status}`);
     }
@@ -158,7 +180,7 @@ async function checkViaGitHubApiFallback() {
     return broadcastUpdateState({
       status: 'error',
       lastCheckedAt: Date.now(),
-      error: err instanceof Error ? err.message : 'Unable to check GitHub Releases.',
+      error: formatUpdaterError(err),
     });
   }
 }
@@ -171,10 +193,13 @@ function configureAutoUpdater() {
   autoUpdater.allowDowngrade = false;
   // Explicitly keep Windows NSIS differential blockmap downloads enabled
   autoUpdater.disableDifferentialDownload = false;
+  const token = getUpdaterToken();
   autoUpdater.setFeedURL({
     provider: 'github',
     owner: GITHUB_REPO_OWNER,
     repo: GITHUB_REPO_NAME,
+    private: Boolean(token),
+    ...(token ? { token } : {}),
   });
 
   autoUpdater.on('checking-for-update', () => {
@@ -245,7 +270,7 @@ function configureAutoUpdater() {
     broadcastUpdateState({
       status: 'error',
       lastCheckedAt: Date.now(),
-      error: err instanceof Error ? err.message : String(err || 'Update check failed.'),
+      error: formatUpdaterError(err),
     });
   });
 }
@@ -260,7 +285,7 @@ async function runUpdateCheck() {
       return broadcastUpdateState({
         status: 'error',
         lastCheckedAt: Date.now(),
-        error: err instanceof Error ? err.message : 'Unable to check for updates.',
+        error: formatUpdaterError(err),
       });
     }
   }

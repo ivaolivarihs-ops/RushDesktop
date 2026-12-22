@@ -474,11 +474,13 @@ export function CategoriesView({
   collection,
   onAddCategory,
   onUpdateCategory,
+  onBulkUpdateCategories,
   onDeleteCategory,
 }: {
   collection: RushCollection;
   onAddCategory: (cat: CategoryEntity) => void;
   onUpdateCategory: (cat: CategoryEntity) => void;
+  onBulkUpdateCategories?: (cats: CategoryEntity[]) => void;
   onDeleteCategory: (id: string) => void;
 }) {
   const [name, setName] = useState('');
@@ -489,12 +491,47 @@ export function CategoriesView({
   const [errorMsg, setErrorMsg] = useState('');
   const [editing, setEditing] = useState<CategoryEntity | null>(null);
   const [editName, setEditName] = useState('');
+  const [editLevel, setEditLevel] = useState<CategoryLevel>('PROGRAM');
+  const [editParentId, setEditParentId] = useState('');
   const [editColor, setEditColor] = useState('');
+
+  // Multi-select & bulk Change Category controls
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [showBulkChangeModal, setShowBulkChangeModal] = useState(false);
+  const [bulkLevel, setBulkLevel] = useState<CategoryLevel>('COURSE');
+  const [bulkParentId, setBulkParentId] = useState('');
 
   const active = useMemo(
     () => collection.categories.filter((c) => !c.deletedAt),
     [collection.categories],
   );
+  const activeById = useMemo(() => new Map(active.map((c) => [c.id, c])), [active]);
+
+  // Pre-compute deck & card counts in O(N) once instead of O(categories * items) per render
+  const { deckCountsByCat, cardCountsByCat } = useMemo(() => {
+    const deckCounts = new Map<string, number>();
+    const cardCounts = new Map<string, number>();
+    const bump = (map: Map<string, number>, id?: string | null) => {
+      if (!id) return;
+      map.set(id, (map.get(id) ?? 0) + 1);
+    };
+    for (const d of collection.decks) {
+      if (d.deletedAt) continue;
+      const seen = new Set<string>();
+      for (const id of [d.categoryId, d.programCategoryId, d.courseCategoryId, d.topicCategoryId]) {
+        if (id && !seen.has(id)) {
+          seen.add(id);
+          bump(deckCounts, id);
+        }
+      }
+    }
+    for (const c of collection.cards) {
+      if (c.deletedAt) continue;
+      bump(cardCounts, c.categoryId);
+    }
+    return { deckCountsByCat: deckCounts, cardCountsByCat: cardCounts };
+  }, [collection.cards, collection.decks]);
 
   const parentOptions = useMemo(() => {
     if (level === 'COURSE') return active.filter((c) => c.level === 'PROGRAM');
@@ -503,10 +540,43 @@ export function CategoriesView({
     return [];
   }, [active, level]);
 
+  const editParentOptions = useMemo(() => {
+    if (!editing) return [];
+    if (editLevel === 'COURSE') return active.filter((c) => c.level === 'PROGRAM' && c.id !== editing.id);
+    if (editLevel === 'TOPIC') return active.filter((c) => c.level === 'COURSE' && c.id !== editing.id);
+    if (editLevel === 'GENERAL') return active.filter((c) => (!c.level || c.level === 'GENERAL') && c.id !== editing.id);
+    return [];
+  }, [active, editLevel, editing]);
+
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+
+  const bulkParentOptions = useMemo(() => {
+    if (bulkLevel === 'COURSE') return active.filter((c) => c.level === 'PROGRAM' && !selectedSet.has(c.id));
+    if (bulkLevel === 'TOPIC') return active.filter((c) => c.level === 'COURSE' && !selectedSet.has(c.id));
+    if (bulkLevel === 'GENERAL') return active.filter((c) => (!c.level || c.level === 'GENERAL') && !selectedSet.has(c.id));
+    return [];
+  }, [active, bulkLevel, selectedSet]);
+
   const visible = useMemo(() => {
     if (filterLevel === 'ALL') return active;
     return active.filter((c) => (c.level ?? 'GENERAL') === filterLevel);
   }, [active, filterLevel]);
+
+  const allVisibleSelected = visible.length > 0 && visible.every((c) => selectedSet.has(c.id));
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const toggleSelectAllVisible = () => {
+    if (allVisibleSelected) {
+      const visSet = new Set(visible.map((v) => v.id));
+      setSelectedIds((prev) => prev.filter((id) => !visSet.has(id)));
+    } else {
+      const merged = new Set([...selectedIds, ...visible.map((v) => v.id)]);
+      setSelectedIds(Array.from(merged));
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -546,10 +616,33 @@ export function CategoriesView({
     onUpdateCategory({
       ...editing,
       name: editName.trim(),
+      level: editLevel,
+      parentCategoryId: editLevel === 'PROGRAM' ? null : editParentId || null,
       colorHex: editColor || editing.colorHex,
       updatedAt: Date.now(),
     });
     setEditing(null);
+  };
+
+  const handleApplyBulkChange = (e: React.FormEvent) => {
+    e.preventDefault();
+    const targets = active.filter((c) => selectedSet.has(c.id));
+    if (targets.length === 0) return;
+    const now = Date.now();
+    const updatedList: CategoryEntity[] = targets.map((cat) => ({
+      ...cat,
+      level: bulkLevel,
+      parentCategoryId: bulkLevel === 'PROGRAM' ? null : bulkParentId || null,
+      updatedAt: now,
+    }));
+    if (onBulkUpdateCategories) {
+      onBulkUpdateCategories(updatedList);
+    } else {
+      for (const u of updatedList) onUpdateCategory(u);
+    }
+    setShowBulkChangeModal(false);
+    setSelectedIds([]);
+    setMultiSelectMode(false);
   };
 
   return (
@@ -640,22 +733,71 @@ export function CategoriesView({
         </div>
       </form>
 
-      {/* Tier filter tabs */}
-      <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl" style={{ backgroundColor: 'var(--rush-surface-2)' }}>
-        {(['ALL', 'PROGRAM', 'COURSE', 'TOPIC', 'GENERAL'] as const).map((tab) => (
+      {/* Tier filter tabs + upper-right Multi-Select & Change Category controls */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl" style={{ backgroundColor: 'var(--rush-surface-2)' }}>
+          {(['ALL', 'PROGRAM', 'COURSE', 'TOPIC', 'GENERAL'] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setFilterLevel(tab)}
+              className="px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer"
+              style={{
+                backgroundColor: filterLevel === tab ? 'var(--rush-primary)' : 'transparent',
+                color: filterLevel === tab ? 'var(--rush-on-primary)' : 'var(--rush-on-muted)',
+              }}
+            >
+              {tab === 'ALL' ? 'All' : `${tab.charAt(0) + tab.slice(1).toLowerCase()}s`}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {multiSelectMode && visible.length > 0 && (
+            <button
+              type="button"
+              onClick={toggleSelectAllVisible}
+              className="px-3 py-1.5 rounded-xl border text-xs font-medium hover:opacity-85 cursor-pointer"
+              style={{ borderColor: 'var(--rush-border)', backgroundColor: 'var(--rush-surface-2)' }}
+            >
+              {allVisibleSelected ? 'Clear All' : 'Select All'}
+            </button>
+          )}
           <button
-            key={tab}
             type="button"
-            onClick={() => setFilterLevel(tab)}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap"
+            aria-pressed={multiSelectMode}
+            onClick={() => {
+              if (multiSelectMode) {
+                setMultiSelectMode(false);
+                setSelectedIds([]);
+              } else {
+                setMultiSelectMode(true);
+              }
+            }}
+            className="px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors hover:opacity-85 cursor-pointer"
             style={{
-              backgroundColor: filterLevel === tab ? 'var(--rush-primary)' : 'transparent',
-              color: filterLevel === tab ? 'var(--rush-on-primary)' : 'var(--rush-on-muted)',
+              borderColor: multiSelectMode ? 'var(--rush-primary)' : 'var(--rush-border)',
+              backgroundColor: multiSelectMode ? 'var(--rush-primary-container)' : 'var(--rush-surface-2)',
+              color: multiSelectMode ? 'var(--rush-on-primary-container)' : 'var(--rush-on-surface)',
             }}
           >
-            {tab === 'ALL' ? 'All' : `${tab.charAt(0) + tab.slice(1).toLowerCase()}s`}
+            {multiSelectMode ? `Selecting (${selectedIds.length})` : 'Multi-select'}
           </button>
-        ))}
+          <button
+            type="button"
+            disabled={selectedIds.length === 0}
+            onClick={() => {
+              const first = activeById.get(selectedIds[0]);
+              setBulkLevel(first?.level ?? 'COURSE');
+              setBulkParentId(first?.parentCategoryId ?? '');
+              setShowBulkChangeModal(true);
+            }}
+            className="px-3.5 py-1.5 rounded-xl text-xs font-semibold disabled:opacity-40 hover:opacity-90 transition-opacity cursor-pointer disabled:cursor-default"
+            style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
+          >
+            {selectedIds.length > 0 ? `Change Category (${selectedIds.length})` : 'Change Category'}
+          </button>
+        </div>
       </div>
 
       <div className="space-y-2.5">
@@ -665,19 +807,49 @@ export function CategoriesView({
           </div>
         ) : (
           visible.map((cat) => {
-            const parent = active.find((p) => p.id === cat.parentCategoryId);
+            const parent = cat.parentCategoryId ? activeById.get(cat.parentCategoryId) : undefined;
             const lvl = cat.level ?? 'GENERAL';
-            const deckCount = collection.decks.filter(
-              (d) =>
-                !d.deletedAt &&
-                (d.categoryId === cat.id ||
-                  d.programCategoryId === cat.id ||
-                  d.courseCategoryId === cat.id ||
-                  d.topicCategoryId === cat.id),
-            ).length;
-            const cardCount = collection.cards.filter((c) => !c.deletedAt && c.categoryId === cat.id).length;
+            const deckCount = deckCountsByCat.get(cat.id) ?? 0;
+            const cardCount = cardCountsByCat.get(cat.id) ?? 0;
+            const isSelected = selectedSet.has(cat.id);
             return (
-              <div key={cat.id} className="rounded-2xl p-4 rush-card flex items-center gap-3.5">
+              <div
+                key={cat.id}
+                onClick={(e) => {
+                  if (multiSelectMode || e.ctrlKey || e.metaKey) {
+                    if (!multiSelectMode) setMultiSelectMode(true);
+                    toggleSelect(cat.id);
+                  }
+                }}
+                aria-selected={isSelected}
+                className={`rounded-2xl p-4 rush-card flex items-center gap-3.5 border transition-colors ${
+                  multiSelectMode ? 'cursor-pointer select-none' : ''
+                }`}
+                style={{
+                  borderColor: isSelected ? 'var(--rush-primary)' : 'var(--rush-border)',
+                  backgroundColor: isSelected
+                    ? 'color-mix(in srgb, var(--rush-primary) 10%, var(--rush-surface))'
+                    : undefined,
+                }}
+              >
+                {multiSelectMode && (
+                  <button
+                    type="button"
+                    aria-label={isSelected ? `Deselect ${cat.name}` : `Select ${cat.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleSelect(cat.id);
+                    }}
+                    className="w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors"
+                    style={{
+                      borderColor: isSelected ? 'var(--rush-primary)' : 'var(--rush-border-strong)',
+                      backgroundColor: isSelected ? 'var(--rush-primary)' : 'transparent',
+                      color: isSelected ? 'var(--rush-on-primary)' : 'transparent',
+                    }}
+                  >
+                    {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                  </button>
+                )}
                 <span
                   className="w-3 h-3 rounded-full shrink-0"
                   style={{ backgroundColor: cat.colorHex || '#A53860' }}
@@ -689,12 +861,14 @@ export function CategoriesView({
                     {parent ? ` · inside ${parent.name}` : ''} · {deckCount} deck{deckCount === 1 ? '' : 's'} · {cardCount} card{cardCount === 1 ? '' : 's'}
                   </div>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
                     onClick={() => {
                       setEditing(cat);
                       setEditName(cat.name);
+                      setEditLevel(cat.level ?? 'GENERAL');
+                      setEditParentId(cat.parentCategoryId ?? '');
                       setEditColor(cat.colorHex || CATEGORY_SWATCHES[0]);
                     }}
                     aria-label={`Edit ${cat.name}`}
@@ -718,8 +892,8 @@ export function CategoriesView({
       </div>
 
       {editing && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <form onSubmit={handleSaveEdit} className="w-full max-w-sm rounded-2xl p-6 rush-card space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setEditing(null)}>
+          <form onClick={(e) => e.stopPropagation()} onSubmit={handleSaveEdit} className="w-full max-w-sm rounded-2xl p-6 rush-card space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold">Edit Category</h2>
               <button type="button" onClick={() => setEditing(null)} className="p-1.5 rounded-lg hover:opacity-75">
@@ -740,6 +914,45 @@ export function CategoriesView({
                 style={{ borderColor: 'var(--rush-border)' }}
               />
             </div>
+            <div>
+              <label className="block text-xs font-medium mb-1" style={{ color: 'var(--rush-on-muted)' }}>
+                Category Tier
+              </label>
+              <select
+                value={editLevel}
+                onChange={(e) => {
+                  setEditLevel(e.target.value as CategoryLevel);
+                  setEditParentId('');
+                }}
+                className="w-full px-3 py-2 rounded-xl border text-sm outline-none"
+                style={{ borderColor: 'var(--rush-border)' }}
+              >
+                <option value="PROGRAM">Program</option>
+                <option value="COURSE">Course</option>
+                <option value="TOPIC">Topic</option>
+                <option value="GENERAL">General</option>
+              </select>
+            </div>
+            {editLevel !== 'PROGRAM' && (
+              <div>
+                <label className="block text-xs font-medium mb-1" style={{ color: 'var(--rush-on-muted)' }}>
+                  Parent Category
+                </label>
+                <select
+                  value={editParentId}
+                  onChange={(e) => setEditParentId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border text-sm outline-none"
+                  style={{ borderColor: 'var(--rush-border)' }}
+                >
+                  <option value="">No parent</option>
+                  {editParentOptions.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      Inside {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="flex items-center gap-2">
               {CATEGORY_SWATCHES.map((hex) => (
                 <button
@@ -770,6 +983,89 @@ export function CategoriesView({
                 style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
               >
                 Save
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {showBulkChangeModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          onClick={() => setShowBulkChangeModal(false)}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleApplyBulkChange}
+            className="w-full max-w-sm rounded-2xl p-6 rush-card space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold">
+                Change Category ({selectedIds.length})
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowBulkChangeModal(false)}
+                aria-label="Close bulk change dialog"
+                className="p-1.5 rounded-lg hover:opacity-75"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1" style={{ color: 'var(--rush-on-muted)' }}>
+                Move selected to tier
+              </label>
+              <select
+                value={bulkLevel}
+                onChange={(e) => {
+                  setBulkLevel(e.target.value as CategoryLevel);
+                  setBulkParentId('');
+                }}
+                className="w-full px-3 py-2 rounded-xl border text-sm outline-none"
+                style={{ borderColor: 'var(--rush-border)' }}
+              >
+                <option value="PROGRAM">Program</option>
+                <option value="COURSE">Course</option>
+                <option value="TOPIC">Topic</option>
+                <option value="GENERAL">General</option>
+              </select>
+            </div>
+            {bulkLevel !== 'PROGRAM' && (
+              <div>
+                <label className="block text-xs font-medium mb-1" style={{ color: 'var(--rush-on-muted)' }}>
+                  Parent Category
+                </label>
+                <select
+                  value={bulkParentId}
+                  onChange={(e) => setBulkParentId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border text-sm outline-none"
+                  style={{ borderColor: 'var(--rush-border)' }}
+                >
+                  <option value="">No parent</option>
+                  {bulkParentOptions.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      Inside {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowBulkChangeModal(false)}
+                className="px-4 py-2 rounded-xl text-sm font-medium"
+                style={{ backgroundColor: 'var(--rush-surface-2)' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl text-sm font-semibold"
+                style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
+              >
+                Apply
               </button>
             </div>
           </form>

@@ -50,7 +50,7 @@ Both include `.rush` and `.apkg` file associations and SHA-256 verification chec
 
 Trigger it by pushing a tag (for example `git tag v2.2.1 && git push origin v2.2.1`) or running **Release RUSH Windows Desktop (Differential Updates)** manually from GitHub Actions (`workflow_dispatch`) with an optional `version` and `prerelease` input.
 
-Installed Windows desktop copies check GitHub Releases via `electron-updater` (**Settings → App Updates** or **Help → Check for Updates...**) and download **only the changed byte ranges** from the release instead of the full installer.
+Installed Windows desktop copies check GitHub Releases via `electron-updater` (**Settings → App Updates** or **Help → Check for Updates...**) and download **only the changed byte ranges** from the release instead of the full installer. The GitHub repository must be **Public** for unauthenticated in-app updates (or set `RUSH_GH_TOKEN` / `GH_TOKEN` as a Windows user environment variable if keeping the repo private).
 
 ### Local Windows Build
 

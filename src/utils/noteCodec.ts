@@ -1093,21 +1093,51 @@ export function detectMcqChoicesFromFront(front: string): { question: string; ch
   return { question: question || normalized.trim(), choices };
 }
 
+const EFFECTIVE_TYPE_CACHE = new WeakMap<
+  object,
+  { cardType: CardType; meta: string; front: string; result: CardType }
+>();
+const EFFECTIVE_TYPE_STR_CACHE = new Map<string, CardType>();
+const MAX_STR_CACHE_SIZE = 20000;
+
 export function resolveEffectiveCardType(card: Pick<CardEntity, 'front' | 'cardType' | 'typeMetadataJson'>): CardType {
-  const meta = parseCardTypeMetadata(card.typeMetadataJson);
+  const metaRaw = card.typeMetadataJson || '';
+  const frontRaw = card.front || '';
+  const cachedObj = EFFECTIVE_TYPE_CACHE.get(card);
+  if (
+    cachedObj &&
+    cachedObj.cardType === card.cardType &&
+    cachedObj.meta === metaRaw &&
+    cachedObj.front === frontRaw
+  ) {
+    return cachedObj.result;
+  }
+
+  const key = `${card.cardType}\u0000${metaRaw}\u0000${frontRaw}`;
+  const cachedStr = EFFECTIVE_TYPE_STR_CACHE.get(key);
+  if (cachedStr !== undefined) {
+    EFFECTIVE_TYPE_CACHE.set(card, { cardType: card.cardType, meta: metaRaw, front: frontRaw, result: cachedStr });
+    return cachedStr;
+  }
+
+  let result: CardType = 'BASIC';
+  const meta = parseCardTypeMetadata(metaRaw);
   if (meta?.manualOverride) {
-    return card.cardType;
+    result = card.cardType;
+  } else if (card.cardType === 'MULTIPLE_CHOICE' || (meta?.mcq?.choices && meta.mcq.choices.length >= 2)) {
+    result = 'MULTIPLE_CHOICE';
+  } else if (card.cardType === 'CLOZE' || hasClozeSyntax(frontRaw)) {
+    result = 'CLOZE';
+  } else if (parsePastedMcq(frontRaw)) {
+    result = 'MULTIPLE_CHOICE';
   }
-  if (card.cardType === 'MULTIPLE_CHOICE' || (meta?.mcq?.choices && meta.mcq.choices.length >= 2)) {
-    return 'MULTIPLE_CHOICE';
+
+  if (EFFECTIVE_TYPE_STR_CACHE.size >= MAX_STR_CACHE_SIZE) {
+    EFFECTIVE_TYPE_STR_CACHE.clear();
   }
-  if (card.cardType === 'CLOZE' || hasClozeSyntax(card.front)) {
-    return 'CLOZE';
-  }
-  if (parsePastedMcq(card.front)) {
-    return 'MULTIPLE_CHOICE';
-  }
-  return 'BASIC';
+  EFFECTIVE_TYPE_STR_CACHE.set(key, result);
+  EFFECTIVE_TYPE_CACHE.set(card, { cardType: card.cardType, meta: metaRaw, front: frontRaw, result });
+  return result;
 }
 
 export interface ResolvedMcqMetadata {
@@ -1119,7 +1149,27 @@ export interface ResolvedMcqMetadata {
   rationale: string;
 }
 
+const MCQ_META_CACHE = new WeakMap<
+  object,
+  { cardType: CardType; meta: string; front: string; back: string; result: ResolvedMcqMetadata | null }
+>();
+
 export function resolveMcqMetadata(card: CardEntity): ResolvedMcqMetadata | null {
+  const metaRaw = card.typeMetadataJson || '';
+  const frontRaw = card.front || '';
+  const backRaw = card.back || '';
+  const cached = MCQ_META_CACHE.get(card);
+  if (
+    cached &&
+    cached.cardType === card.cardType &&
+    cached.meta === metaRaw &&
+    cached.front === frontRaw &&
+    cached.back === backRaw
+  ) {
+    return cached.result;
+  }
+
+  const compute = (): ResolvedMcqMetadata | null => {
   const effective = resolveEffectiveCardType(card);
   if (effective !== 'MULTIPLE_CHOICE') return null;
 
@@ -1202,4 +1252,9 @@ export function resolveMcqMetadata(card: CardEntity): ResolvedMcqMetadata | null
     isSata,
     rationale: card.back.trim(),
   };
+  };
+
+  const result = compute();
+  MCQ_META_CACHE.set(card, { cardType: card.cardType, meta: metaRaw, front: frontRaw, back: backRaw, result });
+  return result;
 }

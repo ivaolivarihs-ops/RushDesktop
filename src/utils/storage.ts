@@ -201,18 +201,68 @@ export async function loadCollectionFromStorageAsync(): Promise<RushCollection |
   return loadCollectionFromStorage();
 }
 
-export function saveCollectionToStorage(collection: RushCollection): void {
-  const serialized = JSON.stringify(collection);
+let pendingCollectionToSave: RushCollection | null = null;
+let saveDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+let flushListenersRegistered = false;
+
+function flushCollectionSave(): void {
+  if (saveDebounceTimer !== null) {
+    clearTimeout(saveDebounceTimer);
+    saveDebounceTimer = null;
+  }
+  const target = pendingCollectionToSave;
+  if (!target) return;
+  pendingCollectionToSave = null;
+
+  let serialized: string;
+  try {
+    serialized = JSON.stringify(target);
+  } catch {
+    return;
+  }
+
   if (typeof window !== 'undefined' && window.rushDesktop?.isDesktop) {
     window.rushDesktop.writeCollectionJson(serialized).catch(() => {
-      // Keep localStorage fallback safe
+      // Fall back to localStorage only if desktop disk write fails
+      try {
+        localStorage.setItem(COLLECTION_KEY, serialized);
+      } catch {
+        // Quota protection
+      }
     });
+    return;
   }
+
   try {
     localStorage.setItem(COLLECTION_KEY, serialized);
   } catch {
     // Quota protection: fail silently rather than crashing active study session
   }
+}
+
+function ensureFlushListeners(): void {
+  if (flushListenersRegistered || typeof window === 'undefined') return;
+  flushListenersRegistered = true;
+  window.addEventListener('beforeunload', flushCollectionSave);
+  window.addEventListener('pagehide', flushCollectionSave);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      flushCollectionSave();
+    }
+  });
+}
+
+export function saveCollectionToStorage(collection: RushCollection): void {
+  pendingCollectionToSave = collection;
+  if (typeof window === 'undefined') {
+    flushCollectionSave();
+    return;
+  }
+  ensureFlushListeners();
+  if (saveDebounceTimer !== null) {
+    clearTimeout(saveDebounceTimer);
+  }
+  saveDebounceTimer = setTimeout(flushCollectionSave, 220);
 }
 
 export function triggerFileDownload(bytes: Uint8Array | string, fileName: string, mimeType: string): void {

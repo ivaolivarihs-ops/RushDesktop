@@ -310,7 +310,14 @@ export default function App() {
       const res = await fetch(GITHUB_RELEASES_API_URL, {
         headers: { Accept: 'application/vnd.github+json' },
       });
-      if (!res.ok) throw new Error(`GitHub Releases responded with HTTP ${res.status}`);
+      if (!res.ok) {
+        if (res.status === 404) {
+          throw new Error(
+            'Cannot access GitHub Releases for ivaolivarihs-ops/RushDesktop (HTTP 404). Make sure the repository is Public and has a published release.',
+          );
+        }
+        throw new Error(`GitHub Releases responded with HTTP ${res.status}`);
+      }
       const json = await res.json();
       setUpdateSnapshot((prev) => {
         const parsed = parseGitHubReleasePayload(json, prev.currentVersion, prev.includePrereleases);
@@ -1551,6 +1558,15 @@ export default function App() {
               after: cat,
             });
             notify(`Updated "${cat.name}"`);
+          }}
+          onBulkUpdateCategories={(updatedList: CategoryEntity[]) => {
+            if (updatedList.length === 0) return;
+            const byId = new Map(updatedList.map((u) => [u.id, u]));
+            commit((prev) => ({
+              ...prev,
+              categories: prev.categories.map((c) => byId.get(c.id) ?? c),
+            }));
+            notify(`Updated ${updatedList.length} categor${updatedList.length === 1 ? 'y' : 'ies'}`);
           }}
           onDeleteCategory={(id) => {
             const cat = collection.categories.find((c) => c.id === id);

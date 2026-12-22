@@ -204,6 +204,7 @@ interface AndroidDeckCardProps {
   onCopyForMove?: () => void;
   onMove?: () => void;
   onDelete: () => void;
+  onClickCategory?: () => void;
   hideSelectionBadge?: boolean;
 }
 
@@ -239,6 +240,7 @@ export function AndroidDeckCard({
   onCopyForMove,
   onMove,
   onDelete,
+  onClickCategory,
   hideSelectionBadge = false,
 }: AndroidDeckCardProps) {
   const [format, setFormat] = useState<StudyCardFilter>(() =>
@@ -629,19 +631,40 @@ export function AndroidDeckCard({
           </div>
         )}
 
-        {/* Bottom Category pill */}
-        <div className="pt-0.5 flex items-center">
-          <div
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium max-w-full"
-            style={{
-              borderColor: 'var(--rush-border-strong)',
-              color: 'var(--rush-on-surface)',
-              backgroundColor: 'var(--rush-surface-2)',
-            }}
-          >
-            <Shapes className="w-3.5 h-3.5 shrink-0 opacity-85" />
-            <span className="truncate">Category: {displayCategory}</span>
-          </div>
+        {/* Bottom Category pill (clickable to edit category when onClickCategory is provided) */}
+        <div className="pt-0.5 flex items-center" onClick={(e) => e.stopPropagation()}>
+          {onClickCategory ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onClickCategory();
+              }}
+              title="Click to change category"
+              aria-label={`Change category (currently ${displayCategory})`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium max-w-full cursor-pointer transition-colors hover:brightness-125"
+              style={{
+                borderColor: 'var(--rush-border-strong)',
+                color: 'var(--rush-on-surface)',
+                backgroundColor: 'var(--rush-surface-2)',
+              }}
+            >
+              <Shapes className="w-3.5 h-3.5 shrink-0 opacity-85" />
+              <span className="truncate">Category: {displayCategory}</span>
+            </button>
+          ) : (
+            <div
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium max-w-full"
+              style={{
+                borderColor: 'var(--rush-border-strong)',
+                color: 'var(--rush-on-surface)',
+                backgroundColor: 'var(--rush-surface-2)',
+              }}
+            >
+              <Shapes className="w-3.5 h-3.5 shrink-0 opacity-85" />
+              <span className="truncate">Category: {displayCategory}</span>
+            </div>
+          )}
         </div>
       </div>
 
