@@ -19,7 +19,7 @@ import {
 } from '../utils/diagnosticEngine';
 import { resolveMcqMetadata } from '../utils/noteCodec';
 import { createUuid } from '../utils/sha256';
-import { formatClockMMSS, playTimerPopSound } from '../utils/studyTimer';
+import { formatClockMMSS, playTimerPopSound, preloadTimerPopSound } from '../utils/studyTimer';
 
 type Phase = 'intro' | 'running' | 'results';
 
@@ -94,24 +94,53 @@ export function DiagnosticView({
     }
   };
 
-  // Isolated 60-second countdown timer per diagnostic question
+  // Preload trimmed timer pop WAV so it fires instantaneously at 00:00
+  useEffect(() => {
+    preloadTimerPopSound();
+    const unlock = () => preloadTimerPopSound();
+    window.addEventListener('pointerdown', unlock, { passive: true, once: true });
+    return () => window.removeEventListener('pointerdown', unlock);
+  }, []);
+
+  // Isolated 60-second countdown timer per diagnostic question anchored to exact deadline
   useEffect(() => {
     if (phase !== 'running' || !currentCard || selectedLabel !== null || expired) return;
+    const initialSec = Math.max(0, remainingSec);
+    if (initialSec <= 0) {
+      setExpired(true);
+      if (!popPlayedRef.current.has(currentCard.id)) {
+        popPlayedRef.current.add(currentCard.id);
+        playTimerPopSound(soundEnabled);
+      }
+      return;
+    }
+
+    const deadlineMs = Date.now() + initialSec * 1000;
+    let lastShownSec = initialSec;
+    let fired = false;
+
     const timer = window.setInterval(() => {
-      setRemainingSec((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(timer);
-          setExpired(true);
-          if (!popPlayedRef.current.has(currentCard.id)) {
-            popPlayedRef.current.add(currentCard.id);
-            playTimerPopSound(soundEnabled);
-          }
-          return 0;
+      if (fired) return;
+      const msLeft = deadlineMs - Date.now();
+      if (msLeft <= 0) {
+        fired = true;
+        window.clearInterval(timer);
+        setRemainingSec(0);
+        setExpired(true);
+        if (!popPlayedRef.current.has(currentCard.id)) {
+          popPlayedRef.current.add(currentCard.id);
+          playTimerPopSound(soundEnabled);
         }
-        return prev - 1;
-      });
-    }, 1000);
+        return;
+      }
+      const nextSec = Math.ceil(msLeft / 1000);
+      if (nextSec !== lastShownSec) {
+        lastShownSec = nextSec;
+        setRemainingSec(nextSec);
+      }
+    }, 50);
     return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentCard, expired, phase, selectedLabel, soundEnabled]);
 
   const pastAssessments = useMemo(

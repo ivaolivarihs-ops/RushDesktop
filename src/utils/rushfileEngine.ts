@@ -16,6 +16,7 @@ import {
   computeNoteContentHash,
   decodeNoteDocument,
   extractAttachmentFileNames,
+  resolveEffectiveCardType,
 } from './noteCodec';
 import { createUuid, sha256Hex } from './sha256';
 
@@ -372,9 +373,9 @@ export async function buildRushFileArchive(params: {
   zip.file(RUSHFILE_PAYLOAD_ENTRY, payloadJson, { compression: 'DEFLATE' });
 
   const cardTypeBreakdown = {
-    basic: payload.cards.filter((c) => c.cardType === 'BASIC').length,
-    cloze: payload.cards.filter((c) => c.cardType === 'CLOZE').length,
-    multipleChoice: payload.cards.filter((c) => c.cardType === 'MULTIPLE_CHOICE').length,
+    basic: payload.cards.filter((c) => resolveEffectiveCardType(c) === 'BASIC').length,
+    cloze: payload.cards.filter((c) => resolveEffectiveCardType(c) === 'CLOZE').length,
+    multipleChoice: payload.cards.filter((c) => resolveEffectiveCardType(c) === 'MULTIPLE_CHOICE').length,
   };
 
   const activePayloadCats = payload.categories.filter((c) => !c.deletedAt);

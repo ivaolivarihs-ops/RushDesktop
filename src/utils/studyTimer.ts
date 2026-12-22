@@ -24,7 +24,9 @@ export const TIMER_BOUNDS = {
   mcqPresets: [10, 15, 20, 30, 40, 60, 90, 120, 180] as const,
 } as const;
 
-export const BUBBLE_POP_SOUND_URL = './assets/aistudio/BUBBLE_POP_SOUND_EFFECT_-_FREE_d548d5dc.mp3';
+export const TIMER_POP_SOUND_URL = './assets/timer_expire_pop.wav';
+export const TIMER_POP_FALLBACK_WAV_URL = './assets/aistudio/app__src__main__res__raw__timer_expire_pop.wav';
+export const BUBBLE_POP_SOUND_URL = TIMER_POP_SOUND_URL;
 
 export interface StudyTimerPreferences {
   flashcard: { enabled: boolean; durationSec: number };
@@ -135,18 +137,89 @@ export function resolveSchedulingSettings(settings: AppSettings): SchedulingSett
   };
 }
 
+let sharedAudioCtx: AudioContext | null = null;
+let decodedPopBuffer: AudioBuffer | null = null;
+let decodePromise: Promise<AudioBuffer | null> | null = null;
 let cachedPopAudio: HTMLAudioElement | null = null;
 
+function getAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  if (!sharedAudioCtx) {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
+    try {
+      sharedAudioCtx = new AudioCtx();
+    } catch {
+      return null;
+    }
+  }
+  return sharedAudioCtx;
+}
+
 /**
- * Plays the bundled RUSH Android bubble-pop sound effect when a study or diagnostic
- * timer expires, falling back to a quiet Web Audio tone if media playback is blocked.
+ * Fetches and decodes the pre-trimmed pop WAV into memory ahead of time and unlocks
+ * the Web Audio context so timer expiration fires synchronously with zero decode lag.
+ */
+export function preloadTimerPopSound(): void {
+  if (typeof window === 'undefined') return;
+  const ctx = getAudioContext();
+  if (ctx && ctx.state === 'suspended') {
+    ctx.resume().catch(() => {});
+  }
+  if (decodedPopBuffer || decodePromise || !ctx) return;
+
+  decodePromise = (async () => {
+    for (const url of [TIMER_POP_SOUND_URL, TIMER_POP_FALLBACK_WAV_URL]) {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const arrayBuf = await res.arrayBuffer();
+        const buf = await ctx.decodeAudioData(arrayBuf.slice(0));
+        decodedPopBuffer = buf;
+        return buf;
+      } catch {
+        // Try next bundled asset URL
+      }
+    }
+    return null;
+  })();
+}
+
+/**
+ * Plays the trimmed RUSH pop sound effect synchronously when a study or diagnostic
+ * timer hits 00:00, using a preloaded Web Audio buffer for instant onset alignment.
  */
 export function playTimerPopSound(enabled = true): void {
   if (!enabled || typeof window === 'undefined') return;
+  const ctx = getAudioContext();
+  if (ctx && decodedPopBuffer) {
+    try {
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+      const source = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      source.buffer = decodedPopBuffer;
+      gain.gain.setValueAtTime(0.75, ctx.currentTime);
+      source.connect(gain);
+      gain.connect(ctx.destination);
+      source.start(0);
+      return;
+    } catch {
+      // Fall through to HTMLAudioElement / tone fallback
+    }
+  }
+
+  // Trigger preload for subsequent timers if not decoded yet
+  preloadTimerPopSound();
+
   try {
     if (!cachedPopAudio) {
-      cachedPopAudio = new Audio(BUBBLE_POP_SOUND_URL);
-      cachedPopAudio.volume = 0.7;
+      cachedPopAudio = new Audio(TIMER_POP_SOUND_URL);
+      cachedPopAudio.preload = 'auto';
+      cachedPopAudio.volume = 0.75;
     }
     cachedPopAudio.currentTime = 0;
     const playPromise = cachedPopAudio.play();
@@ -162,9 +235,11 @@ export function playTimerPopSound(enabled = true): void {
 
 function playFallbackTone(): void {
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';

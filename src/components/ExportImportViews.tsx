@@ -26,6 +26,7 @@ import {
   type ImportSummary,
   type RushFileInspectResult,
 } from '../utils/rushfileEngine';
+import { resolveEffectiveCardType } from '../utils/noteCodec';
 import { readAttachment, saveAttachment, triggerFileDownload } from '../utils/storage';
 
 const EXPORT_FORMATS: {
@@ -123,9 +124,9 @@ export function ExportView({
     return {
       deckCount: deckIdSet.size,
       cardCount: cards.length,
-      basicCount: cards.filter((c) => c.cardType === 'BASIC').length,
-      clozeCount: cards.filter((c) => c.cardType === 'CLOZE').length,
-      mcqCount: cards.filter((c) => c.cardType === 'MULTIPLE_CHOICE').length,
+      basicCount: cards.filter((c) => resolveEffectiveCardType(c) === 'BASIC').length,
+      clozeCount: cards.filter((c) => resolveEffectiveCardType(c) === 'CLOZE').length,
+      mcqCount: cards.filter((c) => resolveEffectiveCardType(c) === 'MULTIPLE_CHOICE').length,
       noteCount: notes.length,
     };
   }, [activeDecks, collection.cards, collection.deckNotes, exportAll, selectedIds]);

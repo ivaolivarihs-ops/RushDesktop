@@ -920,7 +920,10 @@ export function SettingsView({
   const desiredRetention = settings.desiredRetention ?? 0.9;
   const maxIntervalDays = settings.maxIntervalDays ?? 36500;
   const reviewOrder = settings.reviewOrder ?? 'DUE_FIRST';
+  const [fsrsExpanded, setFsrsExpanded] = useState(false);
   const [themeGalleryExpanded, setThemeGalleryExpanded] = useState(true);
+  const reviewOrderLabel =
+    reviewOrder === 'NEW_FIRST' ? 'New First' : reviewOrder === 'MIXED' ? 'Mixed' : 'Due First';
   const activeTheme = useMemo(
     () => RUSH_THEMES.find((t) => t.key === settings.themeKey) ?? RUSH_THEMES[0],
     [settings.themeKey],
@@ -935,68 +938,98 @@ export function SettingsView({
         </p>
       </div>
 
-      {/* FSRS-6 Scheduling */}
-      <section className="rounded-2xl p-5 rush-card space-y-4">
-        <div className="flex items-center gap-2.5">
-          <Sliders className="w-5 h-5" style={{ color: 'var(--rush-primary)' }} />
-          <div>
-            <h2 className="text-base font-semibold">FSRS-6 Scheduling</h2>
-            <p className="text-xs" style={{ color: 'var(--rush-on-muted)' }}>
-              21-parameter FSRS-6 engine matching Android FsrsScheduler.kt.
-            </p>
+      {/* FSRS-6 Scheduling (Collapsible, collapsed by default to prevent accidental edits) */}
+      <section className="rounded-2xl p-5 rush-card">
+        <button
+          type="button"
+          onClick={() => setFsrsExpanded((prev) => !prev)}
+          aria-expanded={fsrsExpanded}
+          aria-controls="fsrs-scheduling-panel"
+          className="w-full flex items-center justify-between gap-3 text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Sliders className="w-5 h-5 shrink-0" style={{ color: 'var(--rush-primary)' }} />
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold">FSRS-6 Scheduling</h2>
+              <p className="text-xs truncate" style={{ color: 'var(--rush-on-muted)' }}>
+                {fsrsExpanded
+                  ? '21-parameter FSRS-6 engine matching Android FsrsScheduler.kt.'
+                  : `Retention ${Math.round(desiredRetention * 100)}% · Max ${maxIntervalDays}d · ${reviewOrderLabel}`}
+              </p>
+            </div>
           </div>
-        </div>
+          <ChevronDown
+            className={`w-5 h-5 shrink-0 transition-transform duration-300 ease-in-out ${
+              fsrsExpanded ? 'rotate-180' : 'rotate-0'
+            }`}
+            style={{ color: 'var(--rush-on-muted)' }}
+          />
+        </button>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="space-y-1.5">
-            <label className="flex items-center justify-between text-xs font-medium">
-              <span style={{ color: 'var(--rush-on-muted)' }}>Desired Retention</span>
-              <span className="tabular-nums font-semibold">{Math.round(desiredRetention * 100)}%</span>
-            </label>
-            <input
-              type="range"
-              min={0.75}
-              max={0.95}
-              step={0.01}
-              value={desiredRetention}
-              onChange={(e) => onUpdateSettings({ desiredRetention: Number(e.target.value) })}
-              className="w-full"
-            />
-          </div>
+        <div
+          id="fsrs-scheduling-panel"
+          className={`grid transition-[grid-template-rows,opacity,margin] duration-300 ease-in-out ${
+            fsrsExpanded
+              ? 'grid-rows-[1fr] opacity-100 mt-4'
+              : 'grid-rows-[0fr] opacity-0 mt-0'
+          }`}
+        >
+          <div className="overflow-hidden">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pb-0.5">
+              <div className="space-y-1.5">
+                <label className="flex items-center justify-between text-xs font-medium">
+                  <span style={{ color: 'var(--rush-on-muted)' }}>Desired Retention</span>
+                  <span className="tabular-nums font-semibold">{Math.round(desiredRetention * 100)}%</span>
+                </label>
+                <input
+                  type="range"
+                  min={0.75}
+                  max={0.95}
+                  step={0.01}
+                  tabIndex={fsrsExpanded ? 0 : -1}
+                  value={desiredRetention}
+                  onChange={(e) => onUpdateSettings({ desiredRetention: Number(e.target.value) })}
+                  className="w-full"
+                />
+              </div>
 
-          <div className="space-y-1.5">
-            <label className="block text-xs font-medium" style={{ color: 'var(--rush-on-muted)' }}>
-              Max Interval (days)
-            </label>
-            <input
-              type="number"
-              min={30}
-              max={36500}
-              value={maxIntervalDays}
-              onChange={(e) =>
-                onUpdateSettings({ maxIntervalDays: Math.max(30, Math.min(36500, Math.round(Number(e.target.value) || 36500))) })
-              }
-              className="w-full px-3 py-2 rounded-xl border bg-transparent text-sm tabular-nums outline-none"
-              style={{ borderColor: 'var(--rush-border)' }}
-            />
-          </div>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium" style={{ color: 'var(--rush-on-muted)' }}>
+                  Max Interval (days)
+                </label>
+                <input
+                  type="number"
+                  min={30}
+                  max={36500}
+                  tabIndex={fsrsExpanded ? 0 : -1}
+                  value={maxIntervalDays}
+                  onChange={(e) =>
+                    onUpdateSettings({ maxIntervalDays: Math.max(30, Math.min(36500, Math.round(Number(e.target.value) || 36500))) })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border bg-transparent text-sm tabular-nums outline-none"
+                  style={{ borderColor: 'var(--rush-border)' }}
+                />
+              </div>
 
-          <div className="space-y-1.5">
-            <label className="block text-xs font-medium" style={{ color: 'var(--rush-on-muted)' }}>
-              Review Order
-            </label>
-            <select
-              value={reviewOrder}
-              onChange={(e) =>
-                onUpdateSettings({ reviewOrder: e.target.value as 'DUE_FIRST' | 'NEW_FIRST' | 'MIXED' })
-              }
-              className="w-full px-3 py-2 rounded-xl border text-sm outline-none"
-              style={{ borderColor: 'var(--rush-border)' }}
-            >
-              <option value="DUE_FIRST">Due First</option>
-              <option value="NEW_FIRST">New First</option>
-              <option value="MIXED">Mixed</option>
-            </select>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium" style={{ color: 'var(--rush-on-muted)' }}>
+                  Review Order
+                </label>
+                <select
+                  tabIndex={fsrsExpanded ? 0 : -1}
+                  value={reviewOrder}
+                  onChange={(e) =>
+                    onUpdateSettings({ reviewOrder: e.target.value as 'DUE_FIRST' | 'NEW_FIRST' | 'MIXED' })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border text-sm outline-none"
+                  style={{ borderColor: 'var(--rush-border)' }}
+                >
+                  <option value="DUE_FIRST">Due First</option>
+                  <option value="NEW_FIRST">New First</option>
+                  <option value="MIXED">Mixed</option>
+                </select>
+              </div>
+            </div>
           </div>
         </div>
       </section>

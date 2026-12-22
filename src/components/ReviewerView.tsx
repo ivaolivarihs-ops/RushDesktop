@@ -32,6 +32,7 @@ import {
   formatClockMMSS,
   formatTimerLabel,
   playTimerPopSound,
+  preloadTimerPopSound,
   TIMER_BOUNDS,
   type StudyTimerPreferences,
 } from '../utils/studyTimer';
@@ -221,31 +222,67 @@ export function ReviewerView({
     [cramOutcome, index, remainingSec, revealed, selectedChoice, snapshots, timerExpired],
   );
 
-  // Independent countdown timer per card (paused once revealed or answered)
+  // Preload & unlock trimmed timer pop audio buffer so expiration sound fires with zero lag
+  useEffect(() => {
+    preloadTimerPopSound();
+    const unlock = () => preloadTimerPopSound();
+    window.addEventListener('pointerdown', unlock, { passive: true, once: true });
+    window.addEventListener('keydown', unlock, { passive: true, once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+
+  // Independent countdown timer per card anchored to an exact deadline so 00:00 and the pop sound fire together
   useEffect(() => {
     if (isFinished || !card || !activeTimerConfig.enabled) return;
     if (revealed || timerExpired) return;
     const prevSnap = snapshots[index];
     if (prevSnap?.timerExpired) return;
 
-    const id = window.setInterval(() => {
-      setRemainingSec((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(id);
-          setTimerExpired(true);
-          setRevealed(true);
-          if (!popFiredRef.current.has(index)) {
-            popFiredRef.current.add(index);
-            playTimerPopSound(timerPrefs.soundEnabled && !soundMutedSession);
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    const initialSec = Math.max(0, remainingSec);
+    if (initialSec <= 0) {
+      setTimerExpired(true);
+      setRevealed(true);
+      if (!popFiredRef.current.has(index)) {
+        popFiredRef.current.add(index);
+        playTimerPopSound(timerPrefs.soundEnabled && !soundMutedSession);
+      }
+      return;
+    }
 
+    const deadlineMs = Date.now() + initialSec * 1000;
+    let lastShownSec = initialSec;
+    let fired = false;
+
+    const tick = () => {
+      if (fired) return;
+      const msLeft = deadlineMs - Date.now();
+      if (msLeft <= 0) {
+        fired = true;
+        window.clearInterval(id);
+        setRemainingSec(0);
+        setTimerExpired(true);
+        setRevealed(true);
+        if (!popFiredRef.current.has(index)) {
+          popFiredRef.current.add(index);
+          playTimerPopSound(timerPrefs.soundEnabled && !soundMutedSession);
+        }
+        return;
+      }
+      const nextSec = Math.ceil(msLeft / 1000);
+      if (nextSec !== lastShownSec) {
+        lastShownSec = nextSec;
+        setRemainingSec(nextSec);
+      }
+    };
+
+    const id = window.setInterval(tick, 50);
     return () => window.clearInterval(id);
-  }, [activeTimerConfig.enabled, card, index, isFinished, revealed, snapshots, soundMutedSession, timerExpired, timerPrefs.soundEnabled]);
+    // Intentionally omit remainingSec from deps so deadline is anchored once per card start / resume / duration change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTimerConfig.enabled, activeTimerConfig.durationSec, card, index, isFinished, revealed, snapshots, soundMutedSession, timerExpired, timerPrefs.soundEnabled]);
 
   const handleGoPrevious = useCallback(() => {
     if (index <= 0) return;
@@ -1009,8 +1046,7 @@ export function ReviewerView({
             className="flex-1 min-h-[50px] rounded-2xl text-sm font-semibold"
             style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
           >
-            {isCramMcq && selectedChoice ? 'Check Answer & Reveal Rationale' : 'Show Answer'}{' '}
-            <span className="opacity-65 font-normal text-xs ml-1.5">(Space)</span>
+            {isCramMcq && selectedChoice ? 'Check Answer & Reveal Rationale' : 'Show Answer'}
           </button>
           {mode === 'CRAM' && (
             <button
@@ -1027,11 +1063,11 @@ export function ReviewerView({
         <div className="grid grid-cols-4 gap-2">
           {(
             [
-              { r: 'AGAIN', label: 'Again', key: '1', sub: previews?.AGAIN.previewLabel ?? '1m', color: '#dc2626' },
-              { r: 'HARD', label: 'Hard', key: '2', sub: previews?.HARD.previewLabel ?? '6m', color: '#d97706' },
-              { r: 'GOOD', label: 'Good', key: '3', sub: previews?.GOOD.previewLabel ?? '10m', color: '#16a34a' },
-              { r: 'EASY', label: 'Easy', key: '4', sub: previews?.EASY.previewLabel ?? '8d', color: '#2563eb' },
-            ] as { r: ReviewRating; label: string; key: string; sub: string; color: string }[]
+              { r: 'AGAIN', label: 'Again', sub: previews?.AGAIN.previewLabel ?? '1m', color: '#dc2626' },
+              { r: 'HARD', label: 'Hard', sub: previews?.HARD.previewLabel ?? '6m', color: '#d97706' },
+              { r: 'GOOD', label: 'Good', sub: previews?.GOOD.previewLabel ?? '10m', color: '#16a34a' },
+              { r: 'EASY', label: 'Easy', sub: previews?.EASY.previewLabel ?? '8d', color: '#2563eb' },
+            ] as { r: ReviewRating; label: string; sub: string; color: string }[]
           ).map((btn) => (
             <button
               key={btn.r}
@@ -1044,7 +1080,7 @@ export function ReviewerView({
                 {btn.label}
               </span>
               <span className="text-[11px] tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
-                {btn.sub} · {btn.key}
+                {btn.sub}
               </span>
             </button>
           ))}
@@ -1058,7 +1094,7 @@ export function ReviewerView({
               className="min-h-[52px] rounded-2xl text-sm font-semibold text-white transition-opacity hover:opacity-90"
               style={{ backgroundColor: '#dc2626' }}
             >
-              WRONG <span className="opacity-75 font-normal text-xs ml-1">(1)</span>
+              WRONG
             </button>
             <button
               type="button"
@@ -1066,7 +1102,7 @@ export function ReviewerView({
               className="min-h-[52px] rounded-2xl text-sm font-semibold text-white transition-opacity hover:opacity-90"
               style={{ backgroundColor: '#16a34a' }}
             >
-              RIGHT <span className="opacity-75 font-normal text-xs ml-1">(2)</span>
+              RIGHT
             </button>
           </div>
           <div className="flex justify-center">
@@ -1076,7 +1112,7 @@ export function ReviewerView({
               className="px-4 py-1.5 rounded-xl text-xs font-medium hover:opacity-80"
               style={{ color: 'var(--rush-on-muted)' }}
             >
-              {timerExpired ? 'Continue as Unanswered (S)' : 'Skip Question (S)'}
+              {timerExpired ? 'Continue as Unanswered' : 'Skip Question'}
             </button>
           </div>
         </div>
@@ -1084,10 +1120,10 @@ export function ReviewerView({
         <div className="grid grid-cols-3 gap-2">
           {(
             [
-              { d: 'EASY', outcome: 'RIGHT', label: 'Easy', key: '1', color: '#16a34a' },
-              { d: 'MODERATE', outcome: 'RIGHT', label: 'Moderate', key: '2', color: '#d97706' },
-              { d: 'DIFFICULT', outcome: 'WRONG', label: 'Difficult', key: '3', color: '#dc2626' },
-            ] as { d: CramDifficulty; outcome: CramOutcome; label: string; key: string; color: string }[]
+              { d: 'EASY', outcome: 'RIGHT', label: 'Easy', color: '#16a34a' },
+              { d: 'MODERATE', outcome: 'RIGHT', label: 'Moderate', color: '#d97706' },
+              { d: 'DIFFICULT', outcome: 'WRONG', label: 'Difficult', color: '#dc2626' },
+            ] as { d: CramDifficulty; outcome: CramOutcome; label: string; color: string }[]
           ).map((btn) => (
             <button
               key={btn.d}
@@ -1096,7 +1132,7 @@ export function ReviewerView({
               className="min-h-[48px] rounded-2xl text-sm font-semibold border rush-card hover:opacity-85"
               style={{ borderColor: btn.color, color: btn.color }}
             >
-              {btn.label} <span className="opacity-65 font-normal text-xs">({btn.key})</span>
+              {btn.label}
             </button>
           ))}
         </div>

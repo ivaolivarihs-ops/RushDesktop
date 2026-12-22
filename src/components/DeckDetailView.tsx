@@ -1013,13 +1013,13 @@ function CardEditorModal({
 
   const handleFrontChange = (val: string) => {
     setFront(val);
-    if (cardType === 'BASIC' && !suppressedAutoMcq) {
+    if (cardType !== 'MULTIPLE_CHOICE' && !suppressedAutoMcq) {
       applyParsedMcq(val, 'auto');
     }
   };
 
   const handleFrontPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    if (cardType !== 'BASIC' || suppressedAutoMcq) return;
+    if (cardType === 'MULTIPLE_CHOICE' || suppressedAutoMcq) return;
     const pasted = e.clipboardData.getData('text');
     if (!pasted) return;
     const el = e.currentTarget;
@@ -1056,41 +1056,73 @@ function CardEditorModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!front.trim()) return;
+    const trimmedFront = front.trim();
+    if (!trimmedFront) return;
     const now = Date.now();
-    const mcqChoices = choices
-      .map((text, idx) => ({ label: MCQ_LABELS[idx], text: text.trim() }))
-      .filter((c) => c.text.length > 0);
 
-    const safeCorrectIdx = Math.min(correctIdx, Math.max(0, choices.length - 1));
-    const resolvedCorrectLabel = MCQ_LABELS[safeCorrectIdx] || 'A';
+    // Auto-classify as MCQ if the saved prompt clearly reads as an MCQ and wasn't explicitly overridden to Basic/Cloze
+    const autoParsedMcq =
+      cardType !== 'MULTIPLE_CHOICE' && !suppressedAutoMcq ? parsePastedMcq(trimmedFront) : null;
+    const effectiveCardType: CardType = autoParsedMcq ? 'MULTIPLE_CHOICE' : cardType;
 
-    const typeMetadataJson =
-      cardType === 'MULTIPLE_CHOICE'
-        ? JSON.stringify({
-            manualOverride: true,
-            mcq: {
-              question: front.trim(),
-              choices: mcqChoices,
-              correctLabel: resolvedCorrectLabel,
-              rationale: back.trim(),
-            },
-          })
-        : JSON.stringify({ manualOverride: true });
+    let finalFront = trimmedFront;
+    let finalBack = back.trim();
+    let typeMetadataJson: string | null = null;
 
-    const finalBack =
-      cardType === 'MULTIPLE_CHOICE' && !back.trim()
-        ? `${resolvedCorrectLabel}. ${choices[safeCorrectIdx] || ''}`
-        : back.trim();
+    if (effectiveCardType === 'MULTIPLE_CHOICE') {
+      const mcqChoices = autoParsedMcq
+        ? autoParsedMcq.choices.slice(0, 8).map((c, idx) => ({
+            label: MCQ_LABELS[idx],
+            text: c.text.trim(),
+          }))
+        : choices
+            .map((text, idx) => ({ label: MCQ_LABELS[idx], text: text.trim() }))
+            .filter((c) => c.text.length > 0);
+
+      finalFront = autoParsedMcq ? autoParsedMcq.question.trim() || trimmedFront : trimmedFront;
+
+      const resolvedCorrectLabel = autoParsedMcq?.correctLabel
+        ? autoParsedMcq.correctLabel.toUpperCase()
+        : MCQ_LABELS[Math.min(correctIdx, Math.max(0, mcqChoices.length - 1))] || 'A';
+
+      const rationaleText =
+        autoParsedMcq && autoParsedMcq.rationale.trim()
+          ? autoParsedMcq.rationale.trim()
+          : back.trim();
+
+      typeMetadataJson = JSON.stringify({
+        manualOverride: true,
+        mcq: {
+          question: finalFront,
+          choices: mcqChoices,
+          correctLabel: resolvedCorrectLabel,
+          rationale: rationaleText,
+        },
+      });
+
+      if (!finalBack) {
+        if (rationaleText) {
+          finalBack = rationaleText;
+        } else {
+          const hit = mcqChoices.find((c) => c.label === resolvedCorrectLabel) ?? mcqChoices[0];
+          finalBack = hit ? `${hit.label}. ${hit.text}` : resolvedCorrectLabel;
+        }
+      }
+    } else if (suppressedAutoMcq) {
+      // Only stamp manualOverride when the user explicitly chose to keep an MCQ-shaped card as Basic/Cloze
+      typeMetadataJson = JSON.stringify({ manualOverride: true });
+    } else {
+      typeMetadataJson = null;
+    }
 
     onSave({
       id: initialCard?.id ?? createUuid(),
       deckId,
-      front: front.trim(),
+      front: finalFront,
       back: finalBack,
       notes: notes.trim(),
       categoryId: initialCard?.categoryId ?? categoryId,
-      cardType,
+      cardType: effectiveCardType,
       typeMetadataJson,
       isFavorite: initialCard?.isFavorite ?? false,
       cramDifficulty: initialCard?.cramDifficulty ?? 'NONE',

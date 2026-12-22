@@ -1698,21 +1698,73 @@ export default function App() {
 
           return (
             <header
-              className="h-11 border-b px-4 sm:px-6 flex items-center justify-end gap-2 sticky top-0 z-20 rush-sidebar"
+              className="h-14 border-b px-5 sm:px-7 flex items-center justify-end sticky top-0 z-20 rush-sidebar"
               style={{ borderColor: 'var(--rush-border)' }}
             >
-              <div className="inline-flex items-center gap-1.5">
+              <div className="inline-flex items-center gap-4 sm:gap-5">
+                <button
+                  type="button"
+                  onClick={() => setRoute({ name: 'sync' })}
+                  title={syncTooltip}
+                  aria-label={syncTooltip}
+                  data-testid="header-sync-button"
+                  className="relative p-1.5 hover:opacity-80 transition-opacity inline-flex items-center justify-center cursor-pointer"
+                >
+                  {syncState === 'SYNCING' ? (
+                    <RefreshCw className="w-[22px] h-[22px] animate-spin" style={{ color: 'var(--rush-primary)' }} />
+                  ) : syncState === 'ERROR' ? (
+                    <CloudOff className="w-[22px] h-[22px] text-red-500" />
+                  ) : (
+                    <svg
+                      viewBox="0 0 24 24"
+                      className="w-6 h-6"
+                      aria-hidden="true"
+                      style={{
+                        color:
+                          syncState === 'CONFLICT'
+                            ? '#f59e0b'
+                            : 'var(--rush-on-surface)',
+                      }}
+                    >
+                      <path
+                        fill="currentColor"
+                        d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"
+                      />
+                      {syncState !== 'PENDING' && syncState !== 'CONFLICT' && (
+                        <path
+                          d="M9.6 13.4l1.8 1.8 3.6-3.8"
+                          fill="none"
+                          stroke="var(--rush-surface)"
+                          strokeWidth="2.1"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      )}
+                    </svg>
+                  )}
+                  {(syncState === 'PENDING' || syncState === 'CONFLICT') && (
+                    <span
+                      aria-hidden="true"
+                      className="w-2 h-2 rounded-full absolute top-0.5 right-0.5"
+                      style={{ backgroundColor: '#f59e0b' }}
+                    />
+                  )}
+                </button>
                 <button
                   type="button"
                   disabled={historyMeta.pastCount === 0}
                   onClick={handleUndo}
                   title={historyMeta.nextUndoLabel ? `Undo: ${historyMeta.nextUndoLabel} (Ctrl+Z)` : 'Undo (Ctrl+Z)'}
                   aria-label="Undo last action"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium disabled:opacity-35 hover:opacity-85 transition-opacity"
-                  style={{ backgroundColor: 'var(--rush-surface-2)' }}
+                  className="p-1.5 inline-flex items-center justify-center disabled:opacity-35 hover:opacity-80 transition-opacity cursor-pointer disabled:cursor-default"
+                  style={{ color: 'var(--rush-on-surface)' }}
                 >
-                  <Undo2 className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Undo</span>
+                  <svg viewBox="0 0 24 24" className="w-[22px] h-[22px]" aria-hidden="true">
+                    <path
+                      fill="currentColor"
+                      d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"
+                    />
+                  </svg>
                 </button>
                 <button
                   type="button"
@@ -1720,47 +1772,25 @@ export default function App() {
                   onClick={handleRedo}
                   title={historyMeta.nextRedoLabel ? `Redo: ${historyMeta.nextRedoLabel} (Ctrl+Y)` : 'Redo (Ctrl+Y)'}
                   aria-label="Redo last undone action"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium disabled:opacity-35 hover:opacity-85 transition-opacity"
-                  style={{ backgroundColor: 'var(--rush-surface-2)' }}
+                  className="p-1.5 inline-flex items-center justify-center disabled:opacity-35 hover:opacity-80 transition-opacity cursor-pointer disabled:cursor-default"
+                  style={{ color: 'var(--rush-on-surface)' }}
                 >
-                  <Redo2 className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Redo</span>
+                  <svg viewBox="0 0 24 24" className="w-[22px] h-[22px]" aria-hidden="true">
+                    <path
+                      fill="currentColor"
+                      d="M18.4 10.6C16.55 8.99 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.05-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6z"
+                    />
+                  </svg>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setRoute({ name: 'sync' })}
-                  title={syncTooltip}
-                  aria-label={syncTooltip}
-                  data-testid="header-sync-button"
-                  className="relative p-1.5 hover:opacity-75 transition-opacity inline-flex items-center justify-center"
+                  onClick={() => setRoute({ name: 'search' })}
+                  title="Search (Ctrl+K)"
+                  aria-label="Search decks, cards, and notes"
+                  className="p-1.5 inline-flex items-center justify-center hover:opacity-80 transition-opacity cursor-pointer"
+                  style={{ color: 'var(--rush-on-surface)' }}
                 >
-                  {syncState === 'SYNCING' ? (
-                    <RefreshCw className="w-4 h-4 animate-spin" style={{ color: 'var(--rush-primary)' }} />
-                  ) : syncState === 'ERROR' ? (
-                    <CloudOff className="w-4 h-4 text-red-500" />
-                  ) : (
-                    <Cloud
-                      className="w-4 h-4"
-                      style={{
-                        color:
-                          syncState === 'CONFLICT'
-                            ? '#f59e0b'
-                            : syncState === 'SYNCED'
-                              ? '#16a34a'
-                              : 'var(--rush-on-surface)',
-                      }}
-                    />
-                  )}
-                  {(syncState === 'PENDING' || syncState === 'CONFLICT' || syncState === 'SYNCED') && (
-                    <span
-                      aria-hidden="true"
-                      className="w-1.5 h-1.5 rounded-full absolute top-1 right-1"
-                      style={{
-                        backgroundColor:
-                          syncState === 'SYNCED' ? '#16a34a' : '#f59e0b',
-                      }}
-                    />
-                  )}
+                  <Search className="w-[21px] h-[21px]" strokeWidth={2.3} />
                 </button>
               </div>
             </header>
