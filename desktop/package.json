@@ -3,10 +3,11 @@
   "productName": "RUSH",
   "version": "2.2.0",
   "description": "RUSH Flashcards & Deck Notes for Windows Desktop (compatible with RUSH Android)",
+  "author": "RUSH Flashcards",
   "main": "../electron/main.cjs",
   "private": true,
   "scripts": {
-    "build:win": "electron-builder --config ../electron-builder.yml --win nsis portable",
+    "build:win": "electron-builder --config ../electron-builder.yml --win nsis portable --publish never",
     "release:win": "electron-builder --config ../electron-builder.yml --win nsis --publish always"
   },
   "dependencies": {

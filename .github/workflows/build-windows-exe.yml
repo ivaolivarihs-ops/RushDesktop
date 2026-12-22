@@ -48,7 +48,7 @@ jobs:
         working-directory: desktop
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npx electron-builder --config ../electron-builder.yml --win nsis portable
+        run: npx electron-builder --config ../electron-builder.yml --win nsis portable --publish never
 
       - name: Write build summary with SHA-256 checksums
         shell: pwsh
