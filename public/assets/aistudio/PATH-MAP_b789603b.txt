@@ -168,7 +168,7 @@ app__src__main__res__mipmap-xxhdpi__ic_launcher_round.png	app/src/main/res/mipma
 app__src__main__res__mipmap-xxxhdpi__ic_launcher.png	app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
 app__src__main__res__mipmap-xxxhdpi__ic_launcher_foreground.png	app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png
 app__src__main__res__mipmap-xxxhdpi__ic_launcher_round.png	app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
-app__src__main__res__raw__timer_expire_pop.mp3	app/src/main/res/raw/timer_expire_pop.mp3
+app__src__main__res__raw__timer_expire_pop.wav	app/src/main/res/raw/timer_expire_pop.wav
 app__src__main__res__values__strings.xml	app/src/main/res/values/strings.xml
 app__src__main__res__values__themes.xml	app/src/main/res/values/themes.xml
 app__src__main__res__xml__file_paths.xml	app/src/main/res/xml/file_paths.xml

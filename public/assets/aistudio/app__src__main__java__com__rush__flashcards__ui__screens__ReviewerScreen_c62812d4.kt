@@ -352,10 +352,12 @@ fun ReviewerScreen(
             onTimerExpiredStateChanged = { expired ->
                 if (expired) {
                     expiredTimerCards[currentCardTimerKey] = true
-                } else if (activeTimerPref.enabled) {
-                    expiredTimerCards.remove(currentCardTimerKey)
+                } else {
                     if (activeTimerPulseCardKey == currentCardTimerKey) {
                         activeTimerPulseCardKey = null
+                    }
+                    if (activeTimerPref.enabled) {
+                        expiredTimerCards.remove(currentCardTimerKey)
                     }
                 }
             },
@@ -1006,10 +1008,12 @@ private fun PersistentMcqCramReviewer(
             onTimerExpiredStateChanged = { expired ->
                 if (expired) {
                     expiredTimerCards[currentCardTimerKey] = true
-                } else if (activeTimerPref.enabled) {
-                    expiredTimerCards.remove(currentCardTimerKey)
+                } else {
                     if (activeTimerPulseCardKey == currentCardTimerKey) {
                         activeTimerPulseCardKey = null
+                    }
+                    if (activeTimerPref.enabled) {
+                        expiredTimerCards.remove(currentCardTimerKey)
                     }
                 }
             },

@@ -3,10 +3,13 @@ package com.rush.flashcards.ui.components
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
+import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -21,6 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -28,9 +32,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.rush.flashcards.R
@@ -42,16 +50,21 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Lightweight, single-stream SoundPool wrapper for the bundled timer expiration pop sound.
- * Loaded once per study session and released when the reviewer leaves composition.
+ * Lightweight, single-stream SoundPool wrapper for the pre-trimmed PCM WAV timer expiration pop
+ * sound (res/raw/timer_expire_pop.wav — 48 kHz mono, 16-bit PCM, 285 ms, zero priming delay).
+ * Preloaded once per study session and released cleanly when the reviewer leaves composition.
  */
 private class TimerPopSoundPlayer(context: Context) {
     private val appContext = context.applicationContext
     private var soundPool: SoundPool? = null
+
     @Volatile
     private var soundId: Int = 0
+
     @Volatile
     private var loaded: Boolean = false
+
+    @Volatile
     private var lastStreamId: Int = 0
 
     @Volatile
@@ -62,6 +75,12 @@ private class TimerPopSoundPlayer(context: Context) {
 
     @Volatile
     private var pendingCardKey: String? = null
+
+    @Volatile
+    private var pendingRequestedAtMs: Long = 0L
+
+    private val playedKeysLock = Any()
+    private val playedKeys = HashSet<String>()
 
     init {
         runCatching {
@@ -77,9 +96,12 @@ private class TimerPopSoundPlayer(context: Context) {
                 if (released || status != 0 || sampleId != soundId) return@setOnLoadCompleteListener
                 loaded = true
                 val pending = pendingCardKey
+                val requestedAt = pendingRequestedAtMs
                 pendingCardKey = null
-                if (pending != null && pending == activeCardKey) {
-                    playLoadedStream()
+                pendingRequestedAtMs = 0L
+                val ageMs = SystemClock.elapsedRealtime() - requestedAt
+                if (pending != null && pending == activeCardKey && ageMs in 0..MAX_PENDING_AGE_MS) {
+                    playStreamForKey(pending)
                 }
             }
             soundPool = pool
@@ -89,57 +111,85 @@ private class TimerPopSoundPlayer(context: Context) {
 
     fun setActiveCardKey(cardKey: String) {
         if (activeCardKey != cardKey) {
-            // Cancel any pending async playback or active stream belonging to the previous card.
-            pendingCardKey = null
-            if (lastStreamId != 0) {
-                runCatching { soundPool?.stop(lastStreamId) }
-                lastStreamId = 0
-            }
+            // Cancel any pending async load playback or active stream belonging to the previous card.
+            cancelPendingAndStop()
             activeCardKey = cardKey
         }
     }
 
-    fun playPopOnce(cardKey: String) {
-        if (released || activeCardKey != cardKey) return
-        if (loaded && soundId != 0) {
-            playLoadedStream()
-        } else if (soundId != 0) {
-            pendingCardKey = cardKey
+    fun cancelPendingAndStop() {
+        pendingCardKey = null
+        pendingRequestedAtMs = 0L
+        val streamId = lastStreamId
+        if (streamId != 0) {
+            runCatching { soundPool?.stop(streamId) }
+            lastStreamId = 0
         }
     }
 
-    private fun playLoadedStream() {
-        val pool = soundPool ?: return
-        if (released || soundId == 0) return
-        runCatching {
-            if (lastStreamId != 0) {
-                pool.stop(lastStreamId)
+    fun resetKeyForDurationChange(cardKey: String) {
+        synchronized(playedKeysLock) {
+            playedKeys.remove(cardKey)
+        }
+        if (pendingCardKey == cardKey) {
+            pendingCardKey = null
+            pendingRequestedAtMs = 0L
+        }
+    }
+
+    fun playPopOnce(cardKey: String): Boolean {
+        if (released || activeCardKey != cardKey) return false
+        synchronized(playedKeysLock) {
+            if (!playedKeys.add(cardKey)) return false
+        }
+        if (loaded && soundId != 0) {
+            return playStreamForKey(cardKey)
+        } else if (soundId != 0) {
+            pendingCardKey = cardKey
+            pendingRequestedAtMs = SystemClock.elapsedRealtime()
+            return true
+        }
+        return false
+    }
+
+    private fun playStreamForKey(cardKey: String): Boolean {
+        val pool = soundPool ?: return false
+        if (released || soundId == 0 || activeCardKey != cardKey) return false
+        return runCatching {
+            val prevStream = lastStreamId
+            if (prevStream != 0) {
+                pool.stop(prevStream)
             }
             lastStreamId = pool.play(soundId, 1.0f, 1.0f, 1, 0, 1.0f)
-        }
+            lastStreamId != 0
+        }.getOrDefault(false)
     }
 
     fun release() {
         released = true
-        pendingCardKey = null
+        cancelPendingAndStop()
         activeCardKey = null
+        synchronized(playedKeysLock) {
+            playedKeys.clear()
+        }
         runCatching {
-            if (lastStreamId != 0) {
-                soundPool?.stop(lastStreamId)
-                lastStreamId = 0
-            }
             soundPool?.release()
         }
         soundPool = null
         soundId = 0
         loaded = false
     }
+
+    companion object {
+        // Never emit a stale pop sound if loading finished long after the expiration event.
+        private const val MAX_PENDING_AGE_MS = 350L
+    }
 }
 
 /**
  * Draws a crisp, pop-animated red highlight border around the card/question container when
- * the countdown timer expires. Uses only edge strokes and a subtle graphicsLayer scale bump
- * so text remains fully readable and layout dimensions never shift.
+ * the countdown timer expires. Snaps immediately into visible state on frame 0 so the visual
+ * pop hits synchronously with the trimmed pop WAV (~15 ms transient peak).
  */
 fun Modifier.timerExpirationBorder(
     isExpired: Boolean,
@@ -166,27 +216,32 @@ fun Modifier.timerExpirationBorder(
         }
         if (expirationToken > 0 && expirationToken > lastAnimatedToken) {
             lastAnimatedToken = expirationToken
-            // Brief noticeable pop-in pulse around edges without distorting layout.
-            val popInBorder = launch { borderAlpha.animateTo(1f, tween(110, easing = FastOutSlowInEasing)) }
-            val popInGlow = launch { glowAlpha.animateTo(0.55f, tween(110, easing = FastOutSlowInEasing)) }
-            val popInWidth = launch { borderWidthDp.animateTo(4.0f, tween(110, easing = FastOutSlowInEasing)) }
-            val popInScale = launch { popScale.animateTo(1.016f, tween(110, easing = FastOutSlowInEasing)) }
+            // Immediate frame-0 pop onset synced to the trimmed WAV transient peak (~15 ms).
+            borderAlpha.snapTo(0.82f)
+            glowAlpha.snapTo(0.36f)
+            borderWidthDp.snapTo(3.2f)
+            popScale.snapTo(1.010f)
+
+            val popInBorder = launch { borderAlpha.animateTo(1f, tween(80, easing = FastOutSlowInEasing)) }
+            val popInGlow = launch { glowAlpha.animateTo(0.58f, tween(80, easing = FastOutSlowInEasing)) }
+            val popInWidth = launch { borderWidthDp.animateTo(4.0f, tween(80, easing = FastOutSlowInEasing)) }
+            val popInScale = launch { popScale.animateTo(1.016f, tween(80, easing = FastOutSlowInEasing)) }
             popInBorder.join(); popInGlow.join(); popInWidth.join(); popInScale.join()
 
-            val settleGlow = launch { glowAlpha.animateTo(0.18f, tween(200, easing = FastOutSlowInEasing)) }
-            val settleWidth = launch { borderWidthDp.animateTo(2.4f, tween(200, easing = FastOutSlowInEasing)) }
-            val settleScale = launch { popScale.animateTo(1.0f, tween(200, easing = FastOutSlowInEasing)) }
+            val settleGlow = launch { glowAlpha.animateTo(0.18f, tween(180, easing = FastOutSlowInEasing)) }
+            val settleWidth = launch { borderWidthDp.animateTo(2.4f, tween(180, easing = FastOutSlowInEasing)) }
+            val settleScale = launch { popScale.animateTo(1.0f, tween(180, easing = FastOutSlowInEasing)) }
             settleGlow.join(); settleWidth.join(); settleScale.join()
 
-            // Subtle second glow pulse for clear visual notification.
-            val pulse2Up = launch { glowAlpha.animateTo(0.42f, tween(160, easing = FastOutSlowInEasing)) }
-            val pulse2Scale = launch { popScale.animateTo(1.008f, tween(160, easing = FastOutSlowInEasing)) }
+            // Subtle second glow pulse matching the short decay tail.
+            val pulse2Up = launch { glowAlpha.animateTo(0.40f, tween(150, easing = FastOutSlowInEasing)) }
+            val pulse2Scale = launch { popScale.animateTo(1.007f, tween(150, easing = FastOutSlowInEasing)) }
             pulse2Up.join(); pulse2Scale.join()
 
-            val pulse2FadeGlow = launch { glowAlpha.animateTo(0f, tween(340, easing = FastOutSlowInEasing)) }
-            val pulse2FadeAlpha = launch { borderAlpha.animateTo(0.82f, tween(340, easing = FastOutSlowInEasing)) }
-            val pulse2FadeWidth = launch { borderWidthDp.animateTo(2.0f, tween(340, easing = FastOutSlowInEasing)) }
-            val pulse2FadeScale = launch { popScale.animateTo(1.0f, tween(340, easing = FastOutSlowInEasing)) }
+            val pulse2FadeGlow = launch { glowAlpha.animateTo(0f, tween(320, easing = FastOutSlowInEasing)) }
+            val pulse2FadeAlpha = launch { borderAlpha.animateTo(0.82f, tween(320, easing = FastOutSlowInEasing)) }
+            val pulse2FadeWidth = launch { borderWidthDp.animateTo(2.0f, tween(320, easing = FastOutSlowInEasing)) }
+            val pulse2FadeScale = launch { popScale.animateTo(1.0f, tween(320, easing = FastOutSlowInEasing)) }
             pulse2FadeGlow.join(); pulse2FadeAlpha.join(); pulse2FadeWidth.join(); pulse2FadeScale.join()
         } else if (expirationToken == 0) {
             // Card was revisited after expiring earlier — show crisp edge without re-popping.
@@ -327,7 +382,13 @@ fun StudyTimerDurationDialog(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Single compact timer control for the reviewer top chrome.
+ * - Normal tap: enable or disable the timer (preserves saved duration).
+ * - Long press: open the duration settings menu (presets, custom duration, restore default).
+ * No secondary settings button is rendered beside it.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun StudyTimerBar(
     cardKey: String,
@@ -344,9 +405,10 @@ fun StudyTimerBar(
     onExpiredStateChanged: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val safeDurationSec = StudyTimerConfig.validateDurationSec(durationSec)
 
-    // Single SoundPool per study session, released cleanly when leaving the reviewer.
+    // Single SoundPool per study session, preloaded once and released cleanly on exit.
     val soundPlayer = remember(context) { TimerPopSoundPlayer(context) }
     DisposableEffect(soundPlayer) {
         onDispose { soundPlayer.release() }
@@ -397,6 +459,7 @@ fun StudyTimerBar(
         if (durationChanged && !isAnswerRevealed) {
             expiredByCard.remove(cardKey)
             soundPlayedKeys.remove(cardKey)
+            soundPlayer.resetKeyForDurationChange(cardKey)
             remainingByCard[cardKey] = safeDurationSec
             remainingSec = safeDurationSec
             isCardExpired = false
@@ -404,9 +467,15 @@ fun StudyTimerBar(
             remainingByCard[cardKey] = remainingSec
         }
 
-        latestOnExpiredStateChanged(enabled && isCardExpired)
+        if (!enabled || isAnswerRevealed) {
+            soundPlayer.cancelPendingAndStop()
+            latestOnExpiredStateChanged(enabled && isCardExpired)
+            return@LaunchedEffect
+        }
 
-        if (!enabled || isAnswerRevealed || remainingSec <= 0 || isCardExpired) {
+        latestOnExpiredStateChanged(isCardExpired)
+
+        if (remainingSec <= 0 || isCardExpired) {
             return@LaunchedEffect
         }
 
@@ -426,13 +495,14 @@ fun StudyTimerBar(
                 remainingSec = remainingSec
             )
         ) {
+            // Single atomic expiration event: guard first, then fire sound and visual border together.
             isCardExpired = true
             expiredByCard.add(cardKey)
             soundPlayedKeys.add(cardKey)
             remainingByCard[cardKey] = 0
             soundPlayer.playPopOnce(cardKey)
-            latestOnExpiredStateChanged(true)
             latestOnTimerExpired(cardKey)
+            latestOnExpiredStateChanged(true)
         }
     }
 
@@ -446,138 +516,145 @@ fun StudyTimerBar(
         )
     }
 
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = modifier
-    ) {
-        FilterChip(
-            selected = enabled,
-            onClick = { onToggleEnabled(!enabled) },
-            modifier = Modifier.align(Alignment.CenterVertically),
-            leadingIcon = {
+    val chipShape = RoundedCornerShape(8.dp)
+    val isExpiredVisible = enabled && (isCardExpired || remainingSec == 0)
+    val containerColor = when {
+        isExpiredVisible -> MaterialTheme.colorScheme.errorContainer
+        enabled -> MaterialTheme.colorScheme.secondaryContainer
+        else -> Color.Transparent
+    }
+    val contentColor = when {
+        isExpiredVisible -> MaterialTheme.colorScheme.onErrorContainer
+        enabled -> MaterialTheme.colorScheme.onSecondaryContainer
+        else -> MaterialTheme.colorScheme.onBackground
+    }
+    val iconColor = when {
+        isExpiredVisible -> MaterialTheme.colorScheme.onErrorContainer
+        enabled -> MaterialTheme.colorScheme.onSecondaryContainer
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val border = if (enabled) {
+        null
+    } else {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    }
+    val timerLabel = when {
+        !enabled -> "Timer Off"
+        isCardExpired || remainingSec == 0 -> "Time's up"
+        isAnswerRevealed -> "${StudyTimerConfig.formatDurationLabel(remainingSec)} (Stopped)"
+        else -> StudyTimerConfig.formatDurationLabel(remainingSec)
+    }
+
+    Box(modifier = modifier) {
+        Surface(
+            shape = chipShape,
+            color = containerColor,
+            contentColor = contentColor,
+            border = border,
+            modifier = Modifier
+                .heightIn(min = 32.dp)
+                .clip(chipShape)
+                .combinedClickable(
+                    role = Role.Button,
+                    onClickLabel = "Toggle ${timerKind.displayName} Timer",
+                    onLongClickLabel = "Change ${timerKind.displayName} Timer duration",
+                    onClick = { onToggleEnabled(!enabled) },
+                    onLongClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        showDurationMenu = true
+                    }
+                )
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
                 Icon(
-                    if (enabled) Icons.Rounded.Timer else Icons.Rounded.TimerOff,
-                    contentDescription = "Toggle ${timerKind.displayName} Timer",
+                    imageVector = if (enabled) Icons.Rounded.Timer else Icons.Rounded.TimerOff,
+                    contentDescription = null,
+                    tint = iconColor,
                     modifier = Modifier.size(16.dp)
                 )
-            },
-            label = {
                 Text(
-                    text = when {
-                        !enabled -> "Timer Off"
-                        isCardExpired || remainingSec == 0 -> "Time's up"
-                        isAnswerRevealed -> "${StudyTimerConfig.formatDurationLabel(remainingSec)} (Stopped)"
-                        else -> StudyTimerConfig.formatDurationLabel(remainingSec)
-                    },
+                    text = timerLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     fontWeight = if (enabled && remainingSec <= 3 && !isAnswerRevealed) {
                         FontWeight.Bold
                     } else {
                         FontWeight.Medium
                     }
                 )
-            },
-            colors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor = if (isCardExpired || remainingSec == 0) {
-                    MaterialTheme.colorScheme.errorContainer
-                } else {
-                    MaterialTheme.colorScheme.secondaryContainer
-                },
-                selectedLabelColor = if (isCardExpired || remainingSec == 0) {
-                    MaterialTheme.colorScheme.onErrorContainer
-                } else {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                },
-                selectedLeadingIconColor = if (isCardExpired || remainingSec == 0) {
-                    MaterialTheme.colorScheme.onErrorContainer
-                } else {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                },
-                labelColor = MaterialTheme.colorScheme.onBackground,
-                iconColor = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        )
+            }
+        }
 
-        Box(modifier = Modifier.align(Alignment.CenterVertically)) {
-            RushGlassSubSurface(
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier
-                    .heightIn(min = 36.dp)
-                    .clickable { showDurationMenu = true }
-            ) {
-                Text(
-                    text = "${timerKind.displayName} • ${StudyTimerConfig.formatDurationLabel(safeDurationSec)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                )
-            }
-            DropdownMenu(
-                expanded = showDurationMenu,
-                onDismissRequest = { showDurationMenu = false }
-            ) {
-                Text(
-                    text = "${timerKind.displayName} Timer",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-                HorizontalDivider()
-                timerKind.presetsSec.forEach { sec ->
-                    DropdownMenuItem(
-                        text = { Text(StudyTimerConfig.formatDurationLabel(sec)) },
-                        trailingIcon = if (sec == safeDurationSec) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = "Selected",
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        onClick = {
-                            showDurationMenu = false
-                            onSelectDuration(sec)
+        DropdownMenu(
+            expanded = showDurationMenu,
+            onDismissRequest = { showDurationMenu = false }
+        ) {
+            Text(
+                text = "${timerKind.displayName} Timer • ${StudyTimerConfig.formatDurationLabel(safeDurationSec)}",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+            HorizontalDivider()
+            timerKind.presetsSec.forEach { sec ->
+                DropdownMenuItem(
+                    text = { Text(StudyTimerConfig.formatDurationLabel(sec)) },
+                    trailingIcon = if (sec == safeDurationSec) {
+                        {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "Selected",
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
-                    )
-                }
-                HorizontalDivider()
-                DropdownMenuItem(
-                    text = { Text("Custom duration...") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Edit,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    } else {
+                        null
                     },
                     onClick = {
                         showDurationMenu = false
-                        showCustomDialog = true
-                    }
-                )
-                DropdownMenuItem(
-                    text = {
-                        Text("Restore default (${StudyTimerConfig.formatDurationLabel(timerKind.defaultDurationSec)})")
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.RestartAlt,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    enabled = safeDurationSec != timerKind.defaultDurationSec,
-                    onClick = {
-                        showDurationMenu = false
-                        onRestoreDefault()
+                        onSelectDuration(sec)
                     }
                 )
             }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text("Custom duration...") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                onClick = {
+                    showDurationMenu = false
+                    showCustomDialog = true
+                }
+            )
+            DropdownMenuItem(
+                text = {
+                    Text("Restore default (${StudyTimerConfig.formatDurationLabel(timerKind.defaultDurationSec)})")
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.RestartAlt,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                enabled = safeDurationSec != timerKind.defaultDurationSec,
+                onClick = {
+                    showDurationMenu = false
+                    onRestoreDefault()
+                }
+            )
         }
     }
 }
