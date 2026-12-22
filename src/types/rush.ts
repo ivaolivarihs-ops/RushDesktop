@@ -43,10 +43,13 @@ export interface CardTypeMetadata {
   };
 }
 
+export type CategoryLevel = 'PROGRAM' | 'COURSE' | 'TOPIC' | 'GENERAL';
+
 export interface CategoryEntity {
   id: string;
   name: string;
   parentCategoryId: string | null;
+  level?: CategoryLevel;
   description: string;
   colorHex: string;
   sortOrder: number;
@@ -60,6 +63,9 @@ export interface DeckEntity {
   title: string;
   description: string;
   categoryId: string | null;
+  programCategoryId?: string | null;
+  courseCategoryId?: string | null;
+  topicCategoryId?: string | null;
   parentDeckId: string | null;
   isMainDeck: boolean;
   coverIcon: string;
@@ -69,6 +75,7 @@ export interface DeckEntity {
   isFavorite: boolean;
   isArchived: boolean;
   sortOrder: number;
+  activityClearedAt?: number | null;
   createdAt: number;
   updatedAt: number;
   lastStudiedAt: number | null;
@@ -299,6 +306,11 @@ export interface AppSettings {
   lastDiagnosticAt: number | null;
 }
 
+export interface AndroidAppSettingEntry {
+  key: string;
+  value: string;
+}
+
 export interface RushCollection {
   categories: CategoryEntity[];
   decks: DeckEntity[];
@@ -309,6 +321,13 @@ export interface RushCollection {
   settings: AppSettings;
   /** Additive FSRS-6 parameter-set storage (optional for backward compatibility) */
   fsrsParameterSets?: FsrsParameterSetEntity[];
+  /** Preserved Android v4 archive collections so round-tripping never drops Android data */
+  androidSettings?: AndroidAppSettingEntry[];
+  diagnosticAssessments?: Record<string, unknown>[];
+  diagnosticQuestionResults?: Record<string, unknown>[];
+  cramSessions?: Record<string, unknown>[];
+  cramQuestionStates?: Record<string, unknown>[];
+  activityLogs?: Record<string, unknown>[];
 }
 
 export type ExportFormat = 'RUSH' | 'APKG' | 'CSV' | 'TSV' | 'TXT' | 'JSON';
@@ -321,6 +340,7 @@ export type Route =
   | { name: 'review'; deckId: string; mode: 'RECALL' | 'CRAM'; filter: StudyCardFilter; cramFilter?: CramDifficulty }
   | { name: 'categories' }
   | { name: 'search' }
+  | { name: 'sync' }
   | { name: 'export'; preselectedDeckId?: string }
   | { name: 'import' }
   | { name: 'settings' };

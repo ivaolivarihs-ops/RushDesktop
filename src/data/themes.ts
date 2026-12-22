@@ -11,8 +11,8 @@ export interface RushThemeDefinition {
   vars: Record<string, string>;
 }
 
-export const RUSH_APKG_ICON_URL = '/assets/aistudio/assets__rush_apkg_icon_900a6c9e.webp';
-export const RUSH_FILE_ICON_URL = '/assets/rush-icons/rush_file_icon.svg';
+export const RUSH_APKG_ICON_URL = './assets/aistudio/assets__rush_apkg_icon_900a6c9e.webp';
+export const RUSH_FILE_ICON_URL = './assets/rush-icons/rush_file_icon.svg';
 export const DEFAULT_RUSH_THEME_KEY: RushThemeKey = 'dark_glassy_gloss';
 
 export const RUSH_THEMES: RushThemeDefinition[] = [
@@ -22,7 +22,7 @@ export const RUSH_THEMES: RushThemeDefinition[] = [
     subtitle: 'Official default — glossy black & silver',
     isDark: true,
     isGlossy: true,
-    iconUrl: '/assets/rush-icons/dark_glassy_gloss.svg',
+    iconUrl: './assets/rush-icons/dark_glassy_gloss.svg',
     swatches: ['#1C1C20', '#000000', '#72727C', '#D2D2DC', '#FFFFFF'],
     vars: {
       '--rush-bg': '#050608',
@@ -55,7 +55,7 @@ export const RUSH_THEMES: RushThemeDefinition[] = [
     subtitle: 'Warm, soft apricot and cherry rose',
     isDark: false,
     isGlossy: false,
-    iconUrl: '/assets/rush-icons/soft_apricot.svg',
+    iconUrl: './assets/rush-icons/soft_apricot.svg',
     swatches: ['#F9DBBD', '#FFA5AB', '#DA627D', '#A53860', '#450920'],
     vars: {
       '--rush-bg': '#fff6f0',
@@ -88,7 +88,7 @@ export const RUSH_THEMES: RushThemeDefinition[] = [
     subtitle: 'Soft pearl-pink glossy glass finish',
     isDark: false,
     isGlossy: true,
-    iconUrl: '/assets/rush-icons/light_glossy_pink.svg',
+    iconUrl: './assets/rush-icons/light_glossy_pink.svg',
     swatches: ['#FFF4EE', '#F9DBBD', '#E57891', '#C8466E', '#FFE1E8'],
     vars: {
       '--rush-bg': '#fffaf7',
@@ -121,7 +121,7 @@ export const RUSH_THEMES: RushThemeDefinition[] = [
     subtitle: 'Clean, neutral modern grey aesthetic',
     isDark: false,
     isGlossy: false,
-    iconUrl: '/assets/rush-icons/platinum_slate.svg',
+    iconUrl: './assets/rush-icons/platinum_slate.svg',
     swatches: ['#F8F9FA', '#E9ECEF', '#DEE2E6', '#ADB5BD', '#343A40'],
     vars: {
       '--rush-bg': '#f8f9fa',
@@ -154,7 +154,7 @@ export const RUSH_THEMES: RushThemeDefinition[] = [
     subtitle: 'Rich wine surfaces with luminous rose highlights',
     isDark: true,
     isGlossy: false,
-    iconUrl: '/assets/rush-icons/deep_burgundy.svg',
+    iconUrl: './assets/rush-icons/deep_burgundy.svg',
     swatches: ['#3A0519', '#670D2F', '#A53860', '#EF88AD'],
     vars: {
       '--rush-bg': '#280311',
@@ -187,7 +187,7 @@ export const RUSH_THEMES: RushThemeDefinition[] = [
     subtitle: 'Velvety twilight purple with balanced contrast',
     isDark: true,
     isGlossy: false,
-    iconUrl: '/assets/rush-icons/muted_violet.svg',
+    iconUrl: './assets/rush-icons/muted_violet.svg',
     swatches: ['#635985', '#443C68', '#393053', '#181228'],
     vars: {
       '--rush-bg': '#110d1d',
@@ -220,7 +220,7 @@ export const RUSH_THEMES: RushThemeDefinition[] = [
     subtitle: 'Luxurious deep purple aesthetic',
     isDark: true,
     isGlossy: false,
-    iconUrl: '/assets/rush-icons/dark_amethyst.svg',
+    iconUrl: './assets/rush-icons/dark_amethyst.svg',
     swatches: ['#100028', '#240046', '#3C096C', '#7B2CBF', '#C77DFF'],
     vars: {
       '--rush-bg': '#0a001a',

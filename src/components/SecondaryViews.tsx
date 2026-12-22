@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   BookOpen,
   Check,
+  Cloud,
   Download,
   FolderPlus,
   Plus,
@@ -145,7 +146,7 @@ export function HomeView({
   onOpenDeck: (deckId: string) => void;
   onOpenDeckNotes: (deckId: string) => void;
   onCreateDeck: () => void;
-  onNavigate: (dest: 'export' | 'import' | 'search' | 'categories' | 'settings') => void;
+  onNavigate: (dest: 'export' | 'import' | 'search' | 'categories' | 'settings' | 'sync') => void;
 }) {
   const activeDecks = useMemo(
     () =>
@@ -191,7 +192,26 @@ export function HomeView({
       <ChangesZipDownloadBanner />
 
       {/* Quick actions */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <button
+          type="button"
+          onClick={() => onNavigate('sync')}
+          className="rounded-2xl p-4 rush-card text-left flex items-center gap-3.5 hover:-translate-y-[1px] transition-transform"
+        >
+          <div
+            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+            style={{ backgroundColor: 'var(--rush-surface-2)', color: 'var(--rush-primary)' }}
+          >
+            <Cloud className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold">Sync Devices</div>
+            <div className="text-xs truncate" style={{ color: 'var(--rush-on-muted)' }}>
+              Android &amp; Drive sync
+            </div>
+          </div>
+        </button>
+
         <button
           type="button"
           onClick={() => onNavigate('export')}

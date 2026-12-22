@@ -1,12 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CheckCircle2, RotateCcw, XCircle } from 'lucide-react';
 import type {
   CardEntity,
   CramDifficulty,
   DeckEntity,
+  FsrsParameterSetEntity,
   ReviewRating,
   StudyCardFilter,
 } from '../types/rush';
+import { getActiveFsrsParameterSet, previewAllFsrs6 } from '../utils/fsrsScheduler';
 import { parseClozeSegments, resolveEffectiveCardType, resolveMcqMetadata } from '../utils/noteCodec';
 
 interface ReviewerViewProps {
@@ -14,6 +16,7 @@ interface ReviewerViewProps {
   cards: CardEntity[];
   mode: 'RECALL' | 'CRAM';
   filter: StudyCardFilter;
+  fsrsParameterSets?: FsrsParameterSetEntity[];
   onRateCard: (cardId: string, rating: ReviewRating) => void;
   onTagCramDifficulty: (cardId: string, difficulty: CramDifficulty) => void;
   onExit: () => void;
@@ -24,6 +27,7 @@ export function ReviewerView({
   cards,
   mode,
   filter,
+  fsrsParameterSets,
   onRateCard,
   onTagCramDifficulty,
   onExit,
@@ -50,6 +54,79 @@ export function ReviewerView({
     setCompleted((n) => n + 1);
     setIndex((i) => i + 1);
   };
+
+  const activeFsrs = useMemo(
+    () => getActiveFsrsParameterSet(fsrsParameterSets),
+    [fsrsParameterSets],
+  );
+
+  const previews = useMemo(
+    () => (card && mode === 'RECALL' ? previewAllFsrs6(card, undefined, Date.now(), activeFsrs.weights) : null),
+    [card, mode, activeFsrs.weights],
+  );
+
+  const effType = card ? resolveEffectiveCardType(card) : 'BASIC';
+  const mcq = card && effType === 'MULTIPLE_CHOICE' ? resolveMcqMetadata(card) : null;
+  const clozeSegs = card && effType === 'CLOZE' ? parseClozeSegments(card.front) : null;
+  const isCorrect = mcq && selectedChoice ? selectedChoice === mcq.correctLabel : null;
+
+  // Desktop keyboard shortcuts: Space/Enter reveal, A-H pick MCQ choice, 1-4 rate, Esc exit
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onExit();
+        return;
+      }
+      if (!card) return;
+      if (!revealed) {
+        if (mcq) {
+          const upper = e.key.toUpperCase();
+          if (upper.length === 1 && mcq.choices.some((ch) => ch.label.toUpperCase() === upper)) {
+            e.preventDefault();
+            setSelectedChoice(upper);
+            setRevealed(true);
+            return;
+          }
+        }
+        if (e.key === ' ' || e.key === 'Enter') {
+          e.preventDefault();
+          setRevealed(true);
+        }
+        return;
+      }
+      if (mode === 'RECALL') {
+        const ratingMap: Record<string, ReviewRating> = {
+          '1': 'AGAIN',
+          '2': 'HARD',
+          '3': 'GOOD',
+          '4': 'EASY',
+        };
+        const r = ratingMap[e.key];
+        if (r) {
+          e.preventDefault();
+          onRateCard(card.id, r);
+          advance();
+        }
+      } else {
+        const cramMap: Record<string, CramDifficulty> = {
+          '1': 'EASY',
+          '2': 'MODERATE',
+          '3': 'DIFFICULT',
+        };
+        const d = cramMap[e.key];
+        if (d) {
+          e.preventDefault();
+          onTagCramDifficulty(card.id, d);
+          advance();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [card, mcq, mode, onExit, onRateCard, onTagCramDifficulty, revealed]);
 
   if (!card || index >= queue.length) {
     return (
@@ -88,11 +165,6 @@ export function ReviewerView({
       </div>
     );
   }
-
-  const effType = resolveEffectiveCardType(card);
-  const mcq = effType === 'MULTIPLE_CHOICE' ? resolveMcqMetadata(card) : null;
-  const clozeSegs = effType === 'CLOZE' ? parseClozeSegments(card.front) : null;
-  const isCorrect = mcq && selectedChoice ? selectedChoice === mcq.correctLabel : null;
 
   return (
     <div className="px-4 sm:px-6 py-5 max-w-3xl mx-auto space-y-5 pb-24">
@@ -246,17 +318,17 @@ export function ReviewerView({
           className="w-full min-h-[50px] rounded-2xl text-sm font-semibold"
           style={{ backgroundColor: 'var(--rush-primary)', color: 'var(--rush-on-primary)' }}
         >
-          Show Answer
+          Show Answer <span className="opacity-65 font-normal text-xs ml-1.5">(Space)</span>
         </button>
       ) : mode === 'RECALL' ? (
         <div className="grid grid-cols-4 gap-2">
           {(
             [
-              { r: 'AGAIN', label: 'Again', sub: '10m', color: '#dc2626' },
-              { r: 'HARD', label: 'Hard', sub: '1d', color: '#d97706' },
-              { r: 'GOOD', label: 'Good', sub: '4d', color: '#16a34a' },
-              { r: 'EASY', label: 'Easy', sub: '9d', color: '#2563eb' },
-            ] as { r: ReviewRating; label: string; sub: string; color: string }[]
+              { r: 'AGAIN', label: 'Again', key: '1', sub: previews?.AGAIN.previewLabel ?? '1m', color: '#dc2626' },
+              { r: 'HARD', label: 'Hard', key: '2', sub: previews?.HARD.previewLabel ?? '6m', color: '#d97706' },
+              { r: 'GOOD', label: 'Good', key: '3', sub: previews?.GOOD.previewLabel ?? '10m', color: '#16a34a' },
+              { r: 'EASY', label: 'Easy', key: '4', sub: previews?.EASY.previewLabel ?? '8d', color: '#2563eb' },
+            ] as { r: ReviewRating; label: string; key: string; sub: string; color: string }[]
           ).map((btn) => (
             <button
               key={btn.r}
@@ -265,14 +337,14 @@ export function ReviewerView({
                 onRateCard(card.id, btn.r);
                 advance();
               }}
-              className="min-h-[54px] rounded-2xl border flex flex-col items-center justify-center transition-opacity hover:opacity-85"
+              className="min-h-[58px] rounded-2xl border flex flex-col items-center justify-center transition-opacity hover:opacity-85"
               style={{ borderColor: btn.color, backgroundColor: 'var(--rush-surface)' }}
             >
               <span className="text-sm font-semibold" style={{ color: btn.color }}>
                 {btn.label}
               </span>
               <span className="text-[11px] tabular-nums" style={{ color: 'var(--rush-on-muted)' }}>
-                {btn.sub}
+                {btn.sub} · {btn.key}
               </span>
             </button>
           ))}
@@ -281,10 +353,10 @@ export function ReviewerView({
         <div className="grid grid-cols-3 gap-2">
           {(
             [
-              { d: 'EASY', label: 'Easy' },
-              { d: 'MODERATE', label: 'Moderate' },
-              { d: 'DIFFICULT', label: 'Difficult' },
-            ] as { d: CramDifficulty; label: string }[]
+              { d: 'EASY', label: 'Easy', key: '1' },
+              { d: 'MODERATE', label: 'Moderate', key: '2' },
+              { d: 'DIFFICULT', label: 'Difficult', key: '3' },
+            ] as { d: CramDifficulty; label: string; key: string }[]
           ).map((btn) => (
             <button
               key={btn.d}
@@ -295,7 +367,7 @@ export function ReviewerView({
               }}
               className="min-h-[48px] rounded-2xl text-sm font-semibold rush-card hover:opacity-85"
             >
-              {btn.label}
+              {btn.label} <span className="opacity-55 font-normal text-xs">({btn.key})</span>
             </button>
           ))}
         </div>

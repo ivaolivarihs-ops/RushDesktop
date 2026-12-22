@@ -60,10 +60,13 @@ After extracting into the repository root:
 
 ```bash
 npm install
-npx tsx --test src/utils/rushfileEngine.test.ts src/utils/documentSearch.test.ts
+npx tsx --test src/utils/rushfileEngine.test.ts src/utils/documentSearch.test.ts src/utils/fsrsScheduler.test.ts src/utils/syncEngine.test.ts
 npm run lint
 npm run build
 ```
 
-> **Note on Gradle / Native Android Build:** While this web workspace container does not have JDK/Gradle installed locally, all Android Kotlin/Compose sources and `PATH-MAP` entries under `public/assets/aistudio/` are updated alongside `.github/workflows/build-android-apk.yml` so GitHub Actions builds the Android APK automatically.
+## Windows Desktop (`.exe`) & Cross-Device Sync
+See [`docs/WINDOWS_DESKTOP.md`](docs/WINDOWS_DESKTOP.md) for the Electron desktop wrapper, `.rush` v1–v4 compatibility guarantees, FSRS-6 deterministic replay, conflict-resolution dialog, Google Drive folder contract (`RUSH/Sync` & `RUSH/Backups`), and GitHub Actions build workflow (`.github/workflows/build-windows-exe.yml`).
+
+> **Note on Gradle & Windows Packaging:** While this Linux web workspace container does not have JDK/Gradle or Windows `electron-builder` runtimes installed locally, both `.github/workflows/build-android-apk.yml` and `.github/workflows/build-windows-exe.yml` build the Android APK and Windows `.exe` artifacts automatically on GitHub Actions.
 

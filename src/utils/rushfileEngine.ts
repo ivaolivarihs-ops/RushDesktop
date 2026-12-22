@@ -29,13 +29,15 @@ export const SUPPORTED_RUSH_ARCHIVE_FORMATS = new Set<string>([
 ]);
 export const RUSHFILE_FORMAT_ID = RUSH_NATIVE_FORMAT_ID;
 export const RUSHFILE_CURRENT_VERSION = 2;
-/** Supports reading Android v3 native archives (historyCount, parameterSetCount) while still rejecting v4+ */
-export const RUSHFILE_MAX_SUPPORTED_READ_VERSION = 3;
+/** Supports reading Android v1-v4 native archives (incl. 3-tier Program/Course/Topic counts & payloads) while rejecting v5+ */
+export const RUSHFILE_MAX_SUPPORTED_READ_VERSION = 4;
 export const RUSHFILE_EXTENSION = 'rush';
 export const RUSHFILE_MANIFEST_ENTRY = 'manifest.json';
 export const RUSHFILE_PAYLOAD_ENTRY = 'payload.json';
 export const RUSHFILE_MEDIA_PREFIX = 'media/note_attachments/';
 export const RUSHFILE_CARD_IMAGE_PREFIX = 'media/card_images/';
+export const ANDROID_NOTE_MEDIA_PREFIX = 'note_attachments/';
+export const ANDROID_CARD_IMAGE_PREFIX = 'images/';
 export const RUSHFILE_ICON_ENTRY = 'rush_apkg_icon.webp';
 
 export const APKG_RUSH_CATEGORIES_ENTRY = 'rush_categories_meta.json';
@@ -90,10 +92,14 @@ export interface RushFileManifest {
   };
   categoryCount: number;
   categorizedDeckCount?: number;
+  /** Android v4 3-tier category breakdown */
+  programCount?: number;
+  courseCount?: number;
+  topicCount?: number;
   noteCount: number;
   attachmentCount: number;
   reviewHistoryCount: number;
-  /** Android v3 manifest alias for reviewHistoryCount */
+  /** Android v3/v4 manifest alias for reviewHistoryCount */
   historyCount?: number;
   /** Additive count of exported FSRS parameter sets (optional for legacy readers) */
   parameterSetCount?: number;
@@ -102,7 +108,7 @@ export interface RushFileManifest {
 }
 
 export interface RushFilePayload {
-  schemaVersion: number;
+  schemaVersion?: number;
   categories: CategoryEntity[];
   decks: DeckEntity[];
   cards: CardEntity[];
@@ -111,6 +117,13 @@ export interface RushFilePayload {
   deckNotes: DeckNoteEntity[];
   /** Additive FSRS-6 parameter-set storage (optional for backward compatibility) */
   fsrsParameterSets?: FsrsParameterSetEntity[];
+  /** Preserved Android v4 archive arrays so round-tripping never drops Android state */
+  settings?: { key: string; value: string }[];
+  diagnosticAssessments?: Record<string, unknown>[];
+  diagnosticQuestionResults?: Record<string, unknown>[];
+  cramSessions?: Record<string, unknown>[];
+  cramQuestionStates?: Record<string, unknown>[];
+  activityLogs?: Record<string, unknown>[];
 }
 
 export interface BinaryAttachmentRecord {
@@ -222,7 +235,12 @@ function selectScopedData(
   const cardImages = collection.cardImages.filter((img) => cardIdSet.has(img.cardId));
 
   const usedCategoryIds = new Set<string>();
-  for (const d of scopedDecks) if (d.categoryId) usedCategoryIds.add(d.categoryId);
+  for (const d of scopedDecks) {
+    if (d.categoryId) usedCategoryIds.add(d.categoryId);
+    if (d.programCategoryId) usedCategoryIds.add(d.programCategoryId);
+    if (d.courseCategoryId) usedCategoryIds.add(d.courseCategoryId);
+    if (d.topicCategoryId) usedCategoryIds.add(d.topicCategoryId);
+  }
   for (const c of cards) if (c.categoryId) usedCategoryIds.add(c.categoryId);
 
   const activeCategories = collection.categories.filter((cat) => !cat.deletedAt);
@@ -264,6 +282,12 @@ function selectScopedData(
     reviewHistory,
     deckNotes,
     fsrsParameterSets,
+    ...(collection.androidSettings?.length ? { settings: collection.androidSettings } : {}),
+    ...(collection.diagnosticAssessments?.length ? { diagnosticAssessments: collection.diagnosticAssessments } : {}),
+    ...(collection.diagnosticQuestionResults?.length ? { diagnosticQuestionResults: collection.diagnosticQuestionResults } : {}),
+    ...(collection.cramSessions?.length ? { cramSessions: collection.cramSessions } : {}),
+    ...(collection.cramQuestionStates?.length ? { cramQuestionStates: collection.cramQuestionStates } : {}),
+    ...(collection.activityLogs?.length ? { activityLogs: collection.activityLogs } : {}),
   };
 }
 
@@ -353,23 +377,32 @@ export async function buildRushFileArchive(params: {
     multipleChoice: payload.cards.filter((c) => c.cardType === 'MULTIPLE_CHOICE').length,
   };
 
+  const activePayloadCats = payload.categories.filter((c) => !c.deletedAt);
   const manifest: RushFileManifest = {
     format: RUSH_NATIVE_FORMAT_ID,
     formatVersion: RUSHFILE_CURRENT_VERSION,
     minReaderVersion: 1,
     appName: 'RUSH',
-    appVersion: '2.1.0',
+    appVersion: '2.2.0',
     exportedAt,
     scope: deckIds ? 'SELECTED_DECKS' : 'FULL',
     includeProgress,
     deckCount: payload.decks.length,
     cardCount: payload.cards.length,
     cardTypeBreakdown,
-    categoryCount: payload.categories.filter((c) => !c.deletedAt).length,
-    categorizedDeckCount: payload.decks.filter((d) => !d.deletedAt && Boolean(d.categoryId)).length,
+    categoryCount: activePayloadCats.length,
+    categorizedDeckCount: payload.decks.filter(
+      (d) =>
+        !d.deletedAt &&
+        Boolean(d.categoryId || d.programCategoryId || d.courseCategoryId || d.topicCategoryId),
+    ).length,
+    programCount: activePayloadCats.filter((c) => c.level === 'PROGRAM').length,
+    courseCount: activePayloadCats.filter((c) => c.level === 'COURSE').length,
+    topicCount: activePayloadCats.filter((c) => c.level === 'TOPIC').length,
     noteCount: payload.deckNotes.length,
     attachmentCount: attachmentManifests.length,
     reviewHistoryCount: payload.reviewHistory.length,
+    historyCount: payload.reviewHistory.length,
     parameterSetCount: payload.fsrsParameterSets?.length ?? 0,
     payloadSha256,
     attachments: attachmentManifests,
@@ -507,7 +540,25 @@ export async function inspectRushFileArchive(
     attachments.set(meta.fileName, {
       fileName: meta.fileName,
       displayName: meta.displayName || meta.fileName,
-      mimeType: meta.mimeType || 'application/octet-stream',
+      mimeType: meta.mimeType || guessMimeFromName(meta.fileName),
+      bytes,
+    });
+  }
+
+  // Also capture any Android `images/` or `note_attachments/` entries omitted from legacy manifests
+  for (const key of Object.keys(zip.files)) {
+    const isAndroidImg = key.startsWith(ANDROID_CARD_IMAGE_PREFIX);
+    const isAndroidNote = key.startsWith(ANDROID_NOTE_MEDIA_PREFIX);
+    if (!isAndroidImg && !isAndroidNote) continue;
+    const entry = zip.file(key);
+    if (!entry || entry.dir) continue;
+    const fileName = key.slice(isAndroidImg ? ANDROID_CARD_IMAGE_PREFIX.length : ANDROID_NOTE_MEDIA_PREFIX.length);
+    if (!fileName || attachments.has(fileName)) continue;
+    const bytes = await entry.async('uint8array');
+    attachments.set(fileName, {
+      fileName,
+      displayName: fileName,
+      mimeType: guessMimeFromName(fileName),
       bytes,
     });
   }
@@ -607,7 +658,7 @@ export async function buildApkgArchive(params: {
   );
   zip.file('media', JSON.stringify(ankiMediaMap), { compression: 'DEFLATE' });
 
-  // Automatic RUSH categorization metadata (mirrors ApkgPackageManager)
+  // Automatic RUSH categorization metadata (mirrors ApkgPackageManager + v4 3-tier links)
   zip.file(
     APKG_RUSH_CATEGORIES_ENTRY,
     JSON.stringify({
@@ -615,6 +666,18 @@ export async function buildApkgArchive(params: {
       categories: payload.categories,
       deckAssignments: Object.fromEntries(
         payload.decks.filter((d) => d.categoryId).map((d) => [d.id, d.categoryId]),
+      ),
+      deckTierAssignments: Object.fromEntries(
+        payload.decks
+          .filter((d) => d.programCategoryId || d.courseCategoryId || d.topicCategoryId)
+          .map((d) => [
+            d.id,
+            {
+              programCategoryId: d.programCategoryId ?? null,
+              courseCategoryId: d.courseCategoryId ?? null,
+              topicCategoryId: d.topicCategoryId ?? null,
+            },
+          ]),
       ),
       cardAssignments: Object.fromEntries(
         payload.cards.filter((c) => c.categoryId).map((c) => [c.id, c.categoryId]),
@@ -898,6 +961,7 @@ export async function applyImportPayloadToCollection(params: {
               description: cat.description || existingById.description,
               colorHex: cat.colorHex || existingById.colorHex,
               sortOrder: cat.sortOrder ?? existingById.sortOrder,
+              ...(cat.level ? { level: cat.level } : existingById.level ? { level: existingById.level } : {}),
               updatedAt: cat.updatedAt,
             };
             activeByParentAndName.delete(makeKey(existingById.parentCategoryId, existingById.name));
@@ -925,6 +989,7 @@ export async function applyImportPayloadToCollection(params: {
             description: cat.description || existingById.description,
             colorHex: cat.colorHex || existingById.colorHex,
             sortOrder: cat.sortOrder ?? existingById.sortOrder,
+            ...(cat.level ? { level: cat.level } : existingById.level ? { level: existingById.level } : {}),
             updatedAt: Math.max(cat.updatedAt, Date.now()),
             deletedAt: null,
           };
@@ -962,20 +1027,28 @@ export async function applyImportPayloadToCollection(params: {
   );
 
   for (const incomingDeck of payload.decks) {
-    const mappedCatId =
-      includeCategorization && incomingDeck.categoryId
-        ? categoryIdMap.get(incomingDeck.categoryId) ?? null
-        : null;
+    const mapCat = (id: string | null | undefined) =>
+      includeCategorization && id ? categoryIdMap.get(id) ?? null : null;
+    const mappedCatId = mapCat(incomingDeck.categoryId);
+    const mappedProgId = mapCat(incomingDeck.programCategoryId);
+    const mappedCourseId = mapCat(incomingDeck.courseCategoryId);
+    const mappedTopicId = mapCat(incomingDeck.topicCategoryId);
 
     const dup =
       activeDecksById.get(incomingDeck.id) ??
       activeDecksByTitle.get(incomingDeck.title.trim().toLowerCase());
 
     if (dup && strategy === 'SKIP') {
-      if (includeCategorization && !dup.categoryId && mappedCatId) {
+      if (includeCategorization) {
         const idx = decks.findIndex((d) => d.id === dup.id);
         if (idx >= 0) {
-          decks[idx] = { ...dup, categoryId: mappedCatId };
+          decks[idx] = {
+            ...dup,
+            categoryId: dup.categoryId ?? mappedCatId,
+            programCategoryId: dup.programCategoryId ?? mappedProgId,
+            courseCategoryId: dup.courseCategoryId ?? mappedCourseId,
+            topicCategoryId: dup.topicCategoryId ?? mappedTopicId,
+          };
         }
       }
       deckIdMap.set(incomingDeck.id, dup.id);
@@ -991,6 +1064,9 @@ export async function applyImportPayloadToCollection(params: {
           ...dup,
           description: incomingDeck.description || dup.description,
           categoryId: mappedCatId ?? dup.categoryId,
+          programCategoryId: mappedProgId ?? dup.programCategoryId ?? null,
+          courseCategoryId: mappedCourseId ?? dup.courseCategoryId ?? null,
+          topicCategoryId: mappedTopicId ?? dup.topicCategoryId ?? null,
           updatedAt: Math.max(dup.updatedAt, incomingDeck.updatedAt),
         };
       }
@@ -1006,6 +1082,9 @@ export async function applyImportPayloadToCollection(params: {
       id: newDeckId,
       title: newTitle,
       categoryId: mappedCatId,
+      programCategoryId: mappedProgId,
+      courseCategoryId: mappedCourseId,
+      topicCategoryId: mappedTopicId,
       deletedAt: null,
     };
     decks.push(nextDeck);
@@ -1172,6 +1251,45 @@ export async function applyImportPayloadToCollection(params: {
   }
   const fsrsParameterSets = normalizeFsrsParameterSets(mergedCandidates);
 
+  // Preserve Android v4 extra collections by merging by unique key/ID without dropping existing records
+  const mergeByKey = <T extends Record<string, unknown>>(
+    baseArr: T[] | undefined,
+    incomingArr: T[] | undefined,
+    keyField: string,
+  ): T[] | undefined => {
+    const out: T[] = [];
+    const seen = new Map<string, number>();
+    for (const item of baseArr ?? []) {
+      const k = String(item[keyField] ?? '');
+      if (k) seen.set(k, out.length);
+      out.push(item);
+    }
+    for (const item of incomingArr ?? []) {
+      const k = String(item[keyField] ?? '');
+      if (k && seen.has(k)) {
+        const idx = seen.get(k)!;
+        const curUpdated = Number(out[idx]?.updatedAt ?? out[idx]?.completedAt ?? out[idx]?.timestamp ?? 0);
+        const nextUpdated = Number(item.updatedAt ?? item.completedAt ?? item.timestamp ?? 0);
+        if (nextUpdated >= curUpdated) out[idx] = item;
+      } else {
+        if (k) seen.set(k, out.length);
+        out.push(item);
+      }
+    }
+    return out.length > 0 ? out : undefined;
+  };
+
+  const androidSettings = mergeByKey(
+    existing.androidSettings as unknown as Record<string, unknown>[] | undefined,
+    payload.settings as unknown as Record<string, unknown>[] | undefined,
+    'key',
+  ) as unknown as { key: string; value: string }[] | undefined;
+  const diagnosticAssessments = mergeByKey(existing.diagnosticAssessments, payload.diagnosticAssessments, 'id');
+  const diagnosticQuestionResults = mergeByKey(existing.diagnosticQuestionResults, payload.diagnosticQuestionResults, 'id');
+  const cramSessions = mergeByKey(existing.cramSessions, payload.cramSessions, 'id');
+  const cramQuestionStates = mergeByKey(existing.cramQuestionStates, payload.cramQuestionStates, 'id');
+  const activityLogs = mergeByKey(existing.activityLogs, payload.activityLogs, 'id');
+
   return {
     nextCollection: {
       ...existing,
@@ -1182,6 +1300,12 @@ export async function applyImportPayloadToCollection(params: {
       deckNotes,
       reviewHistory,
       fsrsParameterSets,
+      ...(androidSettings ? { androidSettings } : {}),
+      ...(diagnosticAssessments ? { diagnosticAssessments } : {}),
+      ...(diagnosticQuestionResults ? { diagnosticQuestionResults } : {}),
+      ...(cramSessions ? { cramSessions } : {}),
+      ...(cramQuestionStates ? { cramQuestionStates } : {}),
+      ...(activityLogs ? { activityLogs } : {}),
     },
     summary,
   };

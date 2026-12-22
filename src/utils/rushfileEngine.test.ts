@@ -760,11 +760,22 @@ test('FSRS-6 additive metadata round-trips in .rush, preserves legacy compatibil
   assert.equal(mergedLegacy.nextCollection.fsrsParameterSets?.[0].parameterSetId, DEFAULT_PARAMETER_SET_ID);
 });
 
-test('Web imports Android v3 .rush archives, rejects v4+, maps legacy RECALL to SCHEDULED, enforces single active set, and uses distinct placeholder IDs', async () => {
+test('Web & Desktop import Android v3/v4 .rush archives, reject v5+, map legacy RECALL to SCHEDULED, enforce single active set, and use distinct placeholder IDs', async () => {
   const { collection, attachments } = createTestCollection();
   const { blobBytes } = await buildRushFileArchive({
     collection: {
       ...collection,
+      categories: [
+        { ...collection.categories[0], level: 'PROGRAM' },
+        { ...collection.categories[1], level: 'COURSE' },
+      ],
+      decks: [
+        {
+          ...collection.decks[0],
+          programCategoryId: 'cat-med',
+          courseCategoryId: 'cat-cardio',
+        },
+      ],
       fsrsParameterSets: [createDefaultFsrsParameterSet(1_700_000_000_000)],
       reviewHistory: [
         {
@@ -774,6 +785,12 @@ test('Web imports Android v3 .rush archives, rejects v4+, maps legacy RECALL to 
           parameterSetId: DEFAULT_PARAMETER_SET_ID,
         },
       ],
+      androidSettings: [{ key: 'daily_goal', value: '50' }],
+      diagnosticAssessments: [{ id: 'diag-1', completedAt: 1_700_000_100_000 }],
+      diagnosticQuestionResults: [{ id: 'dqr-1', assessmentId: 'diag-1', isCorrect: true }],
+      cramSessions: [{ id: 'cram-1', deckId: 'deck-1', updatedAt: 1_700_000_200_000 }],
+      cramQuestionStates: [{ id: 'cqs-1', sessionId: 'cram-1', isSkipped: false }],
+      activityLogs: [{ id: 'log-1', type: 'DECK_CREATED', timestamp: 1_700_000_300_000 }],
     },
     deckIds: null,
     includeProgress: true,
@@ -802,14 +819,45 @@ test('Web imports Android v3 .rush archives, rejects v4+, maps legacy RECALL to 
   assert.equal(normalizeReviewType('CRAM'), 'CRAM');
   assert.equal(normalizeReviewType('DIAGNOSTIC'), 'DIAGNOSTIC');
 
-  // 2. Unsupported future version (formatVersion: 4) must still be rejected
+  // 2. Android v4 archive (3-tier counts, Android images/ & note_attachments/ prefixes, extra payload tables)
   const v4Zip = await JSZip.loadAsync(blobBytes);
   const v4Manifest = JSON.parse(await v4Zip.file(RUSHFILE_MANIFEST_ENTRY)!.async('text'));
   v4Manifest.formatVersion = 4;
+  v4Manifest.minReaderVersion = 1;
+  v4Manifest.programCount = 1;
+  v4Manifest.courseCount = 1;
+  v4Manifest.topicCount = 0;
+  v4Manifest.historyCount = 1;
+  delete v4Manifest.reviewHistoryCount;
   v4Zip.file(RUSHFILE_MANIFEST_ENTRY, JSON.stringify(v4Manifest));
+  v4Zip.file('images/android_card_img.png', new Uint8Array([137, 80, 78, 71]));
+  v4Zip.file('note_attachments/android_note.pdf', new TextEncoder().encode('%PDF-1.4'));
   const v4Bytes = await v4Zip.generateAsync({ type: 'uint8array' });
+
+  const v4Inspected = await inspectRushFileArchive(v4Bytes);
+  assert.equal(v4Inspected.manifest.formatVersion, 4);
+  assert.equal(v4Inspected.manifest.reviewHistoryCount, 1);
+  assert.equal(v4Inspected.manifest.programCount, 1);
+  assert.equal(v4Inspected.manifest.courseCount, 1);
+  assert.equal(v4Inspected.payload.categories[0].level, 'PROGRAM');
+  assert.equal(v4Inspected.payload.decks[0].programCategoryId, 'cat-med');
+  assert.equal(v4Inspected.payload.settings?.length, 1);
+  assert.equal(v4Inspected.payload.diagnosticAssessments?.length, 1);
+  assert.equal(v4Inspected.payload.diagnosticQuestionResults?.length, 1);
+  assert.equal(v4Inspected.payload.cramSessions?.length, 1);
+  assert.equal(v4Inspected.payload.cramQuestionStates?.length, 1);
+  assert.equal(v4Inspected.payload.activityLogs?.length, 1);
+  assert.ok(v4Inspected.attachments.has('android_card_img.png'));
+  assert.ok(v4Inspected.attachments.has('android_note.pdf'));
+
+  // 2b. Unsupported future version (formatVersion: 5) must still be rejected
+  const v5Zip = await JSZip.loadAsync(blobBytes);
+  const v5Manifest = JSON.parse(await v5Zip.file(RUSHFILE_MANIFEST_ENTRY)!.async('text'));
+  v5Manifest.formatVersion = 5;
+  v5Zip.file(RUSHFILE_MANIFEST_ENTRY, JSON.stringify(v5Manifest));
+  const v5Bytes = await v5Zip.generateAsync({ type: 'uint8array' });
   await assert.rejects(
-    () => inspectRushFileArchive(v4Bytes),
+    () => inspectRushFileArchive(v5Bytes),
     (err: unknown) => err instanceof RushFileError && err.code === 'INCOMPATIBLE_VERSION',
   );
 

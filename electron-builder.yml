@@ -1,0 +1,48 @@
+appId: com.rush.flashcards.desktop
+productName: RUSH
+copyright: Copyright © 2026 RUSH Flashcards
+directories:
+  output: ../release-win
+  buildResources: ../electron
+files:
+  - from: ../dist
+    to: dist
+    filter:
+      - "**/*"
+  - from: ../electron
+    to: electron
+    filter:
+      - "main.cjs"
+      - "preload.cjs"
+      - "icon.png"
+  - package.json
+extraMetadata:
+  main: electron/main.cjs
+asar: true
+fileAssociations:
+  - ext: rush
+    name: RUSH Archive
+    description: RUSH Native Flashcard Backup
+    role: Editor
+  - ext: apkg
+    name: Anki Package
+    description: Anki / RUSH Flashcard Package
+    role: Editor
+win:
+  icon: icon.png
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: RUSH
+  artifactName: "RUSH-Setup-${version}-x64.exe"
+portable:
+  artifactName: "RUSH-Portable-${version}-x64.exe"

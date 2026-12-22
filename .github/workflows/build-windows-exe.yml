@@ -1,0 +1,83 @@
+name: Build RUSH Windows Desktop (.exe)
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rush-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install web/shared dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Run TypeScript type check
+        run: npm run lint
+
+      - name: Run compatibility & sync unit tests
+        run: npx tsx --test src/utils/rushfileEngine.test.ts src/utils/documentSearch.test.ts src/utils/fsrsScheduler.test.ts src/utils/syncEngine.test.ts
+
+      - name: Build production frontend bundle
+        run: npm run build
+
+      - name: Install Electron desktop packaging dependencies
+        working-directory: desktop
+        run: npm install --legacy-peer-deps
+
+      - name: Package Windows installer & portable .exe
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --config ../electron-builder.yml --win nsis portable
+
+      - name: Write build summary with SHA-256 checksums
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Path "release-win" -Filter "*.exe" -File
+          if (-not $files) {
+            Write-Error "No .exe artifacts found in release-win/"
+            exit 1
+          }
+          Add-Content $env:GITHUB_STEP_SUMMARY "### RUSH Windows Desktop Built Successfully"
+          foreach ($f in $files) {
+            $sizeMb = [math]::Round($f.Length / 1MB, 2)
+            $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
+            Add-Content $env:GITHUB_STEP_SUMMARY "- **$($f.Name)** — ${sizeMb} MB — SHA-256: ``$hash``"
+          }
+
+      - name: Upload RUSH Windows NSIS installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rush-windows-installer-exe
+          path: release-win/RUSH-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload RUSH Windows portable executable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rush-windows-portable-exe
+          path: release-win/RUSH-Portable-*.exe
+          if-no-files-found: error
+          retention-days: 30

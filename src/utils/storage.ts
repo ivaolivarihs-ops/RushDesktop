@@ -36,6 +36,14 @@ function openDb(): Promise<IDBDatabase> {
 }
 
 export async function saveAttachment(record: BinaryAttachmentRecord): Promise<void> {
+  if (typeof window !== 'undefined' && window.rushDesktop?.isDesktop) {
+    try {
+      await window.rushDesktop.writeAttachmentBytes(record);
+      return;
+    } catch {
+      // Fall through to IndexedDB
+    }
+  }
   // Always keep a bounded copy in memory only if IndexedDB fails; prefer IndexedDB for 4GB RAM safety.
   try {
     const db = await openDb();
@@ -56,6 +64,14 @@ export async function saveAttachment(record: BinaryAttachmentRecord): Promise<vo
 }
 
 export async function readAttachment(fileName: string): Promise<BinaryAttachmentRecord | null> {
+  if (typeof window !== 'undefined' && window.rushDesktop?.isDesktop) {
+    try {
+      const rec = await window.rushDesktop.readAttachmentBytes(fileName);
+      if (rec) return rec;
+    } catch {
+      // Fall through to IndexedDB
+    }
+  }
   if (memoryFallback.has(fileName)) {
     return memoryFallback.get(fileName) ?? null;
   }
@@ -91,6 +107,13 @@ export async function deleteAttachment(fileName: string): Promise<void> {
     objectUrlCache.delete(fileName);
   }
   memoryFallback.delete(fileName);
+  if (typeof window !== 'undefined' && window.rushDesktop?.isDesktop) {
+    try {
+      await window.rushDesktop.deleteAttachmentFile(fileName);
+    } catch {
+      // Ignore desktop delete errors
+    }
+  }
   try {
     const db = await openDb();
     await new Promise<void>((resolve, reject) => {
@@ -135,40 +158,78 @@ export async function getAttachmentObjectUrl(fileName: string): Promise<string |
   return url;
 }
 
+function normalizeLoadedCollection(parsed: RushCollection): RushCollection | null {
+  if (!parsed || !Array.isArray(parsed.decks) || !Array.isArray(parsed.cards)) {
+    return null;
+  }
+  const normalizedHistory = Array.isArray(parsed.reviewHistory)
+    ? parsed.reviewHistory.map((h) =>
+        h && typeof h.reviewType === 'string'
+          ? { ...h, reviewType: normalizeReviewType(h.reviewType) }
+          : h,
+      )
+    : [];
+  return {
+    ...parsed,
+    reviewHistory: normalizedHistory,
+    fsrsParameterSets: normalizeFsrsParameterSets(parsed.fsrsParameterSets),
+  };
+}
+
 export function loadCollectionFromStorage(): RushCollection | null {
   try {
     const raw = localStorage.getItem(COLLECTION_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as RushCollection;
-    if (!parsed || !Array.isArray(parsed.decks) || !Array.isArray(parsed.cards)) {
-      return null;
-    }
-    const normalizedHistory = Array.isArray(parsed.reviewHistory)
-      ? parsed.reviewHistory.map((h) =>
-          h && typeof h.reviewType === 'string'
-            ? { ...h, reviewType: normalizeReviewType(h.reviewType) }
-            : h,
-        )
-      : [];
-    return {
-      ...parsed,
-      reviewHistory: normalizedHistory,
-      fsrsParameterSets: normalizeFsrsParameterSets(parsed.fsrsParameterSets),
-    };
+    return normalizeLoadedCollection(JSON.parse(raw) as RushCollection);
   } catch {
     return null;
   }
 }
 
+export async function loadCollectionFromStorageAsync(): Promise<RushCollection | null> {
+  if (typeof window !== 'undefined' && window.rushDesktop?.isDesktop) {
+    try {
+      const raw = await window.rushDesktop.readCollectionJson();
+      if (raw) {
+        const parsed = normalizeLoadedCollection(JSON.parse(raw) as RushCollection);
+        if (parsed) return parsed;
+      }
+    } catch {
+      // Fall back to localStorage
+    }
+  }
+  return loadCollectionFromStorage();
+}
+
 export function saveCollectionToStorage(collection: RushCollection): void {
+  const serialized = JSON.stringify(collection);
+  if (typeof window !== 'undefined' && window.rushDesktop?.isDesktop) {
+    window.rushDesktop.writeCollectionJson(serialized).catch(() => {
+      // Keep localStorage fallback safe
+    });
+  }
   try {
-    localStorage.setItem(COLLECTION_KEY, JSON.stringify(collection));
+    localStorage.setItem(COLLECTION_KEY, serialized);
   } catch {
     // Quota protection: fail silently rather than crashing active study session
   }
 }
 
 export function triggerFileDownload(bytes: Uint8Array | string, fileName: string, mimeType: string): void {
+  if (typeof window !== 'undefined' && window.rushDesktop?.isDesktop) {
+    const rawBytes = typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes;
+    const ext = fileName.includes('.') ? fileName.split('.').pop() || 'bin' : 'bin';
+    window.rushDesktop
+      .saveFileDialog({
+        defaultName: fileName,
+        bytes: rawBytes,
+        filters: [{ name: `${ext.toUpperCase()} File`, extensions: [ext] }],
+      })
+      .catch(() => {
+        // Silent fallback on cancel
+      });
+    return;
+  }
   let blob: Blob;
   if (typeof bytes === 'string') {
     blob = new Blob([bytes], { type: mimeType });
