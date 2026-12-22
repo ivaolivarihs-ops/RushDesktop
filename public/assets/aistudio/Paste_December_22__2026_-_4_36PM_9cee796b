@@ -1,0 +1,269 @@
+Run gradle test --no-daemon --console=plain
+
+Welcome to Gradle 8.7!
+
+Here are the highlights of this release:
+ - Compiling and testing with Java 22
+ - Cacheable Groovy script compilation
+ - New methods in lazy collection properties
+
+For more details see https://docs.gradle.org/8.7/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.7/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :convertXmlValueResourcesForMain NO-SOURCE
+> Task :copyNonXmlValueResourcesForMain NO-SOURCE
+> Task :prepareComposeResourcesTaskForMain NO-SOURCE
+> Task :generateResourceAccessorsForMain SKIPPED
+> Task :generateActualResourceCollectorsForMain SKIPPED
+> Task :generateComposeResClass SKIPPED
+> Task :assembleMainResources
+> Task :processResources
+> Task :convertXmlValueResourcesForTest NO-SOURCE
+> Task :copyNonXmlValueResourcesForTest NO-SOURCE
+> Task :prepareComposeResourcesTaskForTest NO-SOURCE
+> Task :generateResourceAccessorsForTest SKIPPED
+> Task :assembleTestResources
+> Task :processTestResources
+> Task :compileKotlin
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/data/importer/NoteDocumentParser.kt:3:39 Unresolved reference 'NoteAttachmentStorage'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:3:39 Unresolved reference 'dao'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:4:39 Unresolved reference 'dao'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:5:39 Unresolved reference 'dao'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:116:31 Unresolved reference 'DeckWithStats'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:116:73 Unresolved reference 'DeckWithStats'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:118:46 Argument type mismatch: actual type is 'kotlin.collections.List<T>', but 'K' was expected.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:118:52 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:118:52 Unresolved reference. None of the following candidates is applicable because of a receiver type mismatch:
+fun <T> Iterable<T>.sortedWith(comparator: Comparator<in T>): List<T>
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:119:37 Unresolved reference 'DeckWithStats'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:119:52 Argument type mismatch: actual type is 'kotlin.Function1<T, kotlin.Comparable<*>?>', but 'kotlin.Function1<T, kotlin.Comparable<*>?>' was expected.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:119:52 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:119:57 Unresolved reference 'deck'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:120:22 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:120:29 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:120:34 Unresolved reference 'deck'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:122:42 Argument type mismatch: actual type is 'kotlin.collections.List<T>', but 'K' was expected.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:122:48 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:122:48 Unresolved reference. None of the following candidates is applicable because of a receiver type mismatch:
+fun <T, R : Comparable<R>> Iterable<T>.sortedBy(crossinline selector: (T) -> R?): List<T>
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:122:57 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:122:62 Unresolved reference 'deck'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:123:50 Argument type mismatch: actual type is 'kotlin.collections.List<T>', but 'K' was expected.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:123:56 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:123:56 Unresolved reference. None of the following candidates is applicable because of a receiver type mismatch:
+fun <T> Iterable<T>.sortedWith(comparator: Comparator<in T>): List<T>
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:124:37 Unresolved reference 'DeckWithStats'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:124:52 Argument type mismatch: actual type is 'kotlin.Function1<T, kotlin.Comparable<*>?>', but 'kotlin.Function1<T, kotlin.Comparable<*>?>' was expected.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:124:52 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:124:57 Unresolved reference 'deck'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:125:22 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:125:22 Not enough information to infer type argument for 'T'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:125:39 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:125:44 Unresolved reference 'deck'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:126:22 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:126:39 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:126:44 Unresolved reference 'deck'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:128:45 Argument type mismatch: actual type is 'kotlin.collections.List<T>', but 'K' was expected.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:128:51 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:128:51 Unresolved reference. None of the following candidates is applicable because of a receiver type mismatch:
+fun <T, R : Comparable<R>> Iterable<T>.sortedByDescending(crossinline selector: (T) -> R?): List<T>
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:128:70 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:129:38 Unresolved reference 'totalCards'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:129:53 Unresolved reference 'knownCards'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:540:26 Unresolved reference 'DeckCardAggregate'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:542:20 Unresolved reference 'DeckWithStats'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:544:36 None of the following candidates is applicable:
+fun <T, K> Iterable<T>.associateBy(keySelector: (T) -> K): Map<K, T>
+fun <T, K, V> Iterable<T>.associateBy(keySelector: (T) -> K, valueTransform: (T) -> V): Map<K, V>
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:544:48 Unresolved reference 'deckId'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:544:50 Unresolved reference 'it'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:553:30 Unresolved reference 'totalCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:554:30 Unresolved reference 'knownCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:555:34 Unresolved reference 'difficultCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:556:33 Unresolved reference 'newCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:557:38 Unresolved reference 'learningCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:558:36 Unresolved reference 'reviewCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:579:25 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:579:25 Not enough information to infer type argument for 'V'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:584:21 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:584:21 Not enough information to infer type argument for 'B'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:584:24 Unresolved reference 'DeckWithStats'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:615:26 Unresolved reference 'DeckCardAggregate'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:620:36 None of the following candidates is applicable:
+fun <T, K> Iterable<T>.associateBy(keySelector: (T) -> K): Map<K, T>
+fun <T, K, V> Iterable<T>.associateBy(keySelector: (T) -> K, valueTransform: (T) -> V): Map<K, V>
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:620:48 Unresolved reference 'deckId'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:620:50 Unresolved reference 'it'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:652:26 Unresolved reference 'totalCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:653:24 Unresolved reference 'dueCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:654:29 Unresolved reference 'newCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:655:34 Unresolved reference 'learningCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:656:32 Unresolved reference 'reviewCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:657:25 Unresolved reference 'cramEasyCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:658:29 Unresolved reference 'cramModerateCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:659:30 Unresolved reference 'cramDifficultCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:661:28 Unresolved reference 'flashcardCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:662:26 Unresolved reference 'flashcardDueCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:663:26 Unresolved reference 'flashcardNewCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:664:31 Unresolved reference 'flashcardLearningCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:665:29 Unresolved reference 'flashcardReviewCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:666:27 Unresolved reference 'flashcardCramEasyCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:667:31 Unresolved reference 'flashcardCramModerateCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:668:32 Unresolved reference 'flashcardCramDifficultCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:670:29 Unresolved reference 'mcqCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:671:27 Unresolved reference 'mcqDueCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:672:27 Unresolved reference 'mcqNewCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:673:32 Unresolved reference 'mcqLearningCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:674:30 Unresolved reference 'mcqReviewCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:675:28 Unresolved reference 'mcqCramEasyCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:676:32 Unresolved reference 'mcqCramModerateCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:677:33 Unresolved reference 'mcqCramDifficultCount'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:760:27 Unresolved reference 'CardStatProjection'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:762:20 Unresolved reference 'DeckWithStats'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:764:39 None of the following candidates is applicable:
+fun <T, K> Iterable<T>.groupBy(keySelector: (T) -> K): Map<K, List<T>>
+fun <T, K, V> Iterable<T>.groupBy(keySelector: (T) -> K, valueTransform: (T) -> V): Map<K, List<V>>
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:764:47 Unresolved reference 'deckId'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:764:49 Unresolved reference 'it'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:767:25 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:767:25 Not enough information to infer type argument for 'V'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:777:35 Unresolved reference 'forEach'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:777:45 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:778:39 Unresolved reference 'id'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:780:36 Unresolved reference 'status'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:794:21 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:794:21 Not enough information to infer type argument for 'B'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:794:24 Unresolved reference 'DeckWithStats'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:814:27 Unresolved reference 'CardStatProjection'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:851:19 Unresolved reference 'deckId'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:851:54 Unresolved reference 'id'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:853:27 Unresolved reference 'status'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:854:32 Unresolved reference 'status'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:854:67 Unresolved reference 'status'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:855:30 Unresolved reference 'status'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:856:38 Unresolved reference 'dueAt'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:856:57 Unresolved reference 'dueAt'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:861:21 Unresolved reference 'cramDifficulty'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:868:19 Unresolved reference 'cardType'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:873:25 Unresolved reference 'cramDifficulty'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:884:25 Unresolved reference 'cramDifficulty'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:928:20 Unresolved reference 'DeckWithStats'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:933:25 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:933:25 Not enough information to infer type argument for 'V'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:949:21 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:949:21 Not enough information to infer type argument for 'B'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/DeckOrganizer.kt:949:24 Unresolved reference 'DeckWithStats'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:3:28 Unresolved reference 'ui'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:98:50 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:99:50 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:100:50 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:101:50 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:102:50 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:103:50 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:104:50 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:149:9 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:150:9 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:151:9 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:155:9 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:156:9 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:167:26 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:173:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:181:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:189:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:196:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:208:26 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:214:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:217:49 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:223:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:230:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:242:26 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:248:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:256:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:268:26 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:274:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:277:49 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:284:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:292:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:300:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:310:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:324:26 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:330:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:334:25 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:335:25 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:342:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:343:41 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:343:70 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:351:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:352:41 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:352:70 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:364:26 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:370:29 Unresolved reference 'RushRoutes'.
+
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:373:49 Unresolved reference 'RushRoutes'.
+> Task :compileKotlin FAILED
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:379:29 Unresolved reference 'RushRoutes'.
+gradle/actions: Writing build results to D:\a\_temp\.gradle-actions\build-results\__run-1797928387332.json
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:386:29 Unresolved reference 'RushRoutes'.
+
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:398:26 Unresolved reference 'RushRoutes'.
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:404:29 Unresolved reference 'RushRoutes'.
+
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:407:49 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:414:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:417:49 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:424:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:432:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:445:26 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:451:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:454:49 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:460:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:467:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:474:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:477:49 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:483:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:495:26 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:501:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:509:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:510:41 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:510:62 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:517:29 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:535:37 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:536:37 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:537:37 Unresolved reference 'RushRoutes'.
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.7/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+5 actionable tasks: 5 executed
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:538:37 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:539:37 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:540:37 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:541:37 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:542:37 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:543:37 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:544:37 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:545:37 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:546:37 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:547:37 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:548:37 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:549:37 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:550:37 Unresolved reference 'RushRoutes'.
+e: file:///D:/a/RushV3/RushV3/desktop-build/app/src/main/java/com/rush/flashcards/domain/GuideCatalog.kt:551:37 Unresolved reference 'RushRoutes'.
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':compileKotlin'.
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+   > Compilation error. See log for more details
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 2m 18s
+Error: Process completed with exit code 1.

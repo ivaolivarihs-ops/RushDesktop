@@ -266,3 +266,4 @@ desktopApp__src__main__kotlin__com__rush__desktop__DesktopTheme.kt	desktopApp/sr
 desktopApp__src__main__kotlin__com__rush__desktop__DesktopAppState.kt	desktopApp/src/main/kotlin/com/rush/desktop/DesktopAppState.kt
 desktopApp__src__main__kotlin__com__rush__desktop__DesktopShell.kt	desktopApp/src/main/kotlin/com/rush/desktop/DesktopShell.kt
 desktopApp__src__main__kotlin__com__rush__desktop__Main.kt	desktopApp/src/main/kotlin/com/rush/desktop/Main.kt
+desktopApp__src__main__kotlin__com__rush__flashcards__data__local__dao__DaoProjections.kt	desktopApp/src/main/kotlin/com/rush/flashcards/data/local/dao/DaoProjections.kt

@@ -23,6 +23,7 @@ sourceSets {
             srcDir("src/main/kotlin")
             srcDir("../app/src/main/java")
             include("com/rush/desktop/**")
+            include("com/rush/flashcards/data/local/dao/DaoProjections.kt")
             include("com/rush/flashcards/domain/**")
             include("com/rush/flashcards/data/local/entity/**")
             include("com/rush/flashcards/data/backup/ApkjFormat.kt")
@@ -30,6 +31,8 @@ sourceSets {
             include("com/rush/flashcards/data/drive/RushSyncMetadata.kt")
             include("com/rush/flashcards/data/importer/**")
             include("com/rush/flashcards/data/export/DeckExporter.kt")
+            exclude("com/rush/flashcards/data/importer/NoteDocumentParser.kt")
+            exclude("com/rush/flashcards/domain/GuideCatalog.kt")
         }
         resources {
             srcDir("src/main/resources")
