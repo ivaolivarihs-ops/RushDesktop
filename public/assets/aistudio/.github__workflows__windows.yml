@@ -11,11 +11,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: rush-windows-${{ github.ref }}
+  group: rush-windows-desktop-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build-windows:
+  build-windows-desktop:
     runs-on: windows-latest
     timeout-minutes: 30
 
@@ -28,16 +28,16 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Locate or reconstruct Desktop + shared project
+      - name: Locate or reconstruct Windows Desktop project
         id: locate
         shell: pwsh
         run: |
           if ((Test-Path "desktopApp/build.gradle.kts") -and (Test-Path "app/src/main/java")) {
-            Write-Host "Found RUSH project at repository root."
+            Write-Host "Found RUSH Desktop project at repository root."
             "build_dir=desktopApp" >> $env:GITHUB_OUTPUT
-          } else {
-            Write-Host "Reconstructing RUSH project from public/assets/aistudio/..."
-            python -c @'
+          } elseif (Get-ChildItem -Path "public/assets/aistudio" -Filter "PATH-MAP*.txt" -ErrorAction SilentlyContinue) {
+            Write-Host "Reconstructing RUSH Desktop + shared Kotlin files from public/assets/aistudio/..."
+            $script = @'
           import glob, os, re, shutil
 
           asset_dir = "public/assets/aistudio"
@@ -57,6 +57,7 @@ jobs:
                   by_unhashed[fname] = fname
 
           copied = 0
+          kt_count = 0
           with open(map_file, "r", encoding="utf-8") as f:
               for line in f:
                   line = line.strip()
@@ -72,13 +73,23 @@ jobs:
                   os.makedirs(os.path.dirname(dest), exist_ok=True)
                   shutil.copy2(os.path.join(asset_dir, src_name), dest)
                   copied += 1
+                  if orig_rel.endswith(".kt"):
+                      kt_count += 1
 
-          print(f"Reconstructed {copied} files into {out_root}/")
+          print(f"Reconstructed {copied} files ({kt_count} Kotlin files) into {out_root}/")
+          assert os.path.isfile(os.path.join(out_root, "desktopApp/settings.gradle.kts")), "desktopApp/settings.gradle.kts missing"
           assert os.path.isfile(os.path.join(out_root, "desktopApp/build.gradle.kts")), "desktopApp/build.gradle.kts missing"
           assert os.path.isfile(os.path.join(out_root, "desktopApp/src/main/kotlin/com/rush/desktop/Main.kt")), "Main.kt missing"
           assert os.path.isfile(os.path.join(out_root, "app/src/main/java/com/rush/flashcards/domain/CrossPlatformSyncEngine.kt")), "CrossPlatformSyncEngine.kt missing"
           '@
+            $scriptPath = Join-Path $env:RUNNER_TEMP "reconstruct_rush_desktop.py"
+            $script | Set-Content -Path $scriptPath -Encoding UTF8
+            python $scriptPath
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             "build_dir=desktop-build/desktopApp" >> $env:GITHUB_OUTPUT
+          } else {
+            Write-Error "Could not find desktopApp/build.gradle.kts or public/assets/aistudio/PATH-MAP*.txt."
+            exit 1
           }
 
       - name: Set up JDK 17
@@ -96,15 +107,41 @@ jobs:
         working-directory: ${{ steps.locate.outputs.build_dir }}
         run: gradle test --no-daemon --console=plain
 
-      - name: Package Windows Desktop App (.msi / .exe)
+      - name: Upload Desktop Unit Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rush-desktop-test-reports
+          path: ${{ steps.locate.outputs.build_dir }}/build/reports/tests/test/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Package Windows Desktop Installers (.msi / .exe)
         working-directory: ${{ steps.locate.outputs.build_dir }}
         run: gradle packageDistributionForCurrentOS --no-daemon --console=plain
 
-      - name: Upload Windows Installer Artifact
+      - name: Write Build Summary
+        working-directory: ${{ steps.locate.outputs.build_dir }}
+        shell: pwsh
+        run: |
+          $artifacts = Get-ChildItem -Path "build/compose/binaries/main" -Include *.msi,*.exe -Recurse -ErrorAction SilentlyContinue
+          "### RUSH Windows Desktop Built Successfully" >> $env:GITHUB_STEP_SUMMARY
+          if (-not $artifacts) {
+            "- **Warning:** No .msi or .exe installers were found." >> $env:GITHUB_STEP_SUMMARY
+          } else {
+            foreach ($file in $artifacts) {
+              $sizeMb = [Math]::Round($file.Length / 1MB, 2)
+              $hash = (Get-FileHash -Path $file.FullName -Algorithm SHA256).Hash.ToLower()
+              "- **Installer:** ``$($file.Name)`` ($sizeMb MB) — SHA-256: ``$hash``" >> $env:GITHUB_STEP_SUMMARY
+            }
+          }
+
+      - name: Upload Windows Desktop Installer Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: RUSH-Windows-Installer
+          name: rush-windows-desktop-installers
           path: |
             ${{ steps.locate.outputs.build_dir }}/build/compose/binaries/main/msi/*.msi
             ${{ steps.locate.outputs.build_dir }}/build/compose/binaries/main/exe/*.exe
-          if-no-files-found: warn
+          if-no-files-found: error
+          retention-days: 30

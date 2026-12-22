@@ -250,7 +250,7 @@ ic_launcher_platinum_slate_round.xml	app/src/main/res/drawable/ic_launcher_plati
 ic_launcher_soft_apricot.xml	app/src/main/res/drawable/ic_launcher_soft_apricot.xml
 ic_launcher_soft_apricot_round.xml	app/src/main/res/drawable/ic_launcher_soft_apricot_round.xml
 settings.gradle.kts	settings.gradle.kts
-.github__workflows__windows.yml	.github/workflows/windows.yml
+.github__workflows__windows.yml	.github/workflows/build-windows-desktop.yml
 app__src__main__java__com__rush__flashcards__data__local__entity__SyncRecordStateEntity.kt	app/src/main/java/com/rush/flashcards/data/local/entity/SyncRecordStateEntity.kt
 app__src__main__java__com__rush__flashcards__data__local__dao__SyncRecordStateDao.kt	app/src/main/java/com/rush/flashcards/data/local/dao/SyncRecordStateDao.kt
 app__src__main__java__com__rush__flashcards__domain__CrossPlatformSyncEngine.kt	app/src/main/java/com/rush/flashcards/domain/CrossPlatformSyncEngine.kt
