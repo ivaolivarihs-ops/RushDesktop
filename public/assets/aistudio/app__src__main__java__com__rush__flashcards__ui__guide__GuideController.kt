@@ -174,6 +174,10 @@ class GuideController(
             nudgeToken += 1
             return
         }
+        advanceStep(guide)
+    }
+
+    private fun advanceStep(guide: GuideDefinition) {
         if (stepIndex < guide.steps.lastIndex) {
             suppressNextAutoAdvance = false
             stepIndex += 1
@@ -235,9 +239,11 @@ class GuideController(
             suppressNextAutoAdvance = false
             return
         }
+        val guide = activeGuide ?: return
         val step = currentStep ?: return
         if (step.autoAdvanceOnRoutes.any { expected -> GuideCatalog.matchesRouteTemplate(route, expected) }) {
-            nextStep()
+            // Advance directly because currentRoute already transitioned to the destination route.
+            advanceStep(guide)
         }
     }
 

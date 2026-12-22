@@ -71,7 +71,10 @@ class GuideCatalogTest {
         val createPrompt = controller.currentPrompt()!!
         assertFalse(createPrompt.isNavigationCue)
         assertEquals(GuideTargets.HOME_CREATE_BTN, createPrompt.targetId)
+        controller.onRouteChanged(RushRoutes.CREATE)
+        assertEquals(GuideTargets.CREATE_MAIN_SECTION, controller.currentPrompt()!!.targetId)
 
+        controller.onRouteChanged(RushRoutes.HOME)
         controller.startGuide("stats_progress")
         val statsPrompt = controller.currentPrompt()!!
         assertFalse(statsPrompt.isNavigationCue)
@@ -84,6 +87,8 @@ class GuideCatalogTest {
         val importPrompt = controller.currentPrompt()!!
         assertFalse(importPrompt.isNavigationCue)
         assertEquals(GuideTargets.HOME_IMPORT_BTN, importPrompt.targetId)
+        controller.onRouteChanged(RushRoutes.IMPORT)
+        assertEquals(GuideTargets.IMPORT_SOURCE_TABS, controller.currentPrompt()!!.targetId)
         assertTrue(GuideCatalog.findById("import_export")!!.steps.any { it.targetId == GuideTargets.HOME_EXPORT_BTN })
     }
 
